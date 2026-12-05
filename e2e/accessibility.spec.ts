@@ -111,8 +111,11 @@ test("dialogs", async ({ page }) => {
   await dialogCheck(page, "Add size", "add size", found);
   await dialogCheck(page, "Rename", "rename type", found);
   await page.goto("/#/app/checklists");
-  await dialogCheck(page, "View checklist", "checklist", found);
+  await dialogCheck(page, "Inspect", "checklist", found);
   await dialogCheck(page, "Add room", "add room", found);
+  await page.goto("/#/app/checklists/r1");
+  await check(page, "room page", found);
+  await dialogCheck(page, /^Supply room$/, "supply room", found);
   await page.goto("/#/app/assets");
   await dialogCheck(page, "Register equipment", "register", found);
   await dialogCheck(page, /^Details of/, "asset details", found);
@@ -132,7 +135,7 @@ test("every page on a phone, with the drawer open", async ({ page }) => {
   const found: string[] = [];
   await signIn(page, "Efua Sarpong");
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const path of ["dashboard", "stock", "recipes", "reusables", "checklists", "assets", "counts", "approvals", "reports", "settings"]) {
+  for (const path of ["dashboard", "stock", "recipes", "reusables", "checklists", "checklists/r1", "assets", "counts", "approvals", "reports", "settings"]) {
     await page.goto(`/#/app/${path}`);
     await check(page, `phone ${path}`, found);
   }

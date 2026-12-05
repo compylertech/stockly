@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Empty, Field, FormError, Input, Notice, Select, Td, Th } from "../../components/ui";
 import { useRun } from "../../components/useRun";
-import { balances, fq, itemById, locationName, money, round3, type Count, type CountLine } from "../../lib/domain";
+import { balances, fq, itemById, locationName, money, round3, type Count, type CountLine, unitCost } from "../../lib/domain";
 import { useWs } from "../../lib/store";
 import { BlindToggle, SheetFooter, entered } from "./shared";
 
@@ -35,7 +35,7 @@ export function StockSheet({ scope, draft, onDone }: { scope: string; draft?: Co
   const shown = all.filter((r) => !dept || r.item.dept === dept);
   const maySubmit = can("count.submit");
   const value = (key: string) => values[key] ?? "";
-  const net = all.reduce((sum, r) => (value(r.key) === "" ? sum : sum + (round3(+value(r.key)) - r.qty) * (r.item.cost || 0)), 0);
+  const net = all.reduce((sum, r) => (value(r.key) === "" ? sum : sum + (round3(+value(r.key)) - r.qty) * unitCost(s, r.item.id)), 0);
 
   /** Lines for the filtered sheet plus anything already typed; `final` treats blank as matching. */
   const lines = (final: boolean): CountLine[] | string => {
@@ -153,7 +153,7 @@ export function StockSheet({ scope, draft, onDone }: { scope: string; draft?: Co
                     )}
                     {!blind && (
                       <Td right className={variance ? "text-danger" : "text-muted-foreground"}>
-                        {variance ? money(variance * (r.item.cost || 0)) : "—"}
+                        {variance ? money(variance * unitCost(s, r.item.id)) : "—"}
                       </Td>
                     )}
                   </tr>

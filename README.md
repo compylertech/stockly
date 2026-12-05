@@ -22,6 +22,7 @@ npm run e2e        # browser tests (Playwright; first time: npx playwright insta
 | `src/lib/actions.ts` | Every change to a workspace, with its rule checks and audit entry |
 | `src/lib/store.tsx` | `StoreProvider`, `useStore()`, `useWs()` |
 | `src/lib/inventory.ts` | Stock rows, count figures, theoretical vs actual |
+| `src/pages/rooms/Room.tsx`, `SupplyDialog.tsx` | Room page and room supplies |
 | `src/lib/metrics.ts` | Report periods, buckets and every report figure |
 | `src/components/charts.tsx` | SVG and HTML charts |
 | `src/lib/persist.ts`, `workspace.ts`, `migrate.ts` | Browser storage, creating and resetting workspaces, upgrades |
@@ -120,6 +121,15 @@ Controls taken from the Elysium requirements, which the PRD doesn't ask for:
 - Without all-department rights, a person counts only their own department's items. A store that also holds others stays due.
 - Retiring equipment is a request that another person approves, whatever the reason.
 - Equipment that is marked faulty or damaged opens a repair issue, unless one is already open. Someone other than the person who raised it resolves it, and it must be resolved before retirement.
+
+Room page and room supplies (add-on PRD, tickets STK-055–062):
+
+- Stock put into a room is an ordinary issue that records the room. Supplying needs `room.supply` or `stock.use`.
+- Supply takes the item's own store first, soonest expiry first within each store (the reference orders batches by name).
+- If no movement type can supply a room without approval or a reason, supplying is refused (the reference falls back to one that needs them).
+- The room page also shows "Damaged" lines and who an issue is assigned to.
+- A kit without a cost of its own is valued from its components everywhere: stock value, the catalogue, approvals, counts and Reports. So stock placed in rooms counts as stock used. The add-on and the reference apply this to rooms only.
+- That value holds while the kit's recipe is paused or being edited, so past figures don't drop to zero.
 
 Accessibility and layout:
 

@@ -3,7 +3,23 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { MoveDialog } from "../../components/MoveDialog";
 import { Button, Empty, Input, Notice, Pager, Pill, Select, Tabs, Td, Th, usePaged } from "../../components/ui";
-import { canMoveItem, fd, fdt, fq, itemById, locationName, money, moveType, onHand, userName, type Item, type Status, type Tone } from "../../lib/domain";
+import {
+  canMoveItem,
+  fd,
+  fdt,
+  fq,
+  itemById,
+  locationName,
+  money,
+  moveType,
+  onHand,
+  userName,
+  type Item,
+  type Status,
+  type Tone,
+  spaceName,
+  unitCost,
+} from "../../lib/domain";
 import { moveSign, stockRows } from "../../lib/inventory";
 import { useWs } from "../../lib/store";
 import { AppLayout } from "../../layouts/AppLayout";
@@ -40,7 +56,20 @@ export function Stock() {
       return (
         (!typeFilter || m.type === typeFilter) &&
         (!statusFilter || m.status === statusFilter) &&
-        matches([item.name, item.sku, m.ref, m.reason, m.batch, locationName(s, m.from), locationName(s, m.to), userName(s, m.actor)].join(" "), item.dept)
+        matches(
+          [
+            item.name,
+            item.sku,
+            m.ref,
+            m.reason,
+            m.batch,
+            locationName(s, m.from),
+            locationName(s, m.to),
+            m.space ? spaceName(s, m.space) : "",
+            userName(s, m.actor),
+          ].join(" "),
+          item.dept,
+        )
       );
     });
   const catalogue = s.items.filter((i) => matches([i.name, i.sku, locationName(s, i.home)].join(" "), i.dept));
@@ -245,7 +274,7 @@ export function Stock() {
                             {fq(m.qty)} {item.unit}
                           </Td>
                           <Td className="whitespace-nowrap">
-                            {locationName(s, m.from)} → {locationName(s, m.to)}
+                            {locationName(s, m.from)} → {m.space ? spaceName(s, m.space) : locationName(s, m.to)}
                           </Td>
                           <Td className="font-mono text-xs">{m.ref || "—"}</Td>
                           <Td className="whitespace-nowrap">
@@ -296,9 +325,10 @@ export function Stock() {
                           <Td right>{fq(total)}</Td>
                           <Td className="whitespace-nowrap text-muted-foreground">{locationName(s, item.home)}</Td>
                           <Td right className="text-muted-foreground">
-                            {money(item.cost)}
+                            {money(unitCost(s, item.id))}
+                            {!item.cost && unitCost(s, item.id) > 0 && <div className="whitespace-nowrap text-xs">from components</div>}
                           </Td>
-                          <Td right>{money(total * item.cost)}</Td>
+                          <Td right>{money(total * unitCost(s, item.id))}</Td>
                           <Td>
                             {item.exp ? (
                               <Pill tone="info" dot={false}>

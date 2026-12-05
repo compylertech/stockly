@@ -15,6 +15,8 @@ import {
   type Move,
   type REvent,
   type Retirement,
+  spaceName,
+  unitCost,
 } from "../lib/domain";
 import { useWs } from "../lib/store";
 import { AppLayout } from "../layouts/AppLayout";
@@ -46,8 +48,8 @@ export function Approvals() {
       type: moveType(s, m.type).label + (m.type === "adjust" ? (m.to ? " · increase" : " · decrease") : ""),
       what: `${item.name}${m.batch ? ` · ${m.batch}` : ""}`,
       qty: `${fq(m.qty)} ${item.unit}`,
-      value: m.qty * (item.cost || 0),
-      where: locationName(s, m.from || m.to),
+      value: m.qty * unitCost(s, item.id),
+      where: locationName(s, m.from || m.to) + (m.space ? ` → ${spaceName(s, m.space)}` : ""),
       reason: m.reason,
     };
   };

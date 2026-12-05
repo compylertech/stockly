@@ -163,7 +163,9 @@ export function Overview() {
                     {spaces.map(({ space, status }) => (
                       <li key={space.id} className="flex items-center justify-between gap-3 py-3">
                         <div className="min-w-0">
-                          <div className="truncate text-sm font-medium">{space.name}</div>
+                          <Link to={`/app/checklists/${space.id}`} className="block truncate text-sm font-medium hover:text-primary hover:underline">
+                            {space.name}
+                          </Link>
                           <div className="truncate text-xs text-muted-foreground">
                             {status.last ? `${status.last.type} · ${fRel(status.last.ts)}` : "Never checked"}
                           </div>

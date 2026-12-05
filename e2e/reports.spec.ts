@@ -27,6 +27,7 @@ function fromLedger(page: Page, from: string, to: string) {
       const t0 = Date.parse(from + "T00:00:00Z");
       const t1 = Date.parse(to + "T00:00:00Z") + 864e5;
       const cost = new Map<string, number>(s.items.map((i: { id: string; cost: number }) => [i.id, i.cost]));
+      cost.set("i13", 19); // the amenity kit, from its components
       type M = { status: string; ts: number; type: string; from: string; item: string; qty: number };
       const moves = (s.mv as M[]).filter((m) => m.status === "posted" && m.ts >= t0 && m.ts < t1);
       const sum = (keep: (m: M) => boolean) => moves.filter(keep).reduce((n, m) => n + m.qty * cost.get(m.item)!, 0);

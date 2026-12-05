@@ -79,7 +79,9 @@ describe("figures reconcile with the ledger", () => {
   it("matches an independent sum of posted movements", () => {
     const r = range("30");
     const inRange = state.mv.filter((m) => m.status === "posted" && m.ts >= r.t0 && m.ts < r.t1);
-    const sum = (types: string[]) => inRange.filter((m) => types.includes(m.type)).reduce((n, m) => n + m.qty * itemById(state, m.item)!.cost, 0);
+    // The amenity kit has no cost of its own: 2 soap at 3, 2 shampoo at 4 and 1 dental kit at 5.
+    const cost = (id: string) => (id === "i13" ? 19 : itemById(state, id)!.cost);
+    const sum = (types: string[]) => inRange.filter((m) => types.includes(m.type)).reduce((n, m) => n + m.qty * cost(m.item), 0);
     const t = totals(state, postedMoves(state, r));
     expect(t.used).toBeCloseTo(sum(["issue", "sale", "recipe"]), 6);
     expect(t.writeOffs).toBeCloseTo(sum(["waste"]), 6);

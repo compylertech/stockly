@@ -1,7 +1,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button, Dialog, Field, FormError, Input, Notice, Select } from "../../components/ui";
-import { itemById, money, type Recipe } from "../../lib/domain";
+import { itemById, money, type Recipe, unitCost } from "../../lib/domain";
 import { useWs } from "../../lib/store";
 
 const COLUMNS = "grid grid-cols-[minmax(0,1fr)_130px_36px] gap-2";
@@ -16,7 +16,7 @@ export function RecipeDialog({ kind, recipe, onClose }: { kind: Recipe["kind"]; 
     setLines(lines.map((l, i) => (i === index ? { ...l, ...patch } : l)));
     setError("");
   };
-  const cost = lines.reduce((sum, l) => sum + (Number(l.qty) || 0) * (itemById(s, l.item)?.cost || 0), 0);
+  const cost = lines.reduce((sum, l) => sum + (Number(l.qty) || 0) * unitCost(s, l.item), 0);
   const noun = menu ? "ingredient" : "component";
 
   return (

@@ -3,10 +3,10 @@ import { activeSpaces } from "../lib/domain";
 import { useWs } from "../lib/store";
 import { Button, Dialog, Field, FormError, Input, Select } from "./ui";
 
-export function ReportIssueDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function ReportIssueDialog({ open, onClose, area: preset }: { open: boolean; onClose: () => void; area?: string }) {
   const { s, a, toast } = useWs();
   const places = [...activeSpaces(s).map((x) => x.name), ...s.cfg.issueAreas];
-  const [form, setForm] = useState({ area: places[0] ?? "", kind: "Not working", item: "", detail: "" });
+  const [form, setForm] = useState({ area: preset ?? places[0] ?? "", kind: "Not working", item: "", detail: "" });
   const [error, setError] = useState("");
   const area = places.includes(form.area) ? form.area : (places[0] ?? "");
 

@@ -49,6 +49,13 @@ import {
   type Space,
   type TemplateLine,
   type WorkspaceState,
+  batchExpiry,
+  isKit,
+  isoDay,
+  leavesStore,
+  maySupply,
+  supplyItems,
+  supplyType,
 } from "./domain";
 
 export interface Result {
@@ -71,6 +78,8 @@ export interface MoveInput {
   reason: string;
   /** Post even though it looks like a repeat of a recent movement. */
   force?: boolean;
+  /** Space the stock is going into. */
+  space?: string;
 }
 
 export type ListKey = "departments" | "units" | "issueAreas" | "assetPlaces" | "spaceKinds" | "assetCategories";
@@ -196,6 +205,11 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
       if (input.type === "receive" && item.exp && !input.expiry) return refuse("Enter the expiry date so this delivery is tracked as its own batch.");
       if (type.reason && !input.reason.trim()) return refuse(`Give a reason for “${type.label.toLowerCase()}”.`);
 
+      const space = input.space ? s.cfg.spaces.find((x) => x.id === input.space && !x.archived) : undefined;
+      const noun = s.cfg.labels.space.toLowerCase();
+      if (input.space && !space) return refuse(`That ${noun} doesn't exist or is archived.`);
+      if (space && !leavesStore(type)) return refuse(`Only stock going out of a ${s.cfg.labels.location.toLowerCase()} can be put into a ${noun}.`);
+
       const ref = input.ref.trim();
       if (ref) {
         const used = s.mv.find((m) => m.ref.toLowerCase() === ref.toLowerCase() && refFamily(m.type) === refFamily(input.type) && m.status !== "rejected");
@@ -238,8 +252,13 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
           reason,
           status: pending ? "pending" : "posted",
           approver: "",
+          ...(space && { space: space.id }),
         });
-        audit(d, (pending ? "Requested " : "Posted ") + type.label.toLowerCase(), `#${no} ${item.name} ${fq(qty)} ${item.unit}${reason ? " — " + reason : ""}`);
+        audit(
+          d,
+          (pending ? "Requested " : "Posted ") + type.label.toLowerCase(),
+          `#${no} ${item.name} ${fq(qty)} ${item.unit}${space ? " → " + space.name : ""}${reason ? " — " + reason : ""}`,
+        );
       });
       return done(
         pending
@@ -281,6 +300,81 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
         );
       });
       return done(approve ? "Approved and posted." : "Rejected. Stock unchanged.");
+    },
+
+    /** Put several items into a space at once: every line passes or nothing posts. */
+    supplyRoom(spaceId: string, lines: { item: string; qty: number }[], note: string): Result {
+      const s = get();
+      const labels = s.cfg.labels;
+      const space = s.cfg.spaces.find((x) => x.id === spaceId && !x.archived);
+      if (!space) return refuse(`That ${labels.space.toLowerCase()} doesn't exist or is archived.`);
+      if (!maySupply(s, me())) return refuse(`Your role can't supply ${labels.spaces.toLowerCase()}.`);
+      const type = supplyType(s);
+      if (!type) return refuse("No movement type takes stock out of a store. Add one in Settings › Movement rules.");
+      const wanted = lines.filter((l) => l.item).map((l) => ({ item: l.item, qty: round3(l.qty) }));
+      if (!wanted.length || wanted.some((l) => !(l.qty > 0))) return refuse("Add at least one item with a quantity above zero.");
+      if (new Set(wanted.map((l) => l.item)).size !== wanted.length) return refuse("Each item once, please. Combine the quantities.");
+
+      const map = balances(s);
+      const allowed = new Set(supplyItems(s, me()).map((i) => i.id));
+      const plan: { item: Item; qty: number; takes: { loc: string; batch: string; qty: number }[] }[] = [];
+      for (const { item: itemId, qty } of wanted) {
+        const item = itemById(s, itemId);
+        if (!item) return refuse("Unknown item.");
+        if (!allowed.has(item.id) && !canMoveItem(s, me(), item, type)) return refuse(`${item.name} belongs to ${item.dept}. Ask that department to issue it.`);
+        // The item's own store first, then the others; soonest expiry first within each.
+        const lots = [...map]
+          .filter(([key, q]) => q > 0 && key.startsWith(item.id + "|"))
+          .map(([key, q]) => {
+            const [, loc, batch] = key.split("|");
+            return { loc, batch, qty: q, expiry: batch ? batchExpiry(s, batch) : "" };
+          })
+          .sort((x, y) => Number(y.loc === item.home) - Number(x.loc === item.home) || (x.expiry || "9").localeCompare(y.expiry || "9"));
+        const inStock = round3(lots.reduce((sum, lot) => sum + lot.qty, 0));
+        if (inStock < qty)
+          return refuse(
+            `Only ${fq(inStock)} ${item.unit} of ${item.name} in stock.${isKit(s, item.id) ? ` Assemble more in ${labels.recipesNav} first.` : ""}`,
+          );
+        let left = qty;
+        const takes = [];
+        for (const lot of lots) {
+          if (left <= 0) break;
+          const take = round3(Math.min(lot.qty, left));
+          takes.push({ loc: lot.loc, batch: lot.batch, qty: take });
+          left = round3(left - take);
+        }
+        plan.push({ item, qty, takes });
+      }
+
+      const stem = `RM-${space.name.replace(/[^a-z0-9]/gi, "").toUpperCase()}-${isoDay(Date.now()).replace(/-/g, "")}`;
+      let n = 1;
+      while (s.mv.some((m) => m.ref === `${stem}-${n}`)) n++;
+      const ref = `${stem}-${n}`;
+      const summary = plan.map((p) => `${p.item.name} ${fq(p.qty)} ${p.item.unit}`).join(", ");
+      mutate((d) => {
+        for (const { item, takes } of plan)
+          for (const take of takes)
+            d.mv.push({
+              id: "m" + ++d.seq,
+              no: d.seq,
+              ts: Date.now(),
+              actor: d.cur!,
+              type: type.key,
+              item: item.id,
+              qty: take.qty,
+              from: take.loc,
+              to: "",
+              batch: take.batch,
+              expiry: "",
+              ref,
+              reason: note.trim() || `Placed in ${space.name}`,
+              status: "posted",
+              approver: "",
+              space: space.id,
+            });
+        audit(d, `Supplied ${labels.space.toLowerCase()}`, `${space.name} · ${summary} · ${ref}`);
+      });
+      return done(`${space.name} supplied: ${summary}.`);
     },
 
     // -- Reusables ----------------------------------------------------------

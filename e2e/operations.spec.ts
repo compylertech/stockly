@@ -36,7 +36,7 @@ test("a failed inspection raises findings that another person resolves", async (
   const room = page.getByRole("listitem", { name: "Mira 2" });
   await expect(room).toContainText("Checked");
 
-  await room.getByRole("button", { name: "View checklist" }).click();
+  await room.getByRole("button", { name: "Inspect" }).click();
   await dialog.getByLabel("TV remote found").fill("0");
   await dialog.getByRole("button", { name: "Iron intact" }).click();
   await dialog.getByRole("button", { name: "AC unit working" }).click();
@@ -223,7 +223,7 @@ for (const width of [390, 768, 1440])
     }
     if (process.env.SHOTS && width === 1440) {
       await page.goto("/#/app/checklists");
-      await page.getByRole("listitem", { name: "Mira 1" }).getByRole("button", { name: "View checklist" }).click();
+      await page.getByRole("listitem", { name: "Mira 1" }).getByRole("button", { name: "Inspect" }).click();
       await page.screenshot({ path: `${process.env.SHOTS}/checklist-dialog.png` });
     }
     expect(problems).toEqual([]);

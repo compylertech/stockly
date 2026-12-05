@@ -7,7 +7,19 @@ export interface HistorySpec {
   fromDay: number;
   toDay: number;
   receiver: string;
-  flows: { item: string; loc: string; type: string; min: number; max: number; step?: number; prob?: number; actors: string[]; reason?: string; ref?: string }[];
+  flows: {
+    item: string;
+    loc: string;
+    type: string;
+    min: number;
+    max: number;
+    step?: number;
+    prob?: number;
+    actors: string[];
+    reason?: string;
+    ref?: string;
+    spaces?: string[];
+  }[];
   waste?: { item: string; loc: string; type: string; actors: string[]; approvers: string[]; every: number; min: number; max: number; reasons: string[] }[];
   counts?: { loc: string; items: string[]; actor: string; approver: string; every: number }[];
   checks?: { spaces: string[]; actors: string[]; prob: number; findingEvery: number; fixer: string; types: string[] };
@@ -70,6 +82,8 @@ export function generateHistory(s: WorkspaceState, spec: HistorySpec): void {
         const actor = pick(flow.actors);
         const target = item(flow.item);
         const ref = flow.ref ? `${flow.ref}-${new Date(ts).toISOString().slice(0, 10).replace(/-/g, "")}-${flow.item}` : "";
+        // Room top-ups are tagged with a room.
+        const space = flow.spaces ? pick(flow.spaces) : undefined;
         deferred.push(() => {
           const no = addMove({
             ts,
@@ -85,6 +99,7 @@ export function generateHistory(s: WorkspaceState, spec: HistorySpec): void {
             reason: flow.reason ?? "",
             status: "posted",
             approver: "",
+            ...(space && { space }),
           });
           audit(ts, actor, `Posted ${moveType(s, flow.type).label.toLowerCase()}`, `#${no} ${target.name} ${fq(qty)} ${target.unit}`);
         });

@@ -23,6 +23,7 @@ export const PERMISSIONS = {
   "space.manage": "Set up spaces and checklists",
   "settings.manage": "Administer workspace, staff and roles",
   "checklist.view": "See space status and issues",
+  "room.supply": "Supply spaces from stock (kits, amenities)",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -174,6 +175,8 @@ export interface Move {
   note?: string;
   /** Fixes how reports class it, once the type's rule has changed since it was posted. */
   writeOff?: boolean;
+  /** The space the stock went into. */
+  space?: string;
 }
 
 export interface RType {
@@ -469,7 +472,8 @@ export function pageAccess(s: WorkspaceState, user: User): Record<Page, boolean>
     recipes:
       modules.recipes && (can("catalogue.manage") || approver || (can("stock.use") && (can("stock.all_depts") || s.recipes.some((r) => r.dept === user.dept)))),
     reusables: modules.reusables && (can("reusable.move") || can("reusable.receive") || approver),
-    checklists: modules.checklists && (can("checklist.submit") || can("checklist.view") || can("space.manage") || can("issue.manage") || approver),
+    checklists:
+      modules.checklists && (can("checklist.submit") || can("checklist.view") || can("space.manage") || can("issue.manage") || can("room.supply") || approver),
     assets: modules.assets && (can("asset.manage") || approver),
     counts: can("count.submit") || approver || (modules.assets && can("asset.manage")),
     approvals: approver,
@@ -520,7 +524,8 @@ export function onHand(s: WorkspaceState, item: string, map = balances(s)): numb
   return round3(total);
 }
 
-export const stockValue = (s: WorkspaceState, map = balances(s)): number => s.items.reduce((sum, item) => sum + onHand(s, item.id, map) * (item.cost || 0), 0);
+export const stockValue = (s: WorkspaceState, map = balances(s)): number =>
+  s.items.reduce((sum, item) => sum + onHand(s, item.id, map) * unitCost(s, item.id), 0);
 
 export const batchExpiry = (s: WorkspaceState, batch: string): string => s.mv.find((m) => m.type === "receive" && m.batch === batch)?.expiry || "";
 
@@ -753,3 +758,42 @@ export function nextAssetCode(s: WorkspaceState, category: string): string {
 export const equipmentPlaces = (s: WorkspaceState): string[] => [
   ...new Set([...activeSpaces(s).map((x) => x.name), ...s.cfg.assetPlaces, ...s.cfg.locations.map((l) => l.name)]),
 ];
+
+// ---------------------------------------------------------------------------
+// Room supplies: ordinary stock issues that know which space they went into
+// ---------------------------------------------------------------------------
+
+/** Stock put into a space, newest first. Rejected requests never arrived. */
+export const spaceSupplies = (s: WorkspaceState, spaceId: string): Move[] =>
+  s.mv.filter((m) => m.space === spaceId && m.status !== "rejected").sort((a, b) => b.ts - a.ts || b.no - a.no);
+
+/** Takes stock out of a store without delivering it to another one. */
+export const leavesStore = (type: MoveType): boolean => !!type.from && !type.to;
+
+/** Movement types that can supply a space straight away: no approval, no required reason, not a supplier return. */
+export const suppliesSpaces = (type: MoveType): boolean => leavesStore(type) && !type.approval && !type.reason && type.key !== "ret";
+
+export const supplyType = (s: WorkspaceState): MoveType | undefined => s.cfg.moveTypes.find(suppliesSpaces);
+
+const activeKit = (s: WorkspaceState, itemId: string) => s.recipes.find((r) => r.kind === "kit" && r.active && r.output === itemId);
+
+export const isKit = (s: WorkspaceState, itemId: string): boolean => !!activeKit(s, itemId);
+
+/**
+ * What one unit is worth. A kit without a cost of its own is worth what goes into
+ * it, whether or not its recipe is active: pausing a recipe must not rewrite past figures.
+ */
+export function unitCost(s: WorkspaceState, itemId: string, seen: string[] = []): number {
+  const item = itemById(s, itemId);
+  if (!item) return 0;
+  if (item.cost) return item.cost;
+  const kit = activeKit(s, itemId) ?? s.recipes.find((r) => r.kind === "kit" && r.output === itemId);
+  if (!kit || seen.includes(itemId)) return 0;
+  return kit.lines.reduce((sum, l) => sum + l.qty * unitCost(s, l.item, [...seen, itemId]), 0);
+}
+
+/** What a person may put in a space: their department's items and any assembled kit. */
+export const supplyItems = (s: WorkspaceState, user: User): Item[] =>
+  s.items.filter((i) => hasPerm(s, user, "stock.all_depts") || i.dept === user.dept || isKit(s, i.id));
+
+export const maySupply = (s: WorkspaceState, user: User): boolean => hasPerm(s, user, "room.supply") || hasPerm(s, user, "stock.use");

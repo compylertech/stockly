@@ -9,6 +9,7 @@ import { Overview } from "./pages/Overview";
 import { Recipes } from "./pages/recipes/Recipes";
 import { Reports } from "./pages/reports/Reports";
 import { Reusables } from "./pages/reusables/Reusables";
+import { RoomRoute } from "./pages/rooms/Room";
 import { Rooms } from "./pages/rooms/Rooms";
 import { Stock } from "./pages/stock/Stock";
 import { Settings } from "./pages/settings/Settings";
@@ -42,6 +43,14 @@ export function App() {
       {PAGES.map(([page, element]) => (
         <Route key={page} path={`/app/${page}`} element={<Guard page={page}>{element}</Guard>} />
       ))}
+      <Route
+        path="/app/checklists/:id"
+        element={
+          <Guard page="checklists">
+            <RoomRoute />
+          </Guard>
+        }
+      />
       <Route path="*" element={<Navigate to="/app/dashboard" replace />} />
     </Routes>
   );

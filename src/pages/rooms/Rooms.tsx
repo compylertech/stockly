@@ -1,5 +1,6 @@
 import { Archive, ClipboardList, Megaphone, Pencil, Plus, RotateCcw } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { ReportIssueDialog } from "../../components/ReportIssueDialog";
 import { Button, Checkbox, Empty, Notice, Pill } from "../../components/ui";
 import { useRun } from "../../components/useRun";
@@ -67,7 +68,11 @@ export function Rooms() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="eyebrow truncate">{space.kind}</div>
-                    <h3 className="mt-2 font-display text-2xl leading-none">{space.name}</h3>
+                    <h3 className="mt-2 font-display text-2xl leading-none">
+                      <Link to={`/app/checklists/${space.id}`} className="hover:text-primary hover:underline">
+                        {space.name}
+                      </Link>
+                    </h3>
                   </div>
                   {can("space.manage") && (
                     <div className="flex shrink-0 gap-0.5">
@@ -109,15 +114,18 @@ export function Rooms() {
                   <br />
                   {template ? templateName(template) : "No template"} · {items} items
                 </p>
-                <Button
-                  size="sm"
-                  variant={can("checklist.submit") ? "primary" : "outline"}
-                  className="mt-4 w-full"
-                  disabled={space.archived}
-                  onClick={() => setChecking(space)}
-                >
-                  <ClipboardList className="h-3.5 w-3.5" /> View checklist
-                </Button>
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <Link
+                    to={`/app/checklists/${space.id}`}
+                    aria-label={`Open ${space.name}`}
+                    className="inline-flex h-8 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-secondary-foreground hover:bg-secondary"
+                  >
+                    Open {L.space.toLowerCase()}
+                  </Link>
+                  <Button size="sm" variant={can("checklist.submit") ? "primary" : "outline"} disabled={space.archived} onClick={() => setChecking(space)}>
+                    <ClipboardList className="h-3.5 w-3.5" /> {can("checklist.submit") ? "Inspect" : "Checklist"}
+                  </Button>
+                </div>
               </li>
             );
           })}

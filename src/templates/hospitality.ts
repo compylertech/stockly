@@ -63,6 +63,7 @@ export function buildHospitality(id: string, name: string, short: string): Works
           "issue.manage",
           "asset.manage",
           "space.manage",
+          "room.supply",
         ],
       },
       {
@@ -72,7 +73,7 @@ export function buildHospitality(id: string, name: string, short: string): Works
       },
       { key: "staff", label: "Kitchen / Bar staff", perms: ["stock.use", "count.submit", "issue.report"] },
       { key: "laundry", label: "Laundry staff", perms: ["stock.use", "count.submit", "reusable.move", "issue.report"] },
-      { key: "hk", label: "Housekeeping", perms: ["checklist.submit", "reusable.move", "issue.report"] },
+      { key: "hk", label: "Housekeeping", perms: ["checklist.submit", "reusable.move", "issue.report", "room.supply"] },
       { key: "rec", label: "Reception", perms: ["stock.use", "count.submit", "issue.report", "checklist.view"] },
       { key: "maint", label: "Maintenance", perms: ["asset.manage", "issue.manage", "issue.report"] },
       {
@@ -117,6 +118,7 @@ export function buildHospitality(id: string, name: string, short: string): Works
           ["Iron", 1],
           ["Bedside lamp", 2],
           ["Chair", 2],
+          ["Amenity kit", 1],
         ].map(line),
       },
       {
@@ -275,7 +277,14 @@ export function buildHospitality(id: string, name: string, short: string): Works
   ] as const)
     move("kit-use", item, qty, { from: "l1", ts: ago(4), actor: "u2", batch, ref: "KIT-0001", reason: "30 × Room amenity kit" });
   move("kit-make", "i13", 30, { to: "l1", ts: ago(4), actor: "u2", ref: "KIT-0001", reason: "Assembled from 3 components" });
-  move("issue", "i13", 12, { from: "l1", ts: ago(1), actor: "u2", reason: "Placed in Mira 1–4 after checkout" });
+  // Three kits into each guest room, each a supply tagged with its room.
+  for (const [space, hours, actor] of [
+    ["r1", 30, "u7"],
+    ["r2", 28, "u13"],
+    ["r3", 27, "u7"],
+    ["r5", 26, "u13"],
+  ] as const)
+    move("issue", "i13", 3, { from: "l1", ts: ago(0, hours), actor, space, ref: `RM-${space}-K1`, reason: "Placed after checkout" });
   move("adjust", "i5", 1, {
     from: "l3",
     ts: ago(1),
@@ -375,9 +384,9 @@ export function buildHospitality(id: string, name: string, short: string): Works
       { item: "i7", loc: "l4", type: "issue", min: 0.2, max: 0.6, step: 0.1, actors: ["u6"], prob: 0.7 },
       { item: "i8", loc: "l5", type: "issue", min: 1, max: 3, actors: ["u8"], prob: 0.6, reason: "Issued to guests" },
       { item: "i9", loc: "l5", type: "issue", min: 1, max: 1, actors: ["u8"], prob: 0.4 },
-      { item: "i10", loc: "l1", type: "issue", min: 4, max: 12, actors: ["u7", "u13"], prob: 0.9, reason: "Room turnovers" },
-      { item: "i11", loc: "l1", type: "issue", min: 4, max: 12, actors: ["u7", "u13"], prob: 0.9, reason: "Room turnovers" },
-      { item: "i12", loc: "l1", type: "issue", min: 2, max: 6, actors: ["u7", "u13"], prob: 0.9, reason: "Room turnovers" },
+      { item: "i10", loc: "l1", type: "issue", spaces: ["r1", "r2", "r3", "r5"], min: 4, max: 12, actors: ["u7", "u13"], prob: 0.9, reason: "Room turnovers" },
+      { item: "i11", loc: "l1", type: "issue", spaces: ["r1", "r2", "r3", "r5"], min: 4, max: 12, actors: ["u7", "u13"], prob: 0.9, reason: "Room turnovers" },
+      { item: "i12", loc: "l1", type: "issue", spaces: ["r1", "r2", "r3", "r5"], min: 2, max: 6, actors: ["u7", "u13"], prob: 0.9, reason: "Room turnovers" },
     ],
     waste: [
       {

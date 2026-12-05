@@ -14,6 +14,7 @@ import {
   type Move,
   type Tone,
   type WorkspaceState,
+  unitCost,
 } from "./domain";
 
 export interface Lot {
@@ -63,7 +64,7 @@ export function stockRows(s: WorkspaceState): StockRow[] {
 export const moveSign = (m: Move): string => (m.from && m.to ? "↔" : m.to ? "+" : "−");
 
 export const countValue = (s: WorkspaceState, count: Count): number =>
-  (count.kind ?? "stock") === "stock" ? count.lines.reduce((sum, l) => sum + (l.cnt - l.exp) * (itemById(s, l.item)?.cost || 0), 0) : 0;
+  (count.kind ?? "stock") === "stock" ? count.lines.reduce((sum, l) => sum + (l.cnt - l.exp) * unitCost(s, l.item), 0) : 0;
 
 /** Figures for submitted counts since the first of this month. */
 export function monthCounts(s: WorkspaceState) {

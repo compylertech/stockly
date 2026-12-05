@@ -2,14 +2,14 @@ import { Utensils, Package, Pause, Pencil, Play, Plus } from "lucide-react";
 import { useState } from "react";
 import { Button, Empty, Pager, Pill, Section, Td, Th, cx, usePaged } from "../../components/ui";
 import { useRun } from "../../components/useRun";
-import { fq, itemById, money, onHand, userName, type Recipe, type WorkspaceState } from "../../lib/domain";
+import { fq, itemById, money, onHand, userName, type Recipe, type WorkspaceState, unitCost } from "../../lib/domain";
 import { useWs } from "../../lib/store";
 import { AppLayout } from "../../layouts/AppLayout";
 import { RecipeDialog } from "./RecipeDialog";
 import { UseRecipeDialog } from "./UseRecipeDialog";
 import { Variance } from "./Variance";
 
-export const recipeCost = (s: WorkspaceState, recipe: Recipe) => recipe.lines.reduce((sum, l) => sum + l.qty * (itemById(s, l.item)?.cost || 0), 0);
+export const recipeCost = (s: WorkspaceState, recipe: Recipe) => recipe.lines.reduce((sum, l) => sum + l.qty * unitCost(s, l.item), 0);
 
 export function Recipes() {
   const { s, me, a, can, L } = useWs();

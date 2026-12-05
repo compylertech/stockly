@@ -15,6 +15,7 @@ import {
   type Retirement,
   type User,
   type WorkspaceState,
+  unitCost,
 } from "./domain";
 
 export interface Range {
@@ -142,7 +143,7 @@ export function classify(s: WorkspaceState, move: Pick<Move, "type" | "writeOff"
   return (move.writeOff ?? isWriteOffType(t)) ? "writeOff" : "used";
 }
 
-export const moveCost = (s: WorkspaceState, m: Move): number => m.qty * (itemById(s, m.item)?.cost || 0);
+export const moveCost = (s: WorkspaceState, m: Move): number => m.qty * unitCost(s, m.item);
 
 export const moveDept = (s: WorkspaceState, m: Move): string => itemById(s, m.item)?.dept ?? "";
 
@@ -475,7 +476,7 @@ export const ACTIVITY_KINDS = ["Stock movements", "Counts & checks", "Approvals"
 export function activityKind(action: string): number {
   if (/^(Approved|Rejected)/.test(action)) return 2;
   if (/equipment/i.test(action)) return 3;
-  if (/^(Posted|Requested)|movement|Recipe sale|Kits assembled|received/i.test(action)) return 0;
+  if (/^(Posted|Requested)|movement|Recipe sale|Kits assembled|Supplied|received/i.test(action)) return 0;
   if (/count|submitted|issue/i.test(action)) return 1;
   return 3;
 }
@@ -540,7 +541,7 @@ export function stockSummary(s: WorkspaceState, range: Range, dept = "") {
         byType: types.map((t) => round3(mine.filter((m) => m.type === t.key).reduce((n, m) => n + m.qty, 0))),
         adjusted: round3(mine.filter((m) => m.type === "adjust").reduce((n, m) => n + (m.to ? m.qty : -m.qty), 0)),
         balance,
-        value: balance * item.cost,
+        value: balance * unitCost(s, item.id),
       };
     });
   return { types, rows };

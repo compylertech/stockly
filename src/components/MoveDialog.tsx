@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { balances, batchExpiry, canMoveItem, fd, fq, locationName, moveType, needsApproval, onHand } from "../lib/domain";
+import { balances, batchExpiry, canMoveItem, fd, fq, locationName, moveType, needsApproval, onHand, activeSpaces, suppliesSpaces } from "../lib/domain";
 import { useWs } from "../lib/store";
 import { Button, Dialog, Field, FormError, Input, Notice, Select } from "./ui";
 
@@ -29,6 +29,7 @@ function MoveForm({ onClose, itemId, type: initialType }: Props) {
   const [qtyText, setQty] = useState("");
   const [ref, setRef] = useState("");
   const [reason, setReason] = useState("");
+  const [room, setRoom] = useState("");
   const [error, setError] = useState("");
   const [repeat, setRepeat] = useState(false);
   const changed = () => {
@@ -56,9 +57,13 @@ function MoveForm({ onClose, itemId, type: initialType }: Props) {
   const pending = needsApproval(type, qty);
   const approvers = s.cfg.roles.filter((r) => r.perms.includes("approval.decide")).map((r) => r.label);
 
+  // Only a plain issue can be booked to a room; other types send none.
+  const rooms = s.cfg.modules.checklists && suppliesSpaces(type) ? activeSpaces(s) : [];
+  const space = rooms.some((r) => r.id === room) ? room : undefined;
+
   const submit = () => {
     if (!item) return;
-    const result = a.postMove({ type: typeKey, item: item.id, qty, from, to, batch, expiry, ref, reason, force: repeat });
+    const result = a.postMove({ type: typeKey, item: item.id, qty, from, to, batch, expiry, ref, reason, space, force: repeat });
     if (!result.ok) {
       setError(result.msg);
       setRepeat(!!result.duplicateOf);
@@ -210,6 +215,22 @@ function MoveForm({ onClose, itemId, type: initialType }: Props) {
               />
             </Field>
           </div>
+          {rooms.length > 0 && (
+            <Field
+              label={`For ${L.space.toLowerCase()} (optional)`}
+              htmlFor="mv-room"
+              hint={`Books this stock to the ${L.space.toLowerCase()}, e.g. kits placed after checkout`}
+            >
+              <Select id="mv-room" value={space ?? ""} onChange={(e) => setRoom(e.target.value)}>
+                <option value="">Not for a {L.space.toLowerCase()}</option>
+                {rooms.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
           <Field label={type.reason ? "Reason (required)" : "Remarks"} htmlFor="mv-reason">
             <Input id="mv-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={type.reason ? "Say what happened" : "Optional"} />
           </Field>

@@ -74,7 +74,7 @@ export function Findings() {
   );
 }
 
-function IssueTable({ issues }: { issues: Issue[] }) {
+export function IssueTable({ issues }: { issues: Issue[] }) {
   const { s, me, a, can } = useWs();
   const run = useRun();
   const [notes, setNotes] = useState<Record<string, string>>({});
