@@ -1,0 +1,17 @@
+/*
+ * Utilities are scoped to this app's root. Every app's styles stay in the page once
+ * loaded, and unscoped copies of a utility would override another app's responsive ones.
+ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "@stockly/ui/base.css";
+/* Folders are listed, never auto-detected: a scan would hand the build config to the dev server. */
+@source "../../../packages/ui/src";
+@source "./";
+
+@layer utilities {
+  [data-app="pos"] {
+    @tailwind utilities source(none);
+  }
+}

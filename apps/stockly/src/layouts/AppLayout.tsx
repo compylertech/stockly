@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
+import { AppSwitcher } from "@stockly/ui";
 import { ReportIssueDialog } from "../components/ReportIssueDialog";
 import { Avatar, Logo, OrgMark, Pill, cx } from "../components/ui";
 import { alerts, fBusinessDate, fRel, pageAccess, pageOfPath, pendingCount, type Labels, type Page } from "../lib/domain";
@@ -319,6 +320,7 @@ function TopBar({ title, eyebrow, onMenu }: { title: string; eyebrow?: string; o
             </div>
           )}
         </div>
+        <AppSwitcher />
       </div>
     </header>
   );

@@ -1,8 +1,8 @@
 // Role walkthrough: every sample user opens every page they are allowed,
 // is turned away from the rest, and never sees an action they can't perform.
 import { expect, test } from "@playwright/test";
-import { PERMISSIONS, pageAccess, roleOf, type Page as AppPage, type Permission } from "../src/lib/domain";
-import { DEMO_WORKSPACES, buildWorkspace } from "../src/templates";
+import { PERMISSIONS, pageAccess, roleOf, type Page as AppPage, type Permission } from "../apps/stockly/src/lib/domain";
+import { DEMO_WORKSPACES, buildWorkspace } from "../apps/stockly/src/templates";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 

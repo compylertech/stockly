@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight, Building2, Globe, Plus } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { AppSwitcher } from "@stockly/ui";
 import { Avatar, Button, Logo, OrgMark, cx } from "../components/ui";
 import { activeUsers, roleOf } from "../lib/domain";
 import { useStore } from "../lib/store";
@@ -17,7 +18,10 @@ export function SignIn() {
       <div className="flex flex-col bg-card px-6 py-8 sm:px-8 lg:px-16">
         <header className="flex items-center justify-between">
           <Logo wordmark />
-          <span className="hidden text-sm text-muted-foreground sm:inline">Inventory &amp; asset control</span>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-sm text-muted-foreground sm:inline">Inventory &amp; asset control</span>
+            <AppSwitcher />
+          </div>
         </header>
         <main className="flex flex-1 items-center py-10">
           <div className="w-full max-w-[460px]">

@@ -7,21 +7,16 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev.mjs",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "test": "vitest run",
+    "build": "tsc --noEmit && npm run build -w @stockly/shell && npm run build -w @stockly/app && npm run build -w @stockly/pos",
+    "preview": "npm run preview -w @stockly/shell --",
+    "test": "npm test -w @stockly/app",
     "e2e": "playwright test"
-  },
-  "dependencies": {
-    "lucide-react": "^0.577.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-router-dom": "^6.30.6"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.10",
+    "@module-federation/vite": "1.24.1",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.20.7",
@@ -32,5 +27,9 @@
     "typescript": "^5.9.3",
     "vite": "^6.4.6",
     "vitest": "^3.2.7"
-  }
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
 }

@@ -1,0 +1,5 @@
+/* For Stockly: the whole of Tailwind plus the shared look. */
+/* Folders are listed, never auto-detected: a scan would hand the build config to the dev server. */
+@import "tailwindcss" source(none);
+@source "./src";
+@import "./base.css";

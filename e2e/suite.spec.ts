@@ -1,0 +1,65 @@
+// The shell hosts both apps, switches between them and survives one failing to load.
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+test.use({ viewport: { width: 1440, height: 900 } });
+
+function watchConsole(page: Page) {
+  const problems: string[] = [];
+  page.on("console", (m) => ["error", "warning"].includes(m.type()) && problems.push(m.text()));
+  page.on("pageerror", (e) => problems.push(e.message));
+  return problems;
+}
+
+async function signIn(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Elysium/ }).click();
+  await page.locator("label", { hasText: "Efua Sarpong" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.locator("aside nav a").first()).toBeVisible();
+}
+
+async function switchApp(page: Page, name: string) {
+  await page.getByRole("button", { name: "Switch app" }).click();
+  await page.getByRole("navigation", { name: "Apps" }).getByRole("link", { name: new RegExp(`^${name}`) }).click();
+}
+
+test("switch to POS and back, keeping the session and Stockly's layout", async ({ page }) => {
+  const problems = watchConsole(page);
+  await signIn(page);
+  const wideOnly = page.getByRole("button", { name: "Report issue" }).getByText("Report issue");
+  await expect(wideOnly).toBeVisible();
+
+  await switchApp(page, "POS");
+  await expect(page.getByRole("heading", { name: "POS isn't built yet" })).toBeVisible();
+  await expect(page).toHaveURL(/#\/pos$/);
+  await expect(page.locator("aside")).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  await switchApp(page, "Stockly");
+  await expect(page).toHaveURL(/#\/app\/dashboard$/);
+  await expect(page.locator("aside nav a").first()).toBeVisible();
+  // POS's styles are now in the page too and must not undo Stockly's responsive ones.
+  await expect(wideOnly).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "POS isn't built yet" })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test("the switcher is accessible and fits a phone", async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.getByRole("button", { name: "Switch app" }).click();
+  await expect(page.getByRole("navigation", { name: "Apps" })).toBeInViewport({ ratio: 1 });
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("an app that fails to load leaves the others usable", async ({ page }) => {
+  await page.route("**/remotes/pos/**", (route) => route.abort());
+  await page.goto("/#/pos");
+  await expect(page.getByRole("alert")).toContainText("POS couldn't be loaded");
+  await switchApp(page, "Stockly");
+  await expect(page.getByRole("heading", { name: "Choose a workspace." })).toBeVisible();
+});

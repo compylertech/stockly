@@ -1,20 +1,36 @@
 # Stockly
 
-Multi-organisation inventory and asset portal. Client-side only: state lives in the browser behind a store interface that a backend can replace.
+Multi-organisation inventory and asset portal, and the first app in a small suite. Client-side only: state lives in the browser behind a store interface that a backend can replace.
+
+The suite is built with Module Federation: a **shell** loads each app at run time and an app switcher at the top right moves between them. **Stockly** is complete as a demo; **POS** is a placeholder.
 
 ## Run
 
 ```bash
-nvm use            # Node 22
+nvm use            # Node 22 (20.19 or later)
 npm install
-npm run dev        # development server
-npm run build      # type-check and build to dist/ (about 143 kB of JavaScript gzipped)
+npm run dev        # shell on http://127.0.0.1:5173, Stockly on 5174, POS on 5175
+npm run build      # type-check and build everything into dist/
 npm run preview    # serve the built dist/
 npm test           # engine unit tests (Vitest)
-npm run e2e        # browser tests (Playwright; first time: npx playwright install chromium)
+npm run e2e        # browser tests through the shell (Playwright; first time: npx playwright install chromium)
 ```
 
+One app can run on its own, without the switcher: `npm run dev -w @stockly/app` (or `@stockly/pos`).
+
 ## Layout
+
+| Path | Holds |
+| --- | --- |
+| `apps/shell` | The host: picks an app from the address, loads it, copes when one fails |
+| `apps/stockly` | The inventory app. `src/remote.tsx` is what the shell loads |
+| `apps/pos` | Placeholder |
+| `packages/ui` | App switcher and shared look (`base.css`) |
+| `packages/contracts` | Types the shell and apps agree on. Apps never import each other |
+| `scripts/` | Shared federation settings, the combined dev server |
+| `e2e/` | Browser tests for the whole suite |
+
+Inside `apps/stockly`:
 
 | Path | Holds |
 | --- | --- |
@@ -27,24 +43,32 @@ npm run e2e        # browser tests (Playwright; first time: npx playwright insta
 | `src/components/charts.tsx` | SVG and HTML charts |
 | `src/lib/persist.ts`, `workspace.ts`, `migrate.ts` | Browser storage, creating and resetting workspaces, upgrades |
 | `src/templates/` | Hospitality and warehouse templates, seeded history generator |
-| `src/components/`, `src/layouts/`, `src/pages/` | UI kit, app shell, screens |
-| `tests/`, `e2e/` | Unit tests and browser tests |
+| `src/components/`, `src/layouts/`, `src/pages/` | UI kit, page layout, screens |
+| `tests/` | Unit tests |
+
+## Rules for apps in the suite
+
+- Addresses use the URL hash. `#/pos` belongs to POS; everything else belongs to Stockly.
+- Stockly generates unscoped Tailwind utilities. Every other app scopes its utilities under `[data-app="…"]` (see `apps/pos/src/styles.css`), because loaded styles stay in the page and would otherwise override each other.
+- React and React DOM are shared as single copies (`scripts/federation.ts`).
+- Tailwind scans only the folders listed in each stylesheet.
 
 ## Deploy
 
-`npm run build`, then put `dist/` on any static host. Routes use the URL hash, so no server rewrites are needed. Fonts load from Google Fonts.
+`npm run build`, then put `dist/` on any static host. Apps sit under `dist/remotes/`, and no server rewrites are needed. Fonts load from Google Fonts.
 
-If your hosts file maps `localhost` anywhere unusual, serve with `--host 127.0.0.1`.
+If your hosts file maps `localhost` anywhere unusual, use `127.0.0.1`.
 
 ## What the tests cover
 
 | Suite | Covers |
 | --- | --- |
-| `tests/` | Ledger rules, approvals, counts, recipes, report figures against the ledger, regressions |
+| `apps/stockly/tests/` | Ledger rules, approvals, counts, recipes, report figures against the ledger, regressions |
 | `e2e/foundation`, `roles` | Every sample user's sidebar, pages, redirects and hidden actions |
 | `e2e/inventory`, `operations`, `reports` | The gate flow of each delivery phase, and layout at 390, 768 and 1440 px |
 | `e2e/accessibility` | axe WCAG 2.1 A and AA on every page, tab and dialog, and on a phone |
 | `e2e/resilience` | Two tabs, blocked storage, an unreadable record |
+| `e2e/suite` | Switching apps, styles after switching, an app that fails to load |
 
 Automated checks don't replace a pass with a real screen reader and real phones. Neither has been done.
 
@@ -54,6 +78,8 @@ All five delivery phases (Foundation, Inventory, Operations, Reporting, Quality)
 
 ## Known limits
 
+- The switcher lists every app to everyone; sign-in and permissions are still inside Stockly.
+- Apps can be replaced one at a time on the host, but there is no version check between the shell and an app, and no offline support yet.
 - This is a client-side demo. There is no authentication: anyone with the page can sign in as anyone, and can edit the records in browser storage. Permissions guide the interface; they are not security until a backend enforces them.
 - Records live in one browser. There is no sync or backup between devices.
 - Two tabs stay in step, but two saves in the same instant are not merged.
