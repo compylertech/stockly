@@ -37,6 +37,9 @@ export function generateHistory(s: WorkspaceState, spec: HistorySpec): void {
   const at = (daysAgo: number, hour: number) => midnight.getTime() - daysAgo * DAY + hour * 36e5;
 
   const item = (id: string) => itemById(s, id)!;
+  /** Decisions and repairs drawn for the last few days must not land in the future. */
+  const now = Date.now();
+  const later = (ts: number, hours: number) => Math.min(ts + hours * 36e5, now);
   const addMove = (move: Omit<Move, "id" | "no">): number => {
     const no = ++s.seq;
     s.mv.push({ id: "m" + no, no, ...move });
@@ -95,7 +98,7 @@ export function generateHistory(s: WorkspaceState, spec: HistorySpec): void {
         const approver = pick(waste.approvers.filter((a) => a !== actor));
         const rejected = random() < 0.2;
         const target = item(waste.item);
-        const decidedAt = ts + between(1, 20) * 36e5;
+        const decidedAt = later(ts, between(1, 20));
         if (!rejected) consume(waste.item, waste.loc, qty);
         deferred.push(() => {
           const label = moveType(s, waste.type).label.toLowerCase();
@@ -125,7 +128,7 @@ export function generateHistory(s: WorkspaceState, spec: HistorySpec): void {
         const ts = at(day, 17);
         const no = `C-H${s.seq + 1}`;
         const short = pick(count.items);
-        const decidedAt = ts + between(2, 30) * 36e5;
+        const decidedAt = later(ts, between(2, 30));
         const lines = count.items.map((itemId) => {
           const expected = between(12, 60);
           return {
@@ -183,7 +186,7 @@ export function generateHistory(s: WorkspaceState, spec: HistorySpec): void {
           s.insp.push(inspection);
           audit(ts, actor, `${s.cfg.labels.checklist} submitted`, `${space.name} · ${inspection.type} · ${missing ? 1 : 0} finding${missing ? "" : "s"}`);
           if (!missing) continue;
-          const fixedAt = ts + between(4, 40) * 36e5;
+          const fixedAt = later(ts, between(4, 40));
           s.inc.push({
             id: "x" + ++s.seq,
             no: s.seq,
@@ -238,7 +241,7 @@ export function generateHistory(s: WorkspaceState, spec: HistorySpec): void {
         const ts = at(day, between(9, 18));
         const actor = pick(losses.actors);
         const approver = pick(losses.approvers);
-        const decidedAt = ts + between(2, 30) * 36e5;
+        const decidedAt = later(ts, between(2, 30));
         writtenOff.set(itemId, (writtenOff.get(itemId) || 0) + qty);
         s.revents.push({
           id: "e" + ++s.seq,

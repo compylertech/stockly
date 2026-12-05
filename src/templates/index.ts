@@ -35,7 +35,7 @@ export const DEMO_WORKSPACES: WorkspaceRef[] = [
 ];
 
 /** Bump to refresh demo workspaces already stored in a browser. */
-export const SAMPLE_REVISION = 5;
+export const SAMPLE_REVISION = 6;
 
 export function buildWorkspace(ref: WorkspaceRef): WorkspaceState {
   const template = TEMPLATES.find((t) => t.key === ref.template) ?? TEMPLATES[0];

@@ -5,9 +5,9 @@ import { useStore } from "./lib/store";
 import { Approvals } from "./pages/Approvals";
 import { Counts } from "./pages/counts/Counts";
 import { Assets } from "./pages/assets/Assets";
-import { NotBuilt } from "./pages/NotBuilt";
 import { Overview } from "./pages/Overview";
 import { Recipes } from "./pages/recipes/Recipes";
+import { Reports } from "./pages/reports/Reports";
 import { Reusables } from "./pages/reusables/Reusables";
 import { Rooms } from "./pages/rooms/Rooms";
 import { Stock } from "./pages/stock/Stock";
@@ -23,7 +23,7 @@ const PAGES: [Page, ReactNode][] = [
   ["assets", <Assets />],
   ["counts", <Counts />],
   ["approvals", <Approvals />],
-  ["reports", <NotBuilt page="reports" />],
+  ["reports", <Reports />],
   ["settings", <Settings />],
 ];
 

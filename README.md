@@ -21,6 +21,8 @@ npm run e2e        # browser tests (Playwright; first time: npx playwright insta
 | `src/lib/actions.ts` | Every change to a workspace, with its rule checks and audit entry |
 | `src/lib/store.tsx` | `StoreProvider`, `useStore()`, `useWs()` |
 | `src/lib/inventory.ts` | Stock rows, count figures, theoretical vs actual |
+| `src/lib/metrics.ts` | Report periods, buckets and every report figure |
+| `src/components/charts.tsx` | SVG and HTML charts |
 | `src/lib/persist.ts`, `workspace.ts`, `migrate.ts` | Browser storage, creating and resetting workspaces, upgrades |
 | `src/templates/` | Hospitality and warehouse templates, seeded history generator |
 | `src/components/`, `src/layouts/`, `src/pages/` | UI kit, app shell, screens |
@@ -32,10 +34,8 @@ npm run e2e        # browser tests (Playwright; first time: npx playwright insta
 | Foundation | STK-001–019 | Built |
 | Inventory | STK-020–032 | Built; includes the linen and equipment count sheets |
 | Operations | STK-033–041 | Built |
-| Reporting | STK-042–049 | History generator done; metrics, charts and screens not started |
+| Reporting | STK-042–049 | Built |
 | Quality | STK-050–054 | Not started |
-
-Pages not yet built show a "Not built yet" placeholder.
 
 ## Choices that differ from the reference build
 
@@ -58,6 +58,15 @@ Where the PRD and the reference build disagree, the PRD wins:
 - New asset codes are generated from the category (for example REF-001). Seeded codes keep their original form.
 - Serial number and installation stay on equipment, although the PRD's dialog omits them: the sample data and equipment counts use both.
 - Equipment details can be opened by view-only roles.
+- Reports: "monthly" buckets are calendar months; days start at midnight in the workspace time zone.
+- A change from nothing reads "Nothing in the previous period", not "100% up".
+- Inspections are judged from their checklist lines, so a finding with a note still counts.
+- A person's write-offs are compared with the average of the *others* in their department, in both Needs attention and their own report.
+- Count accuracy by department follows the department of each counted item.
+- Without approval or settings rights, other people's names are left out of the department views too.
+- Money flow is shown as bars, since its four figures are not parts of one whole.
+- CSV cells that a spreadsheet would run as a formula are prefixed with an apostrophe.
+- Sample history is never dated later than now (sample revision 6).
 
 One place the reference wins: approvers see every department in Recent movements. The PRD limits this to people who can act on all departments, which would leave the General Manager's list empty.
 
