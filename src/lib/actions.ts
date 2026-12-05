@@ -13,15 +13,18 @@ import {
   fefo,
   findingsFrom,
   fq,
+  hasOpenAssetIssue,
   hasPerm,
   isWriteOffType,
   homeState,
   issueAssignees,
   itemById,
   locationName,
+  mayCountItem,
   moveType,
   needsApproval,
   onHand,
+  pendingRetirement,
   refFamily,
   reusableName,
   reusablePositions,
@@ -89,6 +92,25 @@ interface CountOptions {
 
 const nextCountNo = (s: WorkspaceState) => "C-" + (s.counts.filter((c) => c.status !== "Draft").length + 1);
 
+/** Equipment that stops working needs someone to repair it. */
+function raiseRepair(draft: WorkspaceState, asset: Asset) {
+  if (asset.cond === "Working" || hasOpenAssetIssue(draft, asset.code)) return;
+  draft.inc.push({
+    id: "x" + ++draft.seq,
+    no: draft.seq,
+    ts: Date.now(),
+    area: asset.where,
+    item: `${asset.name} (${asset.code})`,
+    kind: asset.cond,
+    qty: 1,
+    detail: "Equipment condition changed",
+    by: draft.cur!,
+    src: "Equipment",
+    status: "Open",
+    hist: [],
+  });
+}
+
 /**
  * Places are referred to by name, so a rename follows into the records. Another
  * place may share the old name (a store and a room can); records stay on it.
@@ -118,6 +140,30 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
   };
   const can = (perm: Permission) => hasPerm(get(), me(), perm);
   const audit = (draft: WorkspaceState, action: string, detail: string) => draft.audit.push({ ts: Date.now(), actor: draft.cur!, action, detail });
+
+  const decideRetirement = (id: string, approve: boolean, note: string): Result => {
+    const s = get();
+    const asset = s.assets.find((a) => a.retirements?.some((r) => r.id === id));
+    const request = asset?.retirements!.find((r) => r.id === id);
+    if (!asset || !request || request.status !== "pending") return refuse("Already decided.");
+    if (!can("approval.decide")) return refuse("Your role can't approve.");
+    if (request.actor === me().id) return refuse("You raised this one. Someone else must decide.");
+    if (!approve && !note.trim()) return refuse("Say why you're rejecting it.");
+    if (approve && hasOpenAssetIssue(s, asset.code)) return refuse("Close its open issues first.");
+    mutate((d) => {
+      const target = d.assets.find((a) => a.code === asset.code)!;
+      const decided = target.retirements!.find((r) => r.id === id)!;
+      Object.assign(decided, { status: approve ? "posted" : "rejected", approver: d.cur!, decidedAt: Date.now(), note: approve ? undefined : note.trim() });
+      if (approve) target.retired = { ts: Date.now(), by: decided.actor, reason: decided.reason };
+      target.hist.push({ ts: Date.now(), by: d.cur!, note: approve ? `Retired — ${decided.reason}` : `Retirement rejected — ${note.trim()}` });
+      audit(
+        d,
+        approve ? "Approved" : "Rejected",
+        `equipment retirement ${target.code} ${target.name} — raised by ${userName(d, decided.actor)}${decided.note ? ` — ${decided.note}` : ""}`,
+      );
+    });
+    return done(approve ? `${asset.code} retired. It stays in the register's history.` : "Rejected. It stays in service.");
+  };
 
   const actions = {
     // -- Session ------------------------------------------------------------
@@ -202,9 +248,10 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
       );
     },
 
-    /** `kind` "m" is a stock movement, "r" a reusable event. */
-    decide(kind: "m" | "r", id: string, approve: boolean, note = ""): Result {
+    /** `kind` "m" is a stock movement, "r" a reusable event, "a" an equipment retirement. */
+    decide(kind: "m" | "r" | "a", id: string, approve: boolean, note = ""): Result {
       const s = get();
+      if (kind === "a") return decideRetirement(id, approve, note);
       const record = kind === "m" ? s.mv.find((m) => m.id === id) : s.revents.find((e) => e.id === id);
       if (!record || record.status !== "pending") return refuse("Already decided.");
       if (!can("approval.decide")) return refuse("Your role can't approve.");
@@ -462,6 +509,7 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
     // -- Counts -------------------------------------------------------------
     saveCountDraft(kind: CountKind, loc: string, lines: CountLine[], blind: boolean, draftId?: string): Result {
       if (!can("count.submit") && !(kind === "asset" && can("asset.manage"))) return refuse("Your role can't record counts.");
+      if (kind === "stock" && lines.some((l) => !mayCountItem(get(), me(), itemById(get(), l.item)!))) return refuse(`You can only count ${me().dept} items.`);
       mutate((d) => {
         const draft = draftId ? d.counts.find((c) => c.id === draftId && c.status === "Draft") : undefined;
         if (draft) Object.assign(draft, { lines, blind, ts: Date.now() });
@@ -483,8 +531,11 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
     submitCount(loc: string, lines: CountLine[], options: CountOptions = {}): Result {
       if (!can("count.submit")) return refuse("Your role reviews counts but doesn't submit them.");
       if (lines.some((l) => l.cnt < 0 || Number.isNaN(l.cnt))) return refuse("Counted quantities can't be negative.");
-      // A second variance on top of a waiting one would be applied twice.
       const s = get();
+      if (lines.some((l) => !mayCountItem(s, me(), itemById(s, l.item)!))) return refuse(`You can only count ${me().dept} items.`);
+      // A store also holding other departments' stock has only been partly counted.
+      const others = [...balances(s)].some(([key, qty]) => qty !== 0 && key.split("|")[1] === loc && !mayCountItem(s, me(), itemById(s, key.split("|")[0])!));
+      // A second variance on top of a waiting one would be applied twice.
       for (const l of lines) {
         if (!round3(l.cnt - l.exp)) continue;
         const waiting = s.mv.find((m) => m.status === "pending" && m.type === "adjust" && m.item === l.item && m.batch === l.batch && (m.from || m.to) === loc);
@@ -506,7 +557,7 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
           kind: "stock",
           loc,
           blind: options.blind,
-          partial: options.partial,
+          partial: options.partial || others,
           status: "Submitted",
           lines,
         });
@@ -633,6 +684,7 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
           if (l.cond && l.cond !== asset.cond) {
             changed++;
             asset.cond = l.cond;
+            raiseRepair(d, asset);
           }
           asset.hist.push({ ts: Date.now(), by: d.cur!, note: `Verified in count #${no}${note ? ` (${note})` : ""}` });
         }
@@ -807,6 +859,7 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
       if (asset.cost !== undefined && asset.cost < 0) return refuse("Cost can't be negative.");
       mutate((d) => {
         d.assets.push({ ...asset, code, name: asset.name.trim(), serial, hist: [{ ts: Date.now(), by: d.cur!, note: `Registered at ${asset.where}` }] });
+        raiseRepair(d, d.assets.at(-1)!);
         audit(d, "Equipment registered", `${code} ${asset.name} · ${asset.where}${serial ? ` · ${serial}` : ""}`);
       });
       return done(`${code} registered.`);
@@ -823,8 +876,10 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
       const summary = changes.join(", ") + (note.trim() ? ` — ${note.trim()}` : "");
       mutate((d) => {
         const target = d.assets.find((a) => a.code === code)!;
+        const wasWorking = target.cond;
         Object.assign(target, patch);
         target.hist.push({ ts: Date.now(), by: d.cur!, note: summary });
+        if (patch.cond !== wasWorking) raiseRepair(d, target);
         audit(d, "Equipment updated", `${code} ${target.name}: ${summary}`);
       });
       return done("Equipment updated. Purchase quantity unchanged.");
@@ -844,18 +899,21 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
       return done("Details saved.");
     },
 
+    /** Asks for equipment to be retired. It stays in service until someone else approves. */
     retireAsset(code: string, reason: string): Result {
       if (!can("asset.manage")) return refuse("Your role can't retire equipment.");
       if (!reason.trim()) return refuse("Say why it's being retired (disposed, sold, stolen, beyond repair).");
-      if (get().inc.some((i) => i.status !== "Resolved" && (i.detail.includes(code) || i.item.endsWith(`(${code})`))))
-        return refuse("Close its open issues first.");
+      const asset = get().assets.find((a) => a.code === code)!;
+      if (asset.retired) return refuse("This equipment is already retired.");
+      if (pendingRetirement(asset)) return refuse("A retirement request for this is already waiting.");
+      if (hasOpenAssetIssue(get(), code)) return refuse("Close its open issues first.");
       mutate((d) => {
         const target = d.assets.find((a) => a.code === code)!;
-        target.retired = { ts: Date.now(), by: d.cur!, reason: reason.trim() };
-        target.hist.push({ ts: Date.now(), by: d.cur!, note: `Retired — ${reason.trim()}` });
-        audit(d, "Equipment retired", `${code} ${target.name} — ${reason.trim()}`);
+        (target.retirements ??= []).push({ id: "t" + ++d.seq, ts: Date.now(), actor: d.cur!, reason: reason.trim(), status: "pending", approver: "" });
+        target.hist.push({ ts: Date.now(), by: d.cur!, note: `Retirement requested — ${reason.trim()}` });
+        audit(d, "Requested equipment retirement", `${code} ${target.name} — ${reason.trim()}`);
       });
-      return done(`${code} retired. It stays in the register's history.`);
+      return done(`${code} sent for approval. It stays in service until someone else approves.`);
     },
 
     // -- Workspace settings -------------------------------------------------

@@ -6,10 +6,13 @@ import { useWs } from "../../lib/store";
 import { BlindToggle, SheetFooter, entered } from "./shared";
 
 export function StockSheet({ scope, draft, onDone }: { scope: string; draft?: Count; onDone: () => void }) {
-  const { s, a, can, L } = useWs();
+  const { s, a, me, can, L } = useWs();
   const run = useRun();
   const [loc, setLoc] = useState(scope);
-  const [dept, setDept] = useState("");
+  // Without all-department rights, the sheet holds only your own department's items.
+  const ownOnly = !can("stock.all_depts");
+  const [chosen, setDept] = useState("");
+  const dept = ownOnly ? me.dept : chosen;
   const [blind, setBlind] = useState(draft?.blind ?? false);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(entered(draft).map((l) => [`${l.item}|${l.batch}`, String(l.cnt)])));
   const [error, setError] = useState("");
@@ -82,9 +85,9 @@ export function StockSheet({ scope, draft, onDone }: { scope: string; draft?: Co
         </div>
         <div className="w-56">
           <Field label={L.department} htmlFor="count-dept">
-            <Select id="count-dept" value={dept} onChange={(e) => setDept(e.target.value)}>
+            <Select id="count-dept" value={dept} disabled={ownOnly} onChange={(e) => setDept(e.target.value)}>
               <option value="">All {L.departments.toLowerCase()}</option>
-              {s.cfg.departments.map((d) => (
+              {[...new Set([...s.cfg.departments, ...(ownOnly ? [me.dept] : [])])].map((d) => (
                 <option key={d}>{d}</option>
               ))}
             </Select>

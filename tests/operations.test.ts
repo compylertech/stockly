@@ -90,7 +90,7 @@ describe("equipment", () => {
     expect(nextAssetCode(state, "Air conditioner")).toBe("AIR-001");
   });
 
-  it("will not retire an asset with an open issue", () => {
+  it("will not ask to retire an asset with an open issue", () => {
     state.cur = "u9";
     expect(a.retireAsset("A-0005", "Disposed").msg).toBe("Close its open issues first.");
     expect(a.retireAsset("A-0007", "").ok).toBe(false);

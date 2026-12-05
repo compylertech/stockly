@@ -164,6 +164,16 @@ test("a new empty workspace opens on the setup checklist", async ({ page }) => {
   await expect(checklist).toContainText("0 of 7 done");
 });
 
+test("a count sheet holds only your own department's items", async ({ page }) => {
+  await open(page, "Esi Owusu");
+  await page.goto("/#/app/counts");
+  await expect(page.getByLabel("Department")).toHaveValue("Kitchen");
+  await expect(page.getByLabel("Department")).toBeDisabled();
+  await page.getByLabel("Store", { exact: true }).selectOption({ label: "Bar Store" });
+  await expect(page.getByLabel(/Club Beer.*counted/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Count Bar Store now" })).toHaveCount(0);
+});
+
 for (const width of [390, 768, 1440])
   test(`inventory pages fit at ${width} px with no console errors`, async ({ page }) => {
     const problems = watchConsole(page);

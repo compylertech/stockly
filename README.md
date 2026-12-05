@@ -115,6 +115,12 @@ Found in review and fixed (the reference build's code has most of these too):
 - A half-typed year in the report dates is refused.
 - Reusable stock found in a count is no longer labelled a write-off.
 
+Controls taken from the Elysium requirements, which the PRD doesn't ask for:
+
+- Without all-department rights, a person counts only their own department's items. A store that also holds others stays due.
+- Retiring equipment is a request that another person approves, whatever the reason.
+- Equipment that is marked faulty or damaged opens a repair issue, unless one is already open. Someone other than the person who raised it resolves it, and it must be resolved before retirement.
+
 Accessibility and layout:
 
 - The red used for text on status pills is darker than the PRD's, which falls just short of 4.5:1.

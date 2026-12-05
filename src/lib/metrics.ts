@@ -12,6 +12,7 @@ import {
   round3,
   type Move,
   type REvent,
+  type Retirement,
   type User,
   type WorkspaceState,
 } from "./domain";
@@ -201,7 +202,7 @@ export interface ApprovalRecord {
 }
 
 export function approvalRecords(s: WorkspaceState): ApprovalRecord[] {
-  const record = (r: Move | REvent, dept: string): ApprovalRecord => ({
+  const record = (r: Move | REvent | Retirement, dept: string): ApprovalRecord => ({
     ts: r.ts,
     decidedAt: r.status === "pending" ? undefined : r.decidedAt,
     actor: r.actor,
@@ -209,8 +210,15 @@ export function approvalRecords(s: WorkspaceState): ApprovalRecord[] {
     rejected: r.status === "rejected",
     dept,
   });
-  const needed = (r: Move | REvent) => r.status === "pending" || !!(r.approver && r.decidedAt);
-  return [...s.mv.filter(needed).map((m) => record(m, moveDept(s, m))), ...s.revents.filter(needed).map((e) => record(e, ""))];
+  const needed = (r: Move | REvent | Retirement) => r.status === "pending" || !!(r.approver && r.decidedAt);
+  return [
+    ...s.mv.filter(needed).map((m) => record(m, moveDept(s, m))),
+    ...s.revents.filter(needed).map((e) => record(e, "")),
+    ...s.assets
+      .flatMap((a) => a.retirements ?? [])
+      .filter(needed)
+      .map((t) => record(t, "")),
+  ];
 }
 
 export function approvalStats(records: ApprovalRecord[], range: Range, now = Date.now()) {
@@ -466,6 +474,7 @@ export const ACTIVITY_KINDS = ["Stock movements", "Counts & checks", "Approvals"
 
 export function activityKind(action: string): number {
   if (/^(Approved|Rejected)/.test(action)) return 2;
+  if (/equipment/i.test(action)) return 3;
   if (/^(Posted|Requested)|movement|Recipe sale|Kits assembled|received/i.test(action)) return 0;
   if (/count|submitted|issue/i.test(action)) return 1;
   return 3;

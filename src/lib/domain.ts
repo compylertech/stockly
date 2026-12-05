@@ -211,6 +211,18 @@ export interface HistoryNote {
   note: string;
 }
 
+/** A request to take equipment off the register. Another person decides it. */
+export interface Retirement {
+  id: string;
+  ts: number;
+  actor: string;
+  reason: string;
+  status: Status;
+  approver: string;
+  decidedAt?: number;
+  note?: string;
+}
+
 export interface Asset {
   code: string;
   name: string;
@@ -223,6 +235,7 @@ export interface Asset {
   model?: string;
   purchased?: string;
   retired?: { ts: number; by: string; reason: string };
+  retirements?: Retirement[];
   hist: HistoryNote[];
 }
 
@@ -677,8 +690,19 @@ export function alerts(s: WorkspaceState): Alert[] {
   return out;
 }
 
+export const pendingRetirement = (asset: Asset): Retirement | undefined => asset.retirements?.find((r) => r.status === "pending");
+
 export const pendingCount = (s: WorkspaceState): number =>
-  s.mv.filter((m) => m.status === "pending").length + s.revents.filter((e) => e.status === "pending").length;
+  s.mv.filter((m) => m.status === "pending").length +
+  s.revents.filter((e) => e.status === "pending").length +
+  s.assets.filter((a) => pendingRetirement(a)).length;
+
+/** Issues raised for a piece of equipment carry its code in the item or the detail. */
+export const hasOpenAssetIssue = (s: WorkspaceState, code: string): boolean =>
+  s.inc.some((i) => i.status !== "Resolved" && (i.detail.includes(code) || i.item.endsWith(`(${code})`)));
+
+/** Whether this person may count the item: their own department's, unless they cover every department. */
+export const mayCountItem = (s: WorkspaceState, user: User, item: Item): boolean => hasPerm(s, user, "stock.all_depts") || item.dept === user.dept;
 
 /** The gaps one checklist line reveals, each of which becomes its own finding. */
 export function lineGaps(line: InspectionLine): { kind: string; qty: number }[] {

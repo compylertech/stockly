@@ -4,11 +4,14 @@ import { useRun } from "../../components/useRun";
 import {
   COUNT_DUE_DAYS,
   assetPlacesInUse,
+  balances,
   countCoverage,
   fd,
   fdt,
   homeState,
+  itemById,
   locationName,
+  mayCountItem,
   money,
   userName,
   type Count,
@@ -35,7 +38,11 @@ function status(row: CoverageRow) {
 }
 
 export function Counts() {
-  const { s, can, a, L } = useWs();
+  const { s, me, can, a, L } = useWs();
+  /** A store is only worth opening if it holds, or should hold, something this person may count. */
+  const hasOwn = (loc: string) =>
+    [...balances(s)].some(([key, qty]) => qty !== 0 && key.split("|")[1] === loc && mayCountItem(s, me, itemById(s, key.split("|")[0])!)) ||
+    s.items.some((i) => i.home === loc && mayCountItem(s, me, i));
   const run = useRun();
   const sheetRef = useRef<HTMLDivElement>(null);
   const stockRoles = can("count.submit") || can("approval.decide");
@@ -47,7 +54,12 @@ export function Counts() {
   const coverage = countCoverage(s).filter((c) => kinds.some(([k]) => k === c.kind));
   const [sheet, setSheet] = useState(() => {
     const kind = kinds[0]?.[0] ?? "stock";
-    return { kind, scope: coverage.find((c) => c.kind === kind && c.holding > 0)?.scope ?? firstScope(s, kind), draft: undefined as Count | undefined, key: 0 };
+    return {
+      kind,
+      scope: coverage.find((c) => c.kind === kind && c.holding > 0 && (kind !== "stock" || hasOwn(c.scope)))?.scope ?? firstScope(s, kind),
+      draft: undefined as Count | undefined,
+      key: 0,
+    };
   });
   const [area, setArea] = useState("all");
 
@@ -126,16 +138,18 @@ export function Counts() {
                     </Td>
                     <Td>{status(row)}</Td>
                     <Td right>
-                      {row.holding > 0 && (can("count.submit") || (row.kind === "asset" && can("asset.manage"))) && (
-                        <Button
-                          size="sm"
-                          variant={row.due ? "primary" : "ghost"}
-                          onClick={() => open(row.kind, row.scope)}
-                          aria-label={`Count ${row.label} now`}
-                        >
-                          Count now
-                        </Button>
-                      )}
+                      {row.holding > 0 &&
+                        (can("count.submit") || (row.kind === "asset" && can("asset.manage"))) &&
+                        (row.kind !== "stock" || hasOwn(row.scope)) && (
+                          <Button
+                            size="sm"
+                            variant={row.due ? "primary" : "ghost"}
+                            onClick={() => open(row.kind, row.scope)}
+                            aria-label={`Count ${row.label} now`}
+                          >
+                            Count now
+                          </Button>
+                        )}
                     </Td>
                   </tr>
                 ))}
@@ -167,9 +181,11 @@ export function Counts() {
                     >
                       Discard
                     </Button>
-                    <Button size="sm" onClick={() => open(d.kind ?? "stock", d.loc, d)}>
-                      Resume
-                    </Button>
+                    {((d.kind ?? "stock") !== "stock" || d.lines.every((l) => mayCountItem(s, me, itemById(s, l.item)!))) && (
+                      <Button size="sm" onClick={() => open(d.kind ?? "stock", d.loc, d)}>
+                        Resume
+                      </Button>
+                    )}
                   </li>
                 );
               })}

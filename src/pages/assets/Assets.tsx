@@ -1,7 +1,7 @@
 import { Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { Button, Empty, Input, Notice, Pager, Pill, Section, Select, StatCard, Tabs, Td, Th, usePaged } from "../../components/ui";
-import { fd, money, userName, type Asset } from "../../lib/domain";
+import { fd, money, pendingRetirement, userName, type Asset } from "../../lib/domain";
 import { useWs } from "../../lib/store";
 import { AppLayout } from "../../layouts/AppLayout";
 import { AssetDialog, RetireAssetDialog, UpdateAssetDialog } from "./dialogs";
@@ -126,6 +126,7 @@ export function Assets() {
                           <div className="flex flex-col items-start gap-1">
                             <Pill tone={x.cond === "Working" ? "success" : "danger"}>{x.cond}</Pill>
                             {!x.inst && <Pill tone="warning">Not installed</Pill>}
+                            {pendingRetirement(x) && <Pill tone="info">Retirement waiting</Pill>}
                           </div>
                         )}
                       </Td>
@@ -141,7 +142,13 @@ export function Assets() {
                               <Button size="sm" variant="ghost" aria-label={`Update ${x.code}`} onClick={() => setDialog({ kind: "update", asset: x })}>
                                 Update
                               </Button>
-                              <Button size="sm" variant="ghost" aria-label={`Retire ${x.code}`} onClick={() => setDialog({ kind: "retire", asset: x })}>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-label={`Retire ${x.code}`}
+                                disabled={!!pendingRetirement(x)}
+                                onClick={() => setDialog({ kind: "retire", asset: x })}
+                              >
                                 Retire
                               </Button>
                             </>

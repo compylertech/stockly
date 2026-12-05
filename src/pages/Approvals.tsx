@@ -1,11 +1,26 @@
 import { useState } from "react";
 import { Avatar, Button, Dialog, Empty, Field, FormError, Input, Pager, Pill, Section, usePaged } from "../components/ui";
-import { NEW_STOCK, fRel, fdt, fq, itemById, locationName, money, moveType, reusableName, userName, type Move, type REvent } from "../lib/domain";
+import {
+  NEW_STOCK,
+  fRel,
+  fdt,
+  fq,
+  itemById,
+  locationName,
+  money,
+  moveType,
+  reusableName,
+  userName,
+  type Asset,
+  type Move,
+  type REvent,
+  type Retirement,
+} from "../lib/domain";
 import { useWs } from "../lib/store";
 import { AppLayout } from "../layouts/AppLayout";
 
 interface Request {
-  kind: "m" | "r";
+  kind: "m" | "r" | "a";
   id: string;
   ts: number;
   actor: string;
@@ -48,10 +63,32 @@ export function Approvals() {
     where: (e.from === NEW_STOCK ? e.to : e.from) + (e.ref ? ` · ${e.ref}` : ""),
     reason: e.reason,
   });
-  const waiting = [...s.mv.filter((m) => m.status === "pending").map(fromMove), ...s.revents.filter((e) => e.status === "pending").map(fromEvent)].sort(
-    (x, y) => x.ts - y.ts,
-  );
-  const decided = ([...s.mv, ...s.revents] as (Move | REvent)[]).filter((r) => r.decidedAt && r.approver).sort((x, y) => y.decidedAt! - x.decidedAt!);
+  const fromRetirement = (asset: Asset, t: Retirement): Request => ({
+    kind: "a",
+    id: t.id,
+    ts: t.ts,
+    actor: t.actor,
+    type: "Equipment retirement",
+    what: `${asset.name} (${asset.code})`,
+    qty: "1 asset",
+    value: asset.cost ?? null,
+    where: asset.where,
+    reason: t.reason,
+  });
+  const retirements = s.assets.flatMap((asset) => (asset.retirements ?? []).map((t) => ({ asset, t })));
+  const waiting = [
+    ...s.mv.filter((m) => m.status === "pending").map(fromMove),
+    ...s.revents.filter((e) => e.status === "pending").map(fromEvent),
+    ...retirements.filter((x) => x.t.status === "pending").map((x) => fromRetirement(x.asset, x.t)),
+  ].sort((x, y) => x.ts - y.ts);
+  const stockLabel = (r: Move | REvent) =>
+    "type" in r
+      ? `${moveType(s, r.type).label} · ${itemById(s, r.item)!.name}`
+      : `${L.reusable} ${r.from === NEW_STOCK ? "found in count" : "write-off"} · ${reusableName(s, r.item)}`;
+  const decided = [
+    ...([...s.mv, ...s.revents] as (Move | REvent)[]).filter((r) => r.decidedAt && r.approver).map((r) => ({ ...r, label: stockLabel(r) })),
+    ...retirements.filter((x) => x.t.decidedAt).map((x) => ({ ...x.t, label: `Equipment retirement · ${x.asset.name} (${x.asset.code})` })),
+  ].sort((x, y) => y.decidedAt! - x.decidedAt!);
   const waitingPage = usePaged(waiting, "panel");
   const decidedPage = usePaged(decided, "panel");
 
@@ -64,8 +101,8 @@ export function Approvals() {
     <AppLayout title="Approvals" eyebrow="Separation of duties">
       <div className="space-y-8">
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Write-offs, count corrections and anything over an approval limit change stock only after someone other than the person who raised them approves.
-          Rejected requests leave the balance untouched.
+          Write-offs, count corrections, equipment retirements and anything over an approval limit take effect only after someone other than the person who
+          raised them approves. Rejected requests change nothing.
         </p>
 
         <Section title="Waiting for review" sub={`${waiting.length} request${waiting.length === 1 ? "" : "s"}`}>
@@ -122,10 +159,7 @@ export function Approvals() {
               {decidedPage.rows.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                   <span className="min-w-0">
-                    {"type" in r
-                      ? `${moveType(s, r.type).label} · ${itemById(s, r.item)!.name}`
-                      : `${L.reusable} ${r.from === NEW_STOCK ? "found in count" : "write-off"} · ${reusableName(s, r.item)}`}{" "}
-                    <span className="text-muted-foreground">· raised by {userName(s, r.actor)}</span>
+                    {r.label} <span className="text-muted-foreground">· raised by {userName(s, r.actor)}</span>
                     {r.note && <span className="block text-xs text-muted-foreground">“{r.note}”</span>}
                   </span>
                   <span className="flex items-center gap-2">

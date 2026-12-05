@@ -174,11 +174,28 @@ test("equipment: register, update and retire", async ({ page }) => {
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("row", { name: /FAN-001/ })).toContainText("Damaged");
 
+  // Damaging it opened a repair issue, which someone else closes before it can be retired.
+  await switchTo(page, "Efua Sarpong", "checklists");
+  const issue = page.getByRole("row", { name: /Pedestal fan \(FAN-001\): Damaged/ });
+  await issue.getByLabel(/^Note for/).fill("Beyond repair");
+  await issue.getByRole("button", { name: "Resolve" }).click();
+  await expect(issue).toBeHidden();
+  await switchTo(page, "Kojo Nkrumah", "assets");
+  await page.getByLabel("Search equipment").fill("FAN-001");
   await page.getByRole("button", { name: "Retire FAN-001" }).click();
-  await dialog.getByRole("button", { name: "Retire asset" }).click();
+  await dialog.getByRole("button", { name: "Send for approval" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Say why");
   await dialog.getByLabel("Reason").selectOption("Disposed");
-  await dialog.getByRole("button", { name: "Retire asset" }).click();
+  await dialog.getByRole("button", { name: "Send for approval" }).click();
+  await expect(page.getByRole("row", { name: /FAN-001/ })).toContainText("Retirement waiting");
+  await expect(page.getByRole("button", { name: "Retire FAN-001" })).toBeDisabled();
+
+  await switchTo(page, "Efua Sarpong", "approvals");
+  const request = page.getByRole("listitem", { name: /Equipment retirement: 1 asset Pedestal fan/ });
+  await request.getByRole("button", { name: "Approve" }).click();
+  await expect(request).toBeHidden();
+  await expect(page.getByText("Equipment retirement · Pedestal fan (FAN-001)")).toBeVisible();
+  await page.goto("/#/app/assets");
   await page.getByRole("tab", { name: /^Retired/ }).click();
   await expect(page.getByRole("row", { name: /FAN-001/ })).toContainText("Disposed");
   expect(problems).toEqual([]);

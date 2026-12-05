@@ -214,7 +214,7 @@ export function RetireAssetDialog({ asset, onClose }: { asset: Asset; onClose: (
       open
       onClose={onClose}
       title={`Retire ${asset.code}?`}
-      description={`${asset.name} leaves the active register. Its record and history are kept for audit.`}
+      description={`Someone else must approve. ${asset.name} stays in service until then, and its history is kept for audit.`}
     >
       <form
         className="space-y-4"
@@ -243,7 +243,7 @@ export function RetireAssetDialog({ asset, onClose }: { asset: Asset; onClose: (
             Cancel
           </Button>
           <Button type="submit" variant="danger">
-            Retire asset
+            Send for approval
           </Button>
         </div>
       </form>
