@@ -56,10 +56,15 @@ test("the switcher is accessible and fits a phone", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-test("an app that fails to load leaves the others usable", async ({ page }) => {
-  await page.route("**/remotes/pos/**", (route) => route.abort());
-  await page.goto("/#/pos");
-  await expect(page.getByRole("alert")).toContainText("POS couldn't be loaded");
-  await switchApp(page, "Stockly");
-  await expect(page.getByRole("heading", { name: "Choose a workspace." })).toBeVisible();
+test.describe("without the offline cache", () => {
+  // The cache would serve POS from disk, so there would be nothing to fail.
+  test.use({ serviceWorkers: "block" });
+
+  test("an app that fails to load leaves the others usable", async ({ page }) => {
+    await page.route("**/remotes/pos/**", (route) => route.abort());
+    await page.goto("/#/pos");
+    await expect(page.getByRole("alert")).toContainText("POS couldn't be loaded");
+    await switchApp(page, "Stockly");
+    await expect(page.getByRole("heading", { name: "Choose a workspace." })).toBeVisible();
+  });
 });

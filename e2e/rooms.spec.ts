@@ -35,6 +35,7 @@ test("room names on the grid and Overview open the room page", async ({ page }) 
   await page.getByRole("link", { name: "Open Mira 1" }).click();
   await expect(page).toHaveURL(/\/r1$/);
   await page.goto("/#/app/dashboard");
+  await expect(page.getByRole("heading", { name: "Room readiness" })).toBeVisible();
   await page.getByRole("link", { name: "Solarium" }).click();
   await expect(page).toHaveURL(/\/r4$/);
   await expect(page.getByText("Nothing supplied yet")).toBeVisible();

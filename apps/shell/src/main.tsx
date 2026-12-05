@@ -8,3 +8,7 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>,
 );
+
+// Built only: lets the shell and POS start with no connection (see scripts/sw.mjs).
+// Not on "load": Module Federation starts this code after that event may have fired.
+if (import.meta.env.PROD && "serviceWorker" in navigator) void navigator.serviceWorker.register("./sw.js").catch(() => {});

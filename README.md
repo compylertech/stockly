@@ -2,7 +2,7 @@
 
 Multi-organisation inventory and asset portal, and the first app in a small suite. Client-side only: state lives in the browser behind a store interface that a backend can replace.
 
-The suite is built with Module Federation: a **shell** loads each app at run time and an app switcher at the top right moves between them. **Stockly** is complete as a demo; **POS** is a placeholder.
+The suite is built with Module Federation: a **shell** loads each app at run time and an app switcher at the top right moves between them. **Stockly** is complete as a demo; **POS** is a placeholder with an offline trial.
 
 ## Run
 
@@ -24,10 +24,10 @@ One app can run on its own, without the switcher: `npm run dev -w @stockly/app` 
 | --- | --- |
 | `apps/shell` | The host: picks an app from the address, loads it, copes when one fails |
 | `apps/stockly` | The inventory app. `src/remote.tsx` is what the shell loads |
-| `apps/pos` | Placeholder |
+| `apps/pos` | Placeholder, plus the offline trial (`OfflineTrial.tsx`, `lib/queue.ts`, `lib/sync.ts`) |
 | `packages/ui` | App switcher and shared look (`base.css`) |
 | `packages/contracts` | Types the shell and apps agree on. Apps never import each other |
-| `scripts/` | Shared federation settings, the combined dev server |
+| `scripts/` | Shared federation settings, the combined dev server, the service worker generator, the stand-in server |
 | `e2e/` | Browser tests for the whole suite |
 
 Inside `apps/stockly`:
@@ -53,9 +53,20 @@ Inside `apps/stockly`:
 - React and React DOM are shared as single copies (`scripts/federation.ts`).
 - Tailwind scans only the folders listed in each stylesheet.
 
+## Offline trial
+
+POS can record **test** sales with no connection and send them later. It is a trial of the approach, not a POS: no money, no stock, and the server is a stand-in that keeps sales in memory (`scripts/stand-in.mjs`).
+
+To try it: `npm run build && npm run preview`, open <http://127.0.0.1:4173/#/pos>, then stop the server and reload. The service worker is only registered in a built app, not in `npm run dev`.
+
+- The shell and POS are cached as one matched set; every file is checked against the build's list before the set is used. Stockly is not cached.
+- A new version takes over only after every tab of the suite has closed. This applies to the shell for Stockly users too.
+- A till should be opened at `#/pos`; the bare address opens Stockly, which needs the server.
+- The service worker stays with the address it was installed on. Before using port 4173 for another project, remove it in the browser's developer tools (Application → Service workers).
+
 ## Deploy
 
-`npm run build`, then put `dist/` on any static host. Apps sit under `dist/remotes/`, and no server rewrites are needed. Fonts load from Google Fonts.
+`npm run build`, then put `dist/` on any static host. Apps sit under `dist/remotes/`, and no server rewrites are needed. Offline use needs HTTPS (or `127.0.0.1`), and `sw.js` must not be cached for long by the host. Fonts load from Google Fonts.
 
 If your hosts file maps `localhost` anywhere unusual, use `127.0.0.1`.
 
@@ -69,6 +80,7 @@ If your hosts file maps `localhost` anywhere unusual, use `127.0.0.1`.
 | `e2e/accessibility` | axe WCAG 2.1 A and AA on every page, tab and dialog, and on a phone |
 | `e2e/resilience` | Two tabs, blocked storage, an unreadable record |
 | `e2e/suite` | Switching apps, styles after switching, an app that fails to load |
+| `e2e/offline` | Server shut down and browser restarted, sales sent once, two tabs, a half-finished update |
 
 Automated checks don't replace a pass with a real screen reader and real phones. Neither has been done.
 
@@ -79,7 +91,8 @@ All five delivery phases (Foundation, Inventory, Operations, Reporting, Quality)
 ## Known limits
 
 - The switcher lists every app to everyone; sign-in and permissions are still inside Stockly.
-- Apps can be replaced one at a time on the host, but there is no version check between the shell and an app, and no offline support yet.
+- Apps can be replaced one at a time on the host, but there is no version check between the shell and an app.
+- Offline support is a trial: no installable app, no offline sign-in, no real server.
 - This is a client-side demo. There is no authentication: anyone with the page can sign in as anyone, and can edit the records in browser storage. Permissions guide the interface; they are not security until a backend enforces them.
 - Records live in one browser. There is no sync or backup between devices.
 - Two tabs stay in step, but two saves in the same instant are not merged.

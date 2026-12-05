@@ -3,6 +3,7 @@ import { ShoppingCart } from "lucide-react";
 import { useEffect } from "react";
 import type { RemoteProps } from "@stockly/contracts";
 import { AppSwitcher } from "@stockly/ui";
+import { OfflineTrial } from "./OfflineTrial";
 import "./styles.css";
 
 const PLANNED = ["Orders and payments", "Receipts and till close", "Selling while offline", "Import from the current hotel POS"];
@@ -22,7 +23,9 @@ export default function PosApp({ suite }: RemoteProps) {
         <div className="card-elevated mx-auto max-w-lg p-8">
           <ShoppingCart className="h-8 w-8 text-primary" aria-hidden />
           <h2 className="font-display mt-4 text-2xl">POS isn't built yet</h2>
-          <p className="mt-2 text-sm text-muted-foreground">This screen holds its place in the suite. No sales can be recorded and no stock changes from here.</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            This screen holds its place in the suite. No real sales can be recorded and no stock changes from here.
+          </p>
           <h3 className="eyebrow mt-6">Planned</h3>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
             {PLANNED.map((item) => (
@@ -30,6 +33,7 @@ export default function PosApp({ suite }: RemoteProps) {
             ))}
           </ul>
         </div>
+        <OfflineTrial />
       </main>
     </div>
   );
