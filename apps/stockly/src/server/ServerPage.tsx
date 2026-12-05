@@ -3,7 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Button, Empty, Field, FormError, Input, Logo, Notice, Pager, Section, Td, Th, usePaged } from "../components/ui";
+import { Button, Dialog, Empty, Field, FormError, Input, Logo, Notice, Pager, Section, Select, Td, Th, usePaged } from "../components/ui";
 import { fq } from "../lib/domain";
 import { server, type Me, type StockRow } from "./api";
 
@@ -89,9 +89,15 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: (note?: string) =>
   const { rows, pager } = usePaged(stock?.rows ?? [], "main");
   const roles = me.roles.filter((role) => !role.startsWith("AUTH_")).map((role) => role.replace(/_/g, " ").toLowerCase());
 
+  const [recording, setRecording] = useState<StockRow>();
+  const [done, setDone] = useState("");
+  const mayRecord = me.permissions.includes("INVENTORY_MOVEMENT_WRITE");
+  const ended = () => onSignedOut("Your sign-in ended. Sign in again.");
+  const load = () => server.stock().then(setStock, (e) => (e.code === "SIGNED_OUT" ? ended() : setProblem(e.message)));
+
   useEffect(() => {
-    server.stock().then(setStock, (e) => (e.code === "SIGNED_OUT" ? onSignedOut("Your sign-in ended. Sign in again.") : setProblem(e.message)));
-    // Only on arrival: the callback is new each render.
+    void load();
+    // Only on arrival: the callbacks are new each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -118,7 +124,12 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: (note?: string) =>
           Sign out
         </Button>
       </div>
-      <Notice>Read-only for now. Recording and counting on the server come next.</Notice>
+      <Notice>
+        {mayRecord ? "Record what you use and receive. Counting, corrections and write-offs come next." : "Your role can view stock here, not record it."}
+      </Notice>
+      <p role="status" className={done ? "text-sm font-medium text-success" : "sr-only"}>
+        {done}
+      </p>
       <Section title="Stock on the server" sub="Only the stores you've been given">
         {problem ? (
           <FormError>{problem}</FormError>
@@ -136,6 +147,11 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: (note?: string) =>
                     <Th>Store</Th>
                     <Th right>On hand</Th>
                     <Th right>Available</Th>
+                    {mayRecord && (
+                      <Th right>
+                        <span className="sr-only">Actions</span>
+                      </Th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -148,6 +164,13 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: (note?: string) =>
                       <Td>{r.location}</Td>
                       <Td right>{fq(r.onHand)}</Td>
                       <Td right>{fq(r.available)}</Td>
+                      {mayRecord && (
+                        <Td right>
+                          <Button size="sm" variant="outline" onClick={() => (setDone(""), setRecording(r))} aria-label={`Record ${r.name} at ${r.location}`}>
+                            Record
+                          </Button>
+                        </Td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -160,6 +183,94 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: (note?: string) =>
           <Empty title="No stock to show">Ask a manager to give you access to a store.</Empty>
         )}
       </Section>
+      {recording && (
+        <RecordDialog
+          row={recording}
+          onClose={() => {
+            setRecording(undefined);
+            // Whatever happened, show what the server holds now.
+            void load();
+          }}
+          onDone={(message) => {
+            setDone(message);
+            setRecording(undefined);
+            void load();
+          }}
+          onSignedOut={ended}
+        />
+      )}
     </div>
+  );
+}
+
+function RecordDialog({
+  row,
+  onClose,
+  onDone,
+  onSignedOut,
+}: {
+  row: StockRow;
+  onClose: () => void;
+  onDone: (message: string) => void;
+  onSignedOut: () => void;
+}) {
+  // Kept for as long as the form is open, so trying again after a lost reply cannot record it twice.
+  const [requestId] = useState(() => crypto.randomUUID());
+  const [kind, setKind] = useState<"USE" | "RECEIVE">("USE");
+  const [quantity, setQuantity] = useState("");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <Dialog open onClose={onClose} title={`Record ${row.name}`} description={`${row.location} · ${fq(row.onHand)} on hand`}>
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const count = Number(quantity);
+          if (!Number.isInteger(count) || count < 1) return setError("Enter a whole number of at least 1.");
+          setBusy(true);
+          setError("");
+          server.record({ requestId, itemId: row.itemId, locationId: row.locationId, kind, quantity: count, reason }).then(
+            (result) =>
+              onDone(
+                `${result.alreadyRecorded ? "Already recorded" : "Recorded"}: ${kind === "USE" ? "used" : "received"} ${fq(count)} × ${row.name}. ${fq(result.onHand)} on hand.`,
+              ),
+            (failure) => {
+              if (failure.code === "SIGNED_OUT") return onSignedOut();
+              setError(
+                failure.code === "SERVER_UNAVAILABLE"
+                  ? "No reply from the server, so it may or may not be recorded. Press Record again: it won't be counted twice."
+                  : failure.message,
+              );
+              setBusy(false);
+            },
+          );
+        }}
+      >
+        <Field label="What happened" htmlFor="record-kind">
+          <Select id="record-kind" value={kind} onChange={(e) => setKind(e.target.value as "USE" | "RECEIVE")}>
+            <option value="USE">Used</option>
+            <option value="RECEIVE">Received</option>
+          </Select>
+        </Field>
+        <Field label="Quantity" htmlFor="record-quantity">
+          <Input id="record-quantity" type="number" inputMode="numeric" min="1" step="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+        </Field>
+        <Field label="Note (optional)" htmlFor="record-reason">
+          <Input id="record-reason" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <FormError>{error}</FormError>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={busy}>
+            {busy ? "Recording…" : "Record"}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

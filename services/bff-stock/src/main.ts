@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
+import { backendUrl } from "./backendUrl.ts";
 import { createBff } from "./bff.ts";
 
 const env = process.env;
@@ -10,10 +11,11 @@ if (production && (env.SESSION_SECRET?.length ?? 0) < 32) throw new Error("Set S
 
 const port = Number(env.PORT ?? 4500);
 const host = env.HOST ?? "127.0.0.1";
+const core = backendUrl(env.BACKEND_URL, env.ALLOW_HTTP_BACKEND === "true");
 
 createServer(
   createBff({
-    backendUrl: env.BACKEND_URL.replace(/\/$/, ""),
+    backendUrl: core,
     tenant: env.TENANT ?? "default",
     // In development a new key each start simply signs everyone out.
     secret: env.SESSION_SECRET || randomBytes(32).toString("hex"),
@@ -21,4 +23,4 @@ createServer(
     sessionHours: Number(env.SESSION_HOURS ?? 12),
     trustProxy: env.TRUST_PROXY === "true",
   }),
-).listen(port, host, () => console.log(`Stockly BFF on http://${host}:${port} → ${env.BACKEND_URL}`));
+).listen(port, host, () => console.log(`Stockly BFF on http://${host}:${port} → ${core}`));

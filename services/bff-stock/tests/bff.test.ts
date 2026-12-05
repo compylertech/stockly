@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createBff, type Config } from "../src/bff.ts";
+import { backendUrl } from "../src/backendUrl.ts";
 import { open, seal } from "../src/session.ts";
 
 const secret = "test-secret-test-secret-test-secret";
@@ -10,6 +11,7 @@ let server: Server;
 let base: string;
 let calls: { path: string; token?: string; tenant?: string }[];
 let accessGood: string;
+let recorded: Record<string, unknown>[];
 let clock: number;
 
 const core: typeof fetch = async (input, init) => {
@@ -30,7 +32,12 @@ const core: typeof fetch = async (input, init) => {
   if (path.endsWith("/auth/logout")) return ok(null);
   if (token !== accessGood) return fail(401, "UNAUTHORIZED");
   if (path.endsWith("/auth/me")) return ok({ name: "Esi", permissions: [] });
-  if (path.endsWith("/inventory/stocks")) return ok([{ itemSku: "R", itemName: "Rice", locationName: "Store", onHand: 3, available: 3, lotUnitCost: 9 }]);
+  if (path.endsWith("/stock/record")) {
+    recorded.push(sent);
+    return sent.quantity > 3 ? fail(400, "INSUFFICIENT_STOCK") : ok({ movementId: "m1", onHand: 3 - sent.quantity, alreadyRecorded: false });
+  }
+  if (path.endsWith("/inventory/stocks"))
+    return ok([{ itemId: "i", locationId: "l", itemSku: "R", itemName: "Rice", locationName: "Store", onHand: 3, available: 3, lotUnitCost: 9 }]);
   return fail(404, "NOT_FOUND");
 };
 
@@ -38,6 +45,7 @@ const config: Config = { backendUrl: "http://core", tenant: "hotel", secret, sec
 
 beforeEach(async () => {
   calls = [];
+  recorded = [];
   accessGood = "A1";
   clock = Date.now();
   server = createServer(createBff(config, core, () => clock));
@@ -90,8 +98,27 @@ describe("a session", () => {
   it("reads as the signed-in person and sends the screen only what it shows", async () => {
     const jar = cookieOf(await signIn());
     const stock = await (await fetch(base + "/api/bff/stock", { headers: { cookie: jar } })).json();
-    expect(stock.rows).toEqual([{ sku: "R", name: "Rice", location: "Store", onHand: 3, available: 3 }]);
+    expect(stock.rows).toEqual([{ itemId: "i", locationId: "l", sku: "R", name: "Rice", location: "Store", onHand: 3, available: 3 }]);
     expect(calls.at(-1)).toMatchObject({ token: "A1", tenant: "hotel" });
+  });
+
+  it("records stock as the signed-in person, passing on only the named fields", async () => {
+    const jar = cookieOf(await signIn());
+    const id = "11111111-2222-3333-4444-555555555555";
+    const good = { requestId: id, itemId: id, locationId: id, kind: "USE", quantity: 1, reason: "lunch" };
+    const done = await post("/api/bff/movements", { ...good, occurredAt: "2020-01-01", movementType: "ADJUSTMENT" }, { cookie: jar });
+    expect(await done.json()).toEqual({ onHand: 2, alreadyRecorded: false });
+    expect(recorded).toEqual([good]);
+
+    const refused = await post("/api/bff/movements", { ...good, quantity: 9 }, { cookie: jar });
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).code).toBe("INSUFFICIENT_STOCK");
+
+    for (const bad of [{ kind: "ADJUSTMENT" }, { quantity: 1.5 }, { quantity: 0 }, { itemId: "x" }])
+      expect((await post("/api/bff/movements", { ...good, ...bad }, { cookie: jar })).status).toBe(400);
+    expect((await post("/api/bff/movements", good, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
+    expect((await post("/api/bff/movements", good)).status).toBe(401);
+    expect(recorded).toHaveLength(2);
   });
 
   it("renews access when it has run out, and ends after twelve hours whatever happens", async () => {
@@ -118,5 +145,15 @@ describe("a session", () => {
     const response = await post("/api/bff/sign-out", {}, { cookie: jar });
     expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
     expect(calls.at(-1)?.path).toBe("/api/v1/auth/logout");
+  });
+});
+
+describe("where passwords are sent", () => {
+  it("never leaves this machine unencrypted by accident", () => {
+    expect(backendUrl("http://localhost:8083/")).toBe("http://127.0.0.1:8083");
+    expect(backendUrl("https://api.example.com")).toBe("https://api.example.com");
+    expect(() => backendUrl("http://api.example.com")).toThrow(/https/);
+    expect(() => backendUrl("http://54.78.47.168:8083")).toThrow(/https/);
+    expect(backendUrl("http://10.0.0.5:8083", true)).toBe("http://10.0.0.5:8083");
   });
 });

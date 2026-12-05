@@ -16,6 +16,9 @@ export interface Config {
 const FAILURES_ALLOWED = 10;
 const FAILURE_WINDOW_MS = 15 * 60_000;
 const STOCK_PAGE = 200;
+/** Refusals of a recording whose wording is meant for the person. */
+const RECORD_REFUSALS = ["INSUFFICIENT_STOCK", "OTHER_DEPARTMENT", "ACCESS_DENIED", "INVALID_QUANTITY", "ALREADY_SUBMITTED"];
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** What the page may be told about a refused sign-in. Anything else stays on the server. */
 const SIGN_IN_REFUSALS: Record<string, string> = {
   BAD_CREDENTIALS: "Wrong email or password.",
@@ -40,6 +43,7 @@ interface Reply {
   status: number;
   data: any;
   code?: string;
+  message?: string;
 }
 
 export function createBff(config: Config, fetcher: typeof fetch = fetch, now: () => number = Date.now) {
@@ -64,7 +68,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     const body: any = await response.json().catch(() => null);
     // Most replies are wrapped as {success, data, error}; a few return the thing itself.
     const wrapped = body && typeof body === "object" && "success" in body;
-    return { status: response.status, data: wrapped ? body.data : body, code: body?.error?.code };
+    return { status: response.status, data: wrapped ? body.data : body, code: body?.error?.code, message: body?.error?.message };
   }
 
   const toSession = (data: any, ends: number): Session => ({
@@ -90,21 +94,25 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return next;
   }
 
-  /** A read made as the signed-in person, renewing their access when it has run out. */
-  async function asUser(req: IncomingMessage, res: ServerResponse, path: string): Promise<any> {
+  /** A call made as the signed-in person, renewing their access when it has run out. */
+  async function asUser(req: IncomingMessage, res: ServerResponse, path: string, send?: unknown): Promise<any> {
+    const method = send === undefined ? "GET" : "POST";
     let session = open(readCookie(req.headers.cookie), config.secret, now());
     if (!session) throw signedOut();
     if (session.accessExpires - now() < 30_000) session = await refresh(res, session);
-    let reply = await core("GET", path, { token: session.access });
+    let reply = await core(method, path, { token: session.access, body: send });
+    // Sending again is safe: a 401 means nothing was done, and a recording carries its own request id.
     if (reply.status === 401) {
       session = await refresh(res, session);
-      reply = await core("GET", path, { token: session.access });
+      reply = await core(method, path, { token: session.access, body: send });
     }
     if (reply.status === 401) {
       clearSession(res);
       throw signedOut();
     }
     if (reply.status === 403) throw new Refusal(403, "NOT_ALLOWED", "Your role doesn't allow that.");
+    if (send !== undefined && reply.code && RECORD_REFUSALS.includes(reply.code))
+      throw new Refusal(409, reply.code, reply.message ?? "That couldn't be recorded.");
     if (reply.status !== 200) throw unavailable();
     return reply.data;
   }
@@ -185,9 +193,32 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     const rows: any[] = Array.isArray(data) ? data : (data?.content ?? []);
     return {
       // Only what the screen shows: unit costs and ids stay behind.
-      rows: rows.map((r) => ({ sku: r.itemSku, name: r.itemName, location: r.locationName, onHand: r.onHand, available: r.available })),
+      rows: rows.map((r) => ({
+        itemId: r.itemId,
+        locationId: r.locationId,
+        sku: r.itemSku,
+        name: r.itemName,
+        location: r.locationName,
+        onHand: r.onHand,
+        available: r.available,
+      })),
       more: rows.length >= STOCK_PAGE,
     };
+  }
+
+  /** Stock used or received. The core API decides whether this person may, and records it once per request id. */
+  async function record(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const sent = (await body(req)) ?? {};
+    const { requestId, itemId, locationId, kind, quantity, reason = "" } = sent;
+    if (![requestId, itemId, locationId].every((id) => typeof id === "string" && UUID.test(id)))
+      throw new Refusal(400, "BAD_REQUEST", "That request couldn't be read.");
+    if (kind !== "USE" && kind !== "RECEIVE") throw new Refusal(400, "BAD_REQUEST", "Choose used or received.");
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1_000_000) throw new Refusal(400, "BAD_REQUEST", "Enter a whole number of at least 1.");
+    if (typeof reason !== "string" || reason.length > 200) throw new Refusal(400, "BAD_REQUEST", "Keep the note under 200 characters.");
+    // Only the named fields go on; anything else in the request is dropped.
+    const result = await asUser(req, res, "/api/v1/workflows/stock/record", { requestId, itemId, locationId, kind, quantity, reason });
+    return { onHand: result.onHand, alreadyRecorded: result.alreadyRecorded };
   }
 
   const routes: Record<string, (req: IncomingMessage, res: ServerResponse) => Promise<unknown>> = {
@@ -196,6 +227,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "POST /api/bff/sign-out": signOut,
     "GET /api/bff/me": (req, res) => asUser(req, res, "/api/v1/workflows/auth/me"),
     "GET /api/bff/stock": stock,
+    "POST /api/bff/movements": record,
   };
 
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {

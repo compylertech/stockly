@@ -10,11 +10,23 @@ export interface Me {
 }
 
 export interface StockRow {
+  itemId: string;
+  locationId: string;
   sku: string;
   name: string;
   location: string;
   onHand: number;
   available: number;
+}
+
+export interface Recording {
+  /** One per submission: sending it again records nothing more. */
+  requestId: string;
+  itemId: string;
+  locationId: string;
+  kind: "USE" | "RECEIVE";
+  quantity: number;
+  reason: string;
 }
 
 export class ServerError extends Error {
@@ -50,4 +62,5 @@ export const server = {
   signIn: (email: string, password: string) => call<Me>("sign-in", { email, password }),
   signOut: () => call<{ signedOut: boolean }>("sign-out", {}),
   stock: () => call<{ rows: StockRow[]; more: boolean }>("stock"),
+  record: (recording: Recording) => call<{ onHand: number; alreadyRecorded: boolean }>("movements", recording),
 };
