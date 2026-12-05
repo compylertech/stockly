@@ -41,7 +41,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const SIGN_IN_REFUSALS: Record<string, string> = {
   BAD_CREDENTIALS: "Wrong email or password.",
   ACCOUNT_LOCKED: "Too many failed sign-ins. Try again later or reset your password.",
-  ACCOUNT_NOT_ACTIVE: "This account is no longer active.",
+  ACCOUNT_NOT_ACTIVE: "This account is not active. Ask your administrator.",
 };
 
 class Refusal extends Error {
@@ -309,6 +309,15 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return { ended: true };
   }
 
+  /** Suspending someone, or lifting it. Their role and stores stay; the core API keeps them out meanwhile. */
+  async function suspend(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { profileId, suspended } = (await body(req)) ?? {};
+    if (!UUID.test(profileId) || typeof suspended !== "boolean") throw unreadable();
+    await asUser(req, res, "/api/v1/hr/employment-profiles/" + profileId, { employmentStatus: suspended ? "SUSPENDED" : "ACTIVE" }, "PUT");
+    return { suspended };
+  }
+
   /** A fresh set-password link, for an invitation that ran out. */
   async function resend(req: IncomingMessage) {
     requireOwnPage(req);
@@ -419,6 +428,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "POST /api/bff/staff/resend": resend,
     "POST /api/bff/staff/access": giveAccess,
     "POST /api/bff/staff/end": endEmployment,
+    "POST /api/bff/staff/suspend": suspend,
     "POST /api/bff/password": setPassword,
     "POST /api/bff/items": addItem,
     "POST /api/bff/item-update": changeItem,

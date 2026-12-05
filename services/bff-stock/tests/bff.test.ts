@@ -238,6 +238,18 @@ describe("a session", () => {
     expect((await post("/api/bff/staff/end", { profileId: uuid }, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
   });
 
+  it("suspends and lifts through HR, sending only the status", async () => {
+    const jar = cookieOf(await signIn());
+    for (const [suspended, employmentStatus] of [
+      [true, "SUSPENDED"],
+      [false, "ACTIVE"],
+    ] as const) {
+      expect((await post("/api/bff/staff/suspend", { profileId: uuid, suspended, terminationDate: "x" }, { cookie: jar })).status).toBe(200);
+      expect(recorded.at(-1)).toEqual({ method: "PUT", employmentStatus });
+    }
+    expect((await post("/api/bff/staff/suspend", { profileId: uuid, suspended: "yes" }, { cookie: jar })).status).toBe(400);
+  });
+
   it("records stock as the signed-in person, passing on only the named fields", async () => {
     const jar = cookieOf(await signIn());
     const id = "11111111-2222-3333-4444-555555555555";

@@ -364,6 +364,7 @@ test("an administrator ends employment, rehires, and gives an existing account a
     if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
     if (path === "sign-in") return reply(200, me);
     if (body) sent.push({ path, ...body });
+    if (path === "staff/suspend") return (working.employmentStatus = body!.suspended ? "SUSPENDED" : "ACTIVE"), reply(200, { suspended: body!.suspended });
     if (path === "staff/end") return (employed = false), reply(200, { ended: true });
     if (path === "staff/access") return (employed = true), reply(200, { given: true });
     if (path === "staff" && body) return reply(409, { code: "EMAIL_IN_USE", message: "Someone here already uses that email address." });
@@ -390,6 +391,18 @@ test("an administrator ends employment, rehires, and gives an existing account a
   await signIn(page);
   await pages(page).getByRole("link", { name: "Staff" }).click();
   const dialog = page.getByRole("dialog");
+
+  await page.getByRole("button", { name: "Suspend Kofi Test" }).click();
+  await expect(dialog).toContainText("role and stores are kept");
+  expect((await new AxeBuilder({ page }).include("[role=dialog]").analyze()).violations).toEqual([]);
+  await dialog.getByRole("button", { name: "Suspend" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({ path: "staff/suspend", profileId: "p1", suspended: true });
+  await expect(page.getByRole("listitem", { name: "Kofi Test" })).toContainText("suspended");
+  await page.getByRole("button", { name: "Lift Kofi Test's suspension" }).click();
+  await dialog.getByRole("button", { name: "Lift suspension" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({ path: "staff/suspend", suspended: false });
 
   await page.getByRole("button", { name: "End Kofi Test's employment" }).click();
   await expect(dialog).toContainText("signed out at once");

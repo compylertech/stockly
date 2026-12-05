@@ -174,6 +174,7 @@ export const server = {
   invite: (invitation: Invitation) => call<{ invited: boolean }>("staff", invitation),
   giveAccess: (access: Access) => call<{ given: boolean }>("staff/access", access),
   endEmployment: (profileId: string, reason: string) => call<{ ended: boolean }>("staff/end", { profileId, reason }),
+  suspend: (profileId: string, suspended: boolean) => call<{ suspended: boolean }>("staff/suspend", { profileId, suspended }),
   sendLink: (email: string) => call<{ sent: boolean }>("staff/resend", { email }),
   setPassword: (token: string, organisation: string, password: string) => call<{ set: boolean }>("password", { token, organisation, password }),
   addItem: (item: ItemFields & { sku: string }) => call<{ saved: boolean }>("items", item),

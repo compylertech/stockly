@@ -15,6 +15,7 @@ export function ServerStaff() {
   const [adding, setAdding] = useState(false);
   const [giving, setGiving] = useState<Existing | null>(null);
   const [ending, setEnding] = useState<Staff["people"][number] | null>(null);
+  const [suspending, setSuspending] = useState<Staff["people"][number] | null>(null);
   const { rows, pager } = usePaged(staff?.people ?? [], "main");
   const without = usePaged(staff?.others ?? [], "panel");
 
@@ -86,6 +87,16 @@ export function ServerStaff() {
                   </Button>
                 )}
                 {p.userId !== me.id && p.profileId && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={p.employmentStatus === "SUSPENDED" ? `Lift ${p.name}'s suspension` : `Suspend ${p.name}`}
+                    onClick={() => setSuspending(p)}
+                  >
+                    {p.employmentStatus === "SUSPENDED" ? "Lift suspension" : "Suspend"}
+                  </Button>
+                )}
+                {p.userId !== me.id && p.profileId && (
                   <Button size="sm" variant="ghost" aria-label={`End ${p.name}'s employment`} onClick={() => setEnding(p)}>
                     End employment
                   </Button>
@@ -141,6 +152,17 @@ export function ServerStaff() {
           onGiven={() => {
             setGiving(null);
             toast(`${giving.name} now has access.`);
+            void load();
+          }}
+        />
+      )}
+      {suspending && (
+        <Suspension
+          person={suspending}
+          onClose={() => setSuspending(null)}
+          onDone={(message) => {
+            setSuspending(null);
+            toast(message);
             void load();
           }}
         />
@@ -271,6 +293,47 @@ function GiveAccess({ person, roles, onClose, onGiven }: { person: Existing; rol
           </Button>
         </div>
       </form>
+    </Dialog>
+  );
+}
+
+function Suspension({ person, onClose, onDone }: { person: Staff["people"][number]; onClose: () => void; onDone: (message: string) => void }) {
+  const lifting = person.employmentStatus === "SUSPENDED";
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={lifting ? `Lift ${person.name}'s suspension` : `Suspend ${person.name}`}
+      description={
+        lifting
+          ? "HR records them as active again. They can sign in with the same password, role and stores."
+          : "HR records the suspension. They are signed out and can't sign in until you lift it. Their role and stores are kept."
+      }
+    >
+      <FormError>{error}</FormError>
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          variant={lifting ? "primary" : "danger"}
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            server
+              .suspend(person.profileId!, !lifting)
+              .then(() => onDone(lifting ? `${person.name} can sign in again.` : `${person.name} is suspended.`))
+              .catch((failure: ServerError) => {
+                setError(failure.message);
+                setBusy(false);
+              });
+          }}
+        >
+          {lifting ? "Lift suspension" : "Suspend"}
+        </Button>
+      </div>
     </Dialog>
   );
 }
