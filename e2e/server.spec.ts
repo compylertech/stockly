@@ -5,13 +5,12 @@ import AxeBuilder from "@axe-core/playwright";
 // Without the offline cache, so every request to the stand-in is seen.
 test.use({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
 
-async function standIn(page: Page, sent: { requestId: string; quantity: number }[] = []) {
+async function standIn(page: Page, sent: { requestId: string; quantity: number }[] = [], permissions = ["INVENTORY_RECORD_USE"]) {
   let signedIn = false;
   let onHand = 24;
   await page.route("**/api/bff/**", (route) => {
     const path = new URL(route.request().url()).pathname.split("/").pop();
     const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
-    const permissions = ["INVENTORY_MOVEMENT_WRITE"];
     const me = { userId: "1", email: "esi@example.invalid", name: "Esi Owusu", roles: ["HOTEL_KITCHEN"], permissions, departmentName: "Kitchen" };
     if (path === "sign-in") {
       const sent = route.request().postDataJSON() as { password: string };
@@ -90,6 +89,26 @@ test("record stock used, retrying safely after a lost reply", async ({ page }) =
   await expect(dialog.getByRole("alert")).toHaveText("Not enough stock");
   expect(sent[2].requestId).not.toBe(sent[0].requestId);
 });
+
+for (const [role, permissions, offered] of [
+  ["a cook", ["INVENTORY_RECORD_USE"], ["Used"]],
+  ["a store keeper", ["INVENTORY_RECORD_RECEIPT"], ["Received"]],
+  ["a supervisor", ["INVENTORY_RECORD_USE", "INVENTORY_RECORD_RECEIPT"], ["Used", "Received"]],
+  // The general movement permission alone no longer offers anything here.
+  ["someone with neither", ["INVENTORY_MOVEMENT_WRITE"], []],
+] as const)
+  test(`${role} is offered only what they may record`, async ({ page }) => {
+    await standIn(page, [], [...permissions]);
+    await page.goto("/#/server");
+    await page.getByLabel("Email").fill("esi@example.invalid");
+    await page.getByLabel("Password").fill("right");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("row", { name: /KIT-RICE/ })).toBeVisible();
+    const record = page.getByRole("button", { name: "Record Rice at Kitchen Store" });
+    if (!offered.length) return expect(record).toHaveCount(0);
+    await record.click();
+    await expect(page.getByLabel("What happened").locator("option")).toHaveText([...offered]);
+  });
 
 test("says so when there is no server", async ({ page }) => {
   await page.route("**/api/bff/**", (route) => route.abort());

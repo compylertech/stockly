@@ -7,6 +7,10 @@ import { Button, Dialog, Empty, Field, FormError, Input, Logo, Notice, Pager, Se
 import { fq } from "../lib/domain";
 import { server, type Me, type StockRow } from "./api";
 
+type Kind = "USE" | "RECEIVE";
+const KIND_PERMISSION: Record<Kind, string> = { USE: "INVENTORY_RECORD_USE", RECEIVE: "INVENTORY_RECORD_RECEIPT" };
+const KIND_LABEL: Record<Kind, string> = { USE: "Used", RECEIVE: "Received" };
+
 type State = { at: "checking" } | { at: "signed-out"; note?: string } | { at: "signed-in"; me: Me };
 
 export function ServerPage() {
@@ -91,7 +95,9 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: (note?: string) =>
 
   const [recording, setRecording] = useState<StockRow>();
   const [done, setDone] = useState("");
-  const mayRecord = me.permissions.includes("INVENTORY_MOVEMENT_WRITE");
+  // Only what the core API lets this person record; it checks again on every submission.
+  const kinds = (["USE", "RECEIVE"] as const).filter((kind) => me.permissions.includes(KIND_PERMISSION[kind]));
+  const mayRecord = kinds.length > 0;
   const ended = () => onSignedOut("Your sign-in ended. Sign in again.");
   const load = () => server.stock().then(setStock, (e) => (e.code === "SIGNED_OUT" ? ended() : setProblem(e.message)));
 
@@ -125,7 +131,9 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: (note?: string) =>
         </Button>
       </div>
       <Notice>
-        {mayRecord ? "Record what you use and receive. Counting, corrections and write-offs come next." : "Your role can view stock here, not record it."}
+        {mayRecord
+          ? `Record what you ${kinds.map((kind) => (kind === "USE" ? "use" : "receive")).join(" and ")}. Counting, corrections and write-offs come next.`
+          : "Your role can view stock here, not record it."}
       </Notice>
       <p role="status" className={done ? "text-sm font-medium text-success" : "sr-only"}>
         {done}
@@ -186,6 +194,7 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: (note?: string) =>
       {recording && (
         <RecordDialog
           row={recording}
+          kinds={kinds}
           onClose={() => {
             setRecording(undefined);
             // Whatever happened, show what the server holds now.
@@ -205,18 +214,20 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: (note?: string) =>
 
 function RecordDialog({
   row,
+  kinds,
   onClose,
   onDone,
   onSignedOut,
 }: {
   row: StockRow;
+  kinds: readonly Kind[];
   onClose: () => void;
   onDone: (message: string) => void;
   onSignedOut: () => void;
 }) {
   // Kept for as long as the form is open, so trying again after a lost reply cannot record it twice.
   const [requestId] = useState(() => crypto.randomUUID());
-  const [kind, setKind] = useState<"USE" | "RECEIVE">("USE");
+  const [kind, setKind] = useState<Kind>(kinds[0]);
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
@@ -250,9 +261,12 @@ function RecordDialog({
         }}
       >
         <Field label="What happened" htmlFor="record-kind">
-          <Select id="record-kind" value={kind} onChange={(e) => setKind(e.target.value as "USE" | "RECEIVE")}>
-            <option value="USE">Used</option>
-            <option value="RECEIVE">Received</option>
+          <Select id="record-kind" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+            {kinds.map((option) => (
+              <option key={option} value={option}>
+                {KIND_LABEL[option]}
+              </option>
+            ))}
           </Select>
         </Field>
         <Field label="Quantity" htmlFor="record-quantity">

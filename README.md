@@ -62,7 +62,7 @@ Inside `apps/stockly`:
 BACKEND_URL=http://127.0.0.1:8083 npm run dev     # starts the BFF with everything else
 ```
 
-`npm run dev` also reads these settings from a `.env` file in the repository root, which git ignores. Staff can record stock **used** or **received**; each submission carries an id, so sending it again records nothing more.
+`npm run dev` also reads these settings from a `.env` file in the repository root, which git ignores. Staff can record stock **used** (`INVENTORY_RECORD_USE`) or **received** (`INVENTORY_RECORD_RECEIPT`); each submission carries an id, so sending it again records nothing more.
 
 | Setting | Meaning |
 | --- | --- |
