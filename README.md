@@ -62,7 +62,9 @@ Signing in opens the ordinary Stockly screens on that organisation's records. So
 
 **New organisations.** After tenant sign-up, the first administrator to sign in is asked to set the workspace up. This creates the template's departments, stores and `STOCKLY_*` roles, once. What each template ability allows is decided by the core API.
 
-**Staff and items.** An administrator adds people on the **Staff** page. HR onboards them (account and employment record), with a Stockly role and their stores, and they are emailed a link to `/reset-password` on this app, valid for an hour. Items are added and edited in the Stock catalogue; opening stock is an ordinary receipt. The host serving the built app must answer `/reset-password` with the app, and the core API's email address for the organisation must point here.
+**Staff and items.** An administrator adds people on the **Staff** page. HR onboards them (account and employment record), with a Stockly role and their stores, and they are emailed a link to `/reset-password` on this app, valid for an hour. Items are added and edited in the Stock catalogue; opening stock is an ordinary receipt.
+
+**HR decides who may use Stockly.** Ending someone's employment, on the Staff page or anywhere in HR, removes their Stockly roles and stores and signs them out; an account with nothing else is switched off. Employees and accounts without a Stockly role can be given one; rehiring is confirmed explicitly. Suspension and leave change nothing. The host serving the built app must answer `/reset-password` with the app, and the core API's email address for the organisation must point here.
 
 **On the server so far:** Overview, Stock (on hand, ledger, catalogue), recording used and received stock, write-offs and their approval, workspace setup and adding staff. Everything else in the demo (counts, recipes, linen, rooms, equipment, issues, reports, other settings, transfers, returns, reversals) is hidden for staff until the server supports it.
 

@@ -257,6 +257,7 @@ test("an administrator adds staff through HR and adds a catalogue item", async (
       departmentId: null,
       jobTitle: null,
       employmentStatus: null,
+      profileId: null,
       storeIds: ["l"],
     },
   ];
@@ -269,7 +270,7 @@ test("an administrator adds staff through HR and adds a catalogue item", async (
     if (path === "sign-in") return reply(200, me);
     if (body) sent.push({ path, ...body });
     if (path === "staff" && body) return reply(200, { invited: true });
-    if (path === "staff") return reply(200, { roles: [{ key: "store", label: "Stores / Receiving" }], people });
+    if (path === "staff") return reply(200, { roles: [{ key: "store", label: "Stores / Receiving" }], people, others: [] });
     if (path === "items") {
       const { sku, name, unit, factor, reorder, cost, home } = body!;
       items.push({ id: "i1", sku, name, department: "Kitchen", metadata: { unit, factor, reorder, cost, home } });
@@ -348,4 +349,73 @@ test("the emailed link sets a password", async ({ page }) => {
   expect(sent).toEqual([{ token: "abc123", organisation: "lodge", password: "long enough" }]);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/#\/server$/);
+});
+
+test("an administrator ends employment, rehires, and gives an existing account access", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  const kofi = { userId: "u2", name: "Kofi Test", email: "kofi@example.invalid", departmentId: "d1", jobTitle: "Storekeeper" };
+  const working = { ...kofi, roleKey: "store", employmentStatus: "ACTIVE", profileId: "p1", storeIds: ["l"] };
+  let employed = true;
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const me = { userId: "u1", email: "admin@example.invalid", name: "Test Admin", roles: ["ADMIN"], permissions: ADMIN, departmentName: null };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (body) sent.push({ path, ...body });
+    if (path === "staff/end") return (employed = false), reply(200, { ended: true });
+    if (path === "staff/access") return (employed = true), reply(200, { given: true });
+    if (path === "staff" && body) return reply(409, { code: "EMAIL_IN_USE", message: "Someone here already uses that email address." });
+    if (path === "staff")
+      return reply(200, {
+        roles: [{ key: "store", label: "Stores / Receiving" }],
+        people: employed ? [working] : [],
+        others: employed ? [] : [{ ...kofi, employmentStatus: "TERMINATED", accountOn: false }],
+      });
+    return reply(200, {
+      organisation: "lodge",
+      settings: { name: "Coastal Lodge", short: "CL", template: "hospitality" },
+      me,
+      departments: [{ id: "d1", name: "Kitchen" }],
+      locations: [{ id: "l", name: "Main Store" }],
+      stocks: [],
+      items: [],
+      movements: [],
+      waiting: [],
+      mine: [],
+    });
+  });
+  await page.goto("/#/server");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Staff" }).click();
+  const dialog = page.getByRole("dialog");
+
+  await page.getByRole("button", { name: "End Kofi Test's employment" }).click();
+  await expect(dialog).toContainText("signed out at once");
+  await dialog.getByLabel("Reason").fill("Moved away");
+  await dialog.getByRole("button", { name: "End employment" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({ path: "staff/end", profileId: "p1", reason: "Moved away" });
+  await expect(page.getByRole("listitem", { name: "Kofi Test" })).toContainText("Employment ended");
+
+  await page.getByRole("button", { name: "Give Kofi Test access" }).click();
+  await dialog.getByLabel("Role").selectOption("store");
+  await dialog.getByRole("button", { name: "Give access" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Confirm that they are employed again.");
+  await expect(dialog).toContainText("switches it back on");
+  await dialog.getByLabel(/They are employed again/).check();
+  expect((await new AxeBuilder({ page }).include("[role=dialog]").analyze()).violations).toEqual([]);
+  await dialog.getByRole("button", { name: "Give access" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({ path: "staff/access", email: "kofi@example.invalid", roleKey: "store", rehire: true });
+
+  await page.getByRole("button", { name: "Add staff" }).click();
+  await dialog.getByLabel("First name").fill("Ama");
+  await dialog.getByLabel("Last name").fill("Known");
+  await dialog.getByLabel("Email").fill("ama@example.invalid");
+  await dialog.getByLabel("Role").selectOption("store");
+  await dialog.getByRole("button", { name: "Send invitation" }).click();
+  await dialog.getByRole("button", { name: "Give that account access instead" }).click();
+  await expect(dialog).toContainText("Give ama@example.invalid access");
 });

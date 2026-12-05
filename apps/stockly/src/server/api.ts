@@ -21,6 +21,15 @@ export interface WorkspaceSetup {
   roles: { key: string; label: string; abilities: string[] }[];
 }
 
+export interface Access {
+  email: string;
+  roleKey: string;
+  departmentId: string | null;
+  storeIds: string[];
+  /** Said when HR shows their employment ended: they are employed again. */
+  rehire: boolean;
+}
+
 export interface Staff {
   roles: { key: string; label: string }[];
   people: {
@@ -31,7 +40,19 @@ export interface Staff {
     departmentId: string | null;
     jobTitle: string | null;
     employmentStatus: string | null;
+    /** HR's record, if there is one. */
+    profileId: string | null;
     storeIds: string[];
+  }[];
+  /** Employees HR knows who have no Stockly role. */
+  others: {
+    userId: string;
+    name: string;
+    email: string;
+    departmentId: string | null;
+    jobTitle: string | null;
+    employmentStatus: string | null;
+    accountOn: boolean;
   }[];
 }
 
@@ -151,6 +172,8 @@ export const server = {
   workspace: () => call<ServerWorkspace>("workspace"),
   staff: () => call<Staff>("staff"),
   invite: (invitation: Invitation) => call<{ invited: boolean }>("staff", invitation),
+  giveAccess: (access: Access) => call<{ given: boolean }>("staff/access", access),
+  endEmployment: (profileId: string, reason: string) => call<{ ended: boolean }>("staff/end", { profileId, reason }),
   sendLink: (email: string) => call<{ sent: boolean }>("staff/resend", { email }),
   setPassword: (token: string, organisation: string, password: string) => call<{ set: boolean }>("password", { token, organisation, password }),
   addItem: (item: ItemFields & { sku: string }) => call<{ saved: boolean }>("items", item),

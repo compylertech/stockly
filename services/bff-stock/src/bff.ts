@@ -32,6 +32,9 @@ const CHANGE_REFUSALS = [
   "ROLE_NOT_FOUND",
   "DEPARTMENT_NOT_FOUND",
   "ROLE_ASSIGNMENT_NOT_ALLOWED",
+  "ALREADY_HAS_ACCESS",
+  "EMPLOYMENT_ENDED",
+  "ACCOUNT_NOT_FOUND",
 ];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** What the page may be told about a refused sign-in. Anything else stays on the server. */
@@ -286,6 +289,26 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return { invited: true };
   }
 
+  /** A Stockly role for someone who already has an account. */
+  async function giveAccess(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { email, roleKey, departmentId = null, storeIds = [], rehire = false } = (await body(req)) ?? {};
+    if (!text(email, 255) || !text(roleKey, 30) || typeof rehire !== "boolean") throw unreadable();
+    if ((departmentId !== null && !UUID.test(departmentId)) || !Array.isArray(storeIds) || !storeIds.every((id) => UUID.test(id))) throw unreadable();
+    await asUser(req, res, STAFF + "/access", { email, roleKey, departmentId, storeIds, rehire });
+    return { given: true };
+  }
+
+  /** Ending someone's employment is HR's change. The core API then takes their Stockly access away. */
+  async function endEmployment(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { profileId, reason = "" } = (await body(req)) ?? {};
+    if (!UUID.test(profileId) || typeof reason !== "string" || reason.length > 500) throw unreadable();
+    const change = { employmentStatus: "TERMINATED", terminationDate: new Date(now()).toISOString().slice(0, 10), terminationReason: reason.trim() || null };
+    await asUser(req, res, "/api/v1/hr/employment-profiles/" + profileId, change, "PUT");
+    return { ended: true };
+  }
+
   /** A fresh set-password link, for an invitation that ran out. */
   async function resend(req: IncomingMessage) {
     requireOwnPage(req);
@@ -394,6 +417,8 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/staff": (req, res) => asUser(req, res, STAFF),
     "POST /api/bff/staff": invite,
     "POST /api/bff/staff/resend": resend,
+    "POST /api/bff/staff/access": giveAccess,
+    "POST /api/bff/staff/end": endEmployment,
     "POST /api/bff/password": setPassword,
     "POST /api/bff/items": addItem,
     "POST /api/bff/item-update": changeItem,

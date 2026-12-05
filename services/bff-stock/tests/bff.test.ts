@@ -41,6 +41,8 @@ const core: typeof fetch = async (input, init) => {
     recorded.push(sent);
     return sent.name === "Taken" ? fail(400, "ALREADY_SET_UP") : new Response(null, { status: 204 });
   }
+  if (path.endsWith("/stockly/staff/access")) return recorded.push(sent), ok({ userId: "u2" });
+  if (path.includes("/employment-profiles/")) return recorded.push({ method: init?.method, ...sent }), ok({});
   if (path.endsWith("/stockly/staff")) {
     recorded.push(sent);
     return sent.email === "taken@example.invalid" ? fail(400, "EMAIL_IN_USE") : ok({ userId: "u2" });
@@ -215,6 +217,25 @@ describe("a session", () => {
     expect((await post("/api/bff/password", { ...sent, password: "short" })).status).toBe(400);
     expect((await post("/api/bff/password", { ...sent, organisation: "a b" })).status).toBe(400);
     expect((await post("/api/bff/password", sent, { origin: "http://evil.example" })).status).toBe(403);
+  });
+
+  it("gives access to an existing account and ends employment through HR, with only those fields", async () => {
+    const jar = cookieOf(await signIn());
+    const access = { email: "old@example.invalid", roleKey: "store", departmentId: null, storeIds: [uuid], rehire: true };
+    expect((await post("/api/bff/staff/access", { ...access, roleIds: ["x"] }, { cookie: jar })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual(access);
+    expect((await post("/api/bff/staff/access", { ...access, rehire: "yes" }, { cookie: jar })).status).toBe(400);
+
+    expect((await post("/api/bff/staff/end", { profileId: uuid, reason: " left ", departmentId: "x" }, { cookie: jar })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({
+      method: "PUT",
+      employmentStatus: "TERMINATED",
+      terminationDate: new Date(clock).toISOString().slice(0, 10),
+      terminationReason: "left",
+    });
+    expect(calls.at(-1)?.path).toBe(`/api/v1/hr/employment-profiles/${uuid}`);
+    expect((await post("/api/bff/staff/end", { profileId: "../users" }, { cookie: jar })).status).toBe(400);
+    expect((await post("/api/bff/staff/end", { profileId: uuid }, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
   });
 
   it("records stock as the signed-in person, passing on only the named fields", async () => {
