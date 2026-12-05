@@ -443,3 +443,19 @@ export function Pager({
     </div>
   );
 }
+
+/** One of a few options, shown as a card with its explanation. */
+export function ChoiceCard({ name, checked, onSelect, title, body }: { name: string; checked: boolean; onSelect: () => void; title: string; body: string }) {
+  return (
+    <label
+      className={cx(
+        "cursor-pointer rounded-lg border p-3 has-focus-visible:outline-2 has-focus-visible:outline-primary",
+        checked ? "border-primary bg-primary-soft" : "border-border hover:border-[#CBD5E1]",
+      )}
+    >
+      <input type="radio" className="sr-only" name={name} checked={checked} onChange={onSelect} />
+      <span className="block text-sm font-medium">{title}</span>
+      <span className="mt-1 block text-xs text-muted-foreground">{body}</span>
+    </label>
+  );
+}

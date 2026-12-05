@@ -31,6 +31,10 @@ export interface ServerState {
   factors: Record<string, number>;
 }
 
+/** Whether this person is the one to set the workspace up: nobody has yet, and they may do each part of it. */
+export const needsSetUp = (data: ServerWorkspace): boolean =>
+  !data.settings.template && ["HR_DEPARTMENT_WRITE", "INVENTORY_LOCATION_WRITE", "AUTH_ROLE_WRITE"].every((p) => data.me.permissions.includes(p));
+
 export function serverState(data: ServerWorkspace): ServerState {
   const { me, settings, organisation } = data;
   // Wording, movement types and role names come from the template the organisation chose.
@@ -44,7 +48,7 @@ export function serverState(data: ServerWorkspace): ServerState {
   const template = base.cfg.roles.find((r) => "STOCKLY_" + r.key.toUpperCase() === roleName);
   const role: Role = {
     key: template?.key ?? "server",
-    label: template?.label ?? (me.roles.join(", ") || "Staff"),
+    label: template?.label ?? (me.roles.includes("ADMIN") ? "Administrator" : "Staff"),
     lead: template?.lead,
     perms: SCREEN_PERMISSIONS.filter(([, held]) => me.permissions.includes(held)).map(([screen]) => screen),
   };
@@ -148,6 +152,8 @@ export function serverState(data: ServerWorkspace): ServerState {
     cur: me.userId,
     cfg: {
       ...base.cfg,
+      currency: settings.currency ?? base.cfg.currency,
+      timezone: settings.timezone ?? base.cfg.timezone,
       remote: true,
       departments: data.departments,
       locations: data.locations,

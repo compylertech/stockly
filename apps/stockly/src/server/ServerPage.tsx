@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Button, Field, FormError, Input, Logo, Notice } from "../components/ui";
 import { useStore } from "../lib/store";
 import { server, type Organisation, type ServerError } from "./api";
+import { SetupWorkspace } from "./SetupWorkspace";
 
 export function ServerPage() {
   const { connectServer, onServer } = useStore();
@@ -35,7 +36,21 @@ export function ServerPage() {
       });
   };
 
-  const enter = () => connectServer().then(() => navigate("/app/dashboard"));
+  const [settingUp, setSettingUp] = useState(false);
+
+  const enter = () =>
+    connectServer().then((result) => {
+      if (result === "open") return navigate("/app/dashboard");
+      setSettingUp(true);
+      setChecking(false);
+    });
+  const cancelSetUp = () => {
+    void server.signOut().catch(() => {});
+    setSettingUp(false);
+    setPassword("");
+    setChoices([]);
+    setBusy(false);
+  };
 
   useEffect(() => {
     document.title = "Staff sign-in · Stockly";
@@ -60,11 +75,13 @@ export function ServerPage() {
           <ArrowLeft className="h-4 w-4" /> Demo workspaces
         </Link>
       </header>
-      <main className="mx-auto max-w-sm px-4 py-10">
+      <main className={`mx-auto px-4 py-10 ${settingUp ? "max-w-xl" : "max-w-sm"}`}>
         {checking ? (
           <p role="status" className="text-sm text-muted-foreground">
             Checking your sign-in…
           </p>
+        ) : settingUp ? (
+          <SetupWorkspace onDone={enter} onCancel={cancelSetUp} />
         ) : (
           <>
             <h1 className="font-display text-3xl">Sign in with your staff account.</h1>

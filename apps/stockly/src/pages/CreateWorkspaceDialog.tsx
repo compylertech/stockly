@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button, Checkbox, Dialog, Field, FormError, Input, Select, cx } from "../components/ui";
+import { Button, Checkbox, ChoiceCard, Dialog, Field, FormError, Input, Select, cx } from "../components/ui";
 import { type Modules } from "../lib/domain";
 import { useStore } from "../lib/store";
 import { type NewWorkspace } from "../lib/workspace";
@@ -32,21 +32,6 @@ export function CreateWorkspaceDialog({ open, onClose }: { open: boolean; onClos
     >
       <Wizard onClose={onClose} />
     </Dialog>
-  );
-}
-
-function ChoiceCard({ name, checked, onSelect, title, body }: { name: string; checked: boolean; onSelect: () => void; title: string; body: string }) {
-  return (
-    <label
-      className={cx(
-        "cursor-pointer rounded-lg border p-3 has-focus-visible:outline-2 has-focus-visible:outline-primary",
-        checked ? "border-primary bg-primary-soft" : "border-border hover:border-[#CBD5E1]",
-      )}
-    >
-      <input type="radio" className="sr-only" name={name} checked={checked} onChange={onSelect} />
-      <span className="block text-sm font-medium">{title}</span>
-      <span className="mt-1 block text-xs text-muted-foreground">{body}</span>
-    </label>
   );
 }
 

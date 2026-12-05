@@ -26,6 +26,8 @@ const CHANGE_REFUSALS = [
   "OWN_REQUEST",
   "ALREADY_DECIDED",
   "REASON_REQUIRED",
+  "ALREADY_SET_UP",
+  "GRANT_NOT_ALLOWED",
 ];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** What the page may be told about a refused sign-in. Anything else stays on the server. */
@@ -128,7 +130,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     }
     if (reply.status === 403) throw new Refusal(403, "NOT_ALLOWED", "Your role doesn't allow that.");
     if (send !== undefined && reply.code && CHANGE_REFUSALS.includes(reply.code)) throw new Refusal(409, reply.code, reply.message ?? "That couldn't be done.");
-    if (reply.status !== 200) throw unavailable();
+    if (reply.status < 200 || reply.status >= 300) throw unavailable();
     return reply.data;
   }
 
@@ -144,11 +146,11 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   /** Slows guessing across many accounts from one place; the core API locks the single account. */
   const recentFailures = (key: string) => (failures.get(key) ?? []).filter((at) => now() - at < FAILURE_WINDOW_MS);
 
-  async function body(req: IncomingMessage): Promise<any> {
+  async function body(req: IncomingMessage, limit = 4096): Promise<any> {
     let text = "";
     for await (const chunk of req) {
       text += chunk;
-      if (text.length > 4096) throw new Refusal(413, "TOO_LARGE", "That request is too large.");
+      if (text.length > limit) throw new Refusal(413, "TOO_LARGE", "That request is too large.");
     }
     try {
       return JSON.parse(text);
@@ -243,6 +245,17 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return { organisation: sessionOf(req).tenant, settings, me, ...snapshot, waiting, mine };
   }
 
+  /** Setting the organisation's workspace up, once. The core API checks who may and what each role can be given. */
+  async function setUp(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { name, shortName, template, currency, timezone, departments, stores, roles } = (await body(req, 16_384)) ?? {};
+    if (typeof name !== "string" || !name.trim() || ![departments, stores, roles].every((list) => Array.isArray(list) && list.length))
+      throw new Refusal(400, "BAD_REQUEST", "That request couldn't be read.");
+    const wanted = { name, shortName, template, currency, timezone, departments, stores, roles };
+    await asUser(req, res, "/api/v1/workflows/workspace/stockly", wanted);
+    return { setUp: true };
+  }
+
   /** The fields every change to one stock line carries, checked before they go on. */
   function stockLine(sent: any) {
     const { requestId, itemId, locationId, quantity, reason = "" } = sent;
@@ -291,6 +304,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "POST /api/bff/sign-out": signOut,
     "GET /api/bff/me": (req, res) => asUser(req, res, "/api/v1/workflows/auth/me"),
     "GET /api/bff/workspace": workspace,
+    "POST /api/bff/workspace-setup": setUp,
     "POST /api/bff/movements": record,
     "POST /api/bff/write-offs": writeOff,
     "POST /api/bff/decisions": decide,

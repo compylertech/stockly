@@ -191,3 +191,46 @@ test("says so when there is no server", async ({ page }) => {
   await page.goto("/#/server");
   await expect(page.getByText("The server couldn't be reached.")).toBeVisible();
 });
+
+test("the first administrator of a new organisation sets its workspace up", async ({ page }) => {
+  const permissions = ["HR_DEPARTMENT_WRITE", "INVENTORY_LOCATION_WRITE", "AUTH_ROLE_WRITE"];
+  let made: Record<string, any> | null = null;
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.split("/").pop()!;
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const me = { userId: "u1", email: "admin@example.invalid", name: "Test Admin", roles: ["ADMIN"], permissions, departmentName: null };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (path === "workspace-setup") return (made = route.request().postDataJSON()), reply(200, { setUp: true });
+    return reply(200, {
+      organisation: "lodge",
+      settings: made ? { name: made.name, short: made.shortName, template: made.template } : {},
+      me,
+      departments: made?.departments ?? [],
+      locations: (made?.stores ?? []).map((name: string, i: number) => ({ id: "l" + i, name })),
+      stocks: [],
+      items: [],
+      movements: [],
+      waiting: [],
+      mine: [],
+    });
+  });
+  await page.goto("/#/server");
+  await signIn(page);
+  await expect(page.getByRole("heading", { name: "Set up your workspace." })).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Enter the organisation's name.");
+
+  await page.getByLabel("Organisation name").fill("Coastal Lodge");
+  const plan = page.getByRole("region", { name: "What will be created" });
+  await expect(plan).toContainText("Kitchen Store");
+  await page.getByText("Warehouse & distribution").click();
+  await expect(plan).toContainText("Receiving dock");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+
+  await expect(pages(page)).toBeVisible();
+  await expect(page.getByText("Coastal Lodge").first()).toBeVisible();
+  expect(made).toMatchObject({ name: "Coastal Lodge", shortName: "CL", template: "warehouse", currency: "GHS" });
+  expect(made!.roles.find((r: { key: string }) => r.key === "recv").abilities).toContain("stock.receive");
+});

@@ -58,7 +58,9 @@ Inside `apps/stockly`:
 
 `services/bff-stock` is Stockly's own server. It signs staff in against the core API (project-x) and keeps the tokens in an encrypted cookie the page cannot read. Open **Sign in with a staff account** on the first screen. The demo workspaces are unaffected.
 
-Signing in opens the ordinary Stockly screens on that organisation's records. Someone with accounts in several organisations is asked which one. Each organisation's name and template come from its `stockly` row in `workspace_settings`.
+Signing in opens the ordinary Stockly screens on that organisation's records. Someone with accounts in several organisations is asked which one. Each organisation's name, template, currency and time zone come from its `stockly` row in `workspace_settings`.
+
+**New organisations.** After tenant sign-up, the first administrator to sign in is asked to set the workspace up. This creates the template's departments, stores and `STOCKLY_*` roles, once. It does not create staff accounts or stock items. What each template ability allows is decided by the core API.
 
 **On the server so far:** Overview, Stock (on hand, ledger, catalogue read-only), recording used and received stock, write-offs and their approval. Everything else in the demo (counts, recipes, linen, rooms, equipment, issues, reports, settings, transfers, returns, reversals) is hidden for staff until the server supports it.
 
@@ -77,7 +79,7 @@ BACKEND_URL=http://127.0.0.1:8083 npm run dev     # starts the BFF with everythi
 | `SESSION_HOURS` | Longest a sign-in lasts (default 12) |
 | `TRUST_PROXY=true` | Only behind a proxy that sets `X-Forwarded-For` |
 
-It needs core API changes that are **not deployed yet** (`auth/me`, the stock workflows, `workspace/stockly`, migrations V186–V190). In production the BFF and the built apps must share one address, with `/api/bff` routed to the BFF.
+It needs core API changes that are **not deployed yet** (`auth/me`, the stock workflows, `workspace/stockly` and its set-up, migrations V186–V190). In production the BFF and the built apps must share one address, with `/api/bff` routed to the BFF.
 
 ## Offline trial
 

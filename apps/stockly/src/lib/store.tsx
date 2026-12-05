@@ -6,7 +6,7 @@ import { newWorkspace, resetToSample, type NewWorkspace } from "./workspace";
 import { type WorkspaceRef } from "../templates";
 import { serverActions } from "../server/actions";
 import { server } from "../server/api";
-import { serverState, type ServerState } from "../server/workspace";
+import { needsSetUp, serverState, type ServerState } from "../server/workspace";
 
 /** Set while this tab is signed in to the server, so a reload goes back there. */
 const SERVER_FLAG = "stockly-server";
@@ -43,8 +43,8 @@ interface Store {
   onServer: boolean;
   /** True while returning to the server after a reload. */
   restoring: boolean;
-  /** Open the signed-in person's workspace from the server. */
-  connectServer(): Promise<void>;
+  /** Open the signed-in person's workspace from the server, unless they first need to set it up. */
+  connectServer(): Promise<"open" | "setup">;
   toast(text: string, tone?: ToastTone): void;
 }
 
@@ -171,11 +171,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   latest.current = remote;
 
   const connectServer = useCallback(async () => {
-    const next = serverState(await server.workspace());
+    const data = await server.workspace();
+    if (needsSetUp(data)) return "setup" as const;
+    const next = serverState(data);
     setFormat(next.state.cfg);
     latest.current = next;
     setRemote(next);
     setFlag(true);
+    return "open" as const;
   }, []);
 
   const disconnect = useCallback(() => {
@@ -186,7 +189,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const remoteActions = useMemo(
-    () => serverActions({ current: () => latest.current!, refresh: connectServer, ended: disconnect }),
+    () => serverActions({ current: () => latest.current!, refresh: async () => void (await connectServer()), ended: disconnect }),
     [connectServer, disconnect],
   );
 

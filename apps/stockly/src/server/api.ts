@@ -10,10 +10,21 @@ export interface Me {
 }
 
 /** Quantities are whole numbers of the item's smallest unit; `metadata.factor` of them make one `metadata.unit`. */
+export interface WorkspaceSetup {
+  name: string;
+  shortName: string;
+  template: string;
+  currency: string;
+  timezone: string;
+  departments: string[];
+  stores: string[];
+  roles: { key: string; label: string; abilities: string[] }[];
+}
+
 export interface ServerWorkspace {
   organisation: string;
   /** How the organisation has set Stockly up. Empty if it hasn't. */
-  settings: { name?: string; short?: string; template?: string };
+  settings: { name?: string; short?: string; template?: string; currency?: string; timezone?: string };
   me: Me;
   departments: string[];
   locations: { id: string; name: string }[];
@@ -101,6 +112,7 @@ export const server = {
   signIn: (email: string, password: string, organisation?: string) => call<Me | { choose: Organisation[] }>("sign-in", { email, password, organisation }),
   signOut: () => call<{ signedOut: boolean }>("sign-out", {}),
   workspace: () => call<ServerWorkspace>("workspace"),
+  setUp: (setup: WorkspaceSetup) => call<{ setUp: boolean }>("workspace-setup", setup),
   record: (line: Line & { kind: "USE" | "RECEIVE" }) => call<{ onHand: number; alreadyRecorded: boolean }>("movements", line),
   askWriteOff: (line: Line) => call<{ waiting: boolean }>("write-offs", line),
   decide: (id: string, approve: boolean, note: string) => call<{ decided: boolean }>("decisions", { id, approve, note }),

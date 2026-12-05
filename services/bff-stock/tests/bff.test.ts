@@ -27,7 +27,6 @@ const core: typeof fetch = async (input, init) => {
     const codes = sent.email.startsWith("ama") ? ["hotel", "depot"] : sent.email.startsWith("new") ? [] : ["hotel"];
     return ok({ tenants: codes.map((tenantCode) => ({ tenantCode, tenantName: tenantCode.toUpperCase(), tenantId: "t", firstName: "X" })) });
   }
-  if (path.endsWith("/workspace/stockly")) return ok({ name: "The Hotel" });
   if (path.endsWith("/auth/login"))
     return sent.password === "right"
       ? ok({ accessToken: "A1", refreshToken: "R1", expiresIn: 3600 })
@@ -36,6 +35,11 @@ const core: typeof fetch = async (input, init) => {
     return sent.refreshToken === "R1" ? ok({ accessToken: (accessGood = "A2"), expiresIn: 3600 }) : fail(401, "TOKEN_REVOKED");
   if (path.endsWith("/auth/logout")) return ok(null);
   if (token !== accessGood) return fail(401, "UNAUTHORIZED");
+  if (path.endsWith("/workspace/stockly")) {
+    if (init?.method !== "POST") return ok({ name: "The Hotel" });
+    recorded.push(sent);
+    return sent.name === "Taken" ? fail(400, "ALREADY_SET_UP") : new Response(null, { status: 204 });
+  }
   if (path.endsWith("/auth/me")) return ok({ name: "Esi", permissions: ["INVENTORY_WRITEOFF_REQUEST"] });
   if (path.endsWith("/stock/snapshot")) return token === "A1" ? ok({ items: [{ sku: "R" }], movements: [] }) : fail(403, "ACCESS_DENIED");
   if (path.endsWith("/stock/write-offs")) return recorded.push(sent), ok({ approvalId: "a1" });
@@ -137,6 +141,26 @@ describe("a session", () => {
     expect(workspace).toMatchObject({ me: { name: "Esi" }, items: [{ sku: "R" }], waiting: [], mine: [{ id: "a1" }] });
     expect(calls.map((c) => c.path)).not.toContain("/api/v1/workflows/stock/write-offs/waiting");
     expect(calls.at(-1)).toMatchObject({ token: "A1", tenant: "hotel" });
+  });
+
+  it("sets a workspace up once, passing on only the named fields", async () => {
+    const jar = cookieOf(await signIn());
+    const wanted = {
+      name: "Hotel",
+      shortName: "HT",
+      template: "hospitality",
+      currency: "GHS",
+      timezone: "Africa/Accra",
+      departments: ["Kitchen"],
+      stores: ["Main"],
+      roles: [{ key: "mgr", label: "Manager", abilities: ["approval.decide"] }],
+    };
+    expect(await (await post("/api/bff/workspace-setup", { ...wanted, permissions: ["ADMIN"] }, { cookie: jar })).json()).toEqual({ setUp: true });
+    expect(recorded).toEqual([wanted]);
+    const again = await post("/api/bff/workspace-setup", { ...wanted, name: "Taken" }, { cookie: jar });
+    expect([again.status, (await again.json()).code]).toEqual([409, "ALREADY_SET_UP"]);
+    expect((await post("/api/bff/workspace-setup", { ...wanted, stores: [] }, { cookie: jar })).status).toBe(400);
+    expect((await post("/api/bff/workspace-setup", wanted, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
   });
 
   it("records stock as the signed-in person, passing on only the named fields", async () => {
