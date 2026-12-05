@@ -7,8 +7,8 @@ export function bucketSeries(s: WorkspaceState, moves: Move[], records: Approval
   const per = (keep: (m: Move) => boolean) =>
     f.buckets.map((b) => moves.filter((m) => m.ts >= b.t0 && m.ts < b.t1 && keep(m)).reduce((n, m) => n + moveCost(s, m), 0));
   return {
-    used: per((m) => classify(s, m.type) === "used"),
-    writeOffs: per((m) => classify(s, m.type) === "writeOff"),
+    used: per((m) => classify(s, m) === "used"),
+    writeOffs: per((m) => classify(s, m) === "writeOff"),
     shortfall: per(isShortfall),
     approvalHours: f.buckets.map((b) => {
       const decided = records.filter((r) => (!f.dept || r.dept === f.dept) && r.decidedAt && r.decidedAt >= b.t0 && r.decidedAt < b.t1);

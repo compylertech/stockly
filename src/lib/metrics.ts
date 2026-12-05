@@ -1,6 +1,20 @@
 // Report figures. Everything here is derived from posted records, so reports
 // always agree with the ledger. `t0` is inclusive and `t1` exclusive.
-import { DAY, balances, itemById, lineGaps, moveType, onHand, roleOf, round3, type Move, type REvent, type User, type WorkspaceState } from "./domain";
+import {
+  DAY,
+  balances,
+  isWriteOffType,
+  itemById,
+  lineGaps,
+  moveType,
+  onHand,
+  roleOf,
+  round3,
+  type Move,
+  type REvent,
+  type User,
+  type WorkspaceState,
+} from "./domain";
 
 export interface Range {
   t0: number;
@@ -68,7 +82,8 @@ export function periodRange(choice: PeriodChoice, from: string, to: string, now:
   const tomorrow = startOfDay(shiftKey(today, 1), tz);
   if (choice === "month") return { t0: startOfDay(today.slice(0, 8) + "01", tz), t1: tomorrow };
   if (choice === "custom") {
-    if (!from || !to || from > to) return null;
+    // Half-typed years arrive as valid dates; keep to a range that can be drawn.
+    if (!from || !to || from > to || from < "2000-01-01" || Date.parse(to) - Date.parse(from) > 5 * 366 * DAY) return null;
     return { t0: startOfDay(from, tz), t1: startOfDay(shiftKey(to, 1), tz) };
   }
   return { t0: startOfDay(shiftKey(today, -Number(choice)), tz), t1: startOfDay(today, tz) };
@@ -114,7 +129,8 @@ export function buckets(range: Range, tz: string): Bucket[] {
 
 export type MoveClass = "received" | "used" | "writeOff" | "returned" | "count" | "convert" | "transfer";
 
-export function classify(s: WorkspaceState, type: string): MoveClass {
+export function classify(s: WorkspaceState, move: Pick<Move, "type" | "writeOff">): MoveClass {
+  const { type } = move;
   if (type === "adjust") return "count";
   if (type === "kit-use" || type === "kit-make") return "convert";
   if (type === "recipe") return "used";
@@ -122,8 +138,7 @@ export function classify(s: WorkspaceState, type: string): MoveClass {
   if (t.from && t.to) return "transfer";
   if (t.to) return "received";
   if (type === "ret") return "returned";
-  // Write-offs are the types that always need approval and a reason.
-  return t.approval === "always" && t.reason ? "writeOff" : "used";
+  return (move.writeOff ?? isWriteOffType(t)) ? "writeOff" : "used";
 }
 
 export const moveCost = (s: WorkspaceState, m: Move): number => m.qty * (itemById(s, m.item)?.cost || 0);
@@ -151,7 +166,7 @@ export function totals(s: WorkspaceState, moves: Move[]): Totals {
   const t = { received: 0, used: 0, writeOffs: 0, shortfall: 0, surplus: 0, returned: 0 };
   for (const m of moves) {
     const cost = moveCost(s, m);
-    const kind = classify(s, m.type);
+    const kind = classify(s, m);
     if (kind === "received") t.received += cost;
     else if (kind === "used") t.used += cost;
     else if (kind === "writeOff") t.writeOffs += cost;
@@ -272,7 +287,7 @@ export function reusableLosses(s: WorkspaceState, range: Range) {
 
 const lossReason = (m: Move) => (m.type === "adjust" ? "Count shortfall" : m.reason || "No reason");
 
-const isLoss = (s: WorkspaceState, m: Move) => classify(s, m.type) === "writeOff" || isShortfall(m);
+const isLoss = (s: WorkspaceState, m: Move) => classify(s, m) === "writeOff" || isShortfall(m);
 
 /** Loss value by reason, largest first. */
 export function lossReasons(s: WorkspaceState, moves: Move[]): { reason: string; value: number }[] {
@@ -328,7 +343,7 @@ export function personStats(s: WorkspaceState, user: User, range: Range, records
   const entries = s.audit.filter((a) => a.actor === user.id && within(a.ts, range));
   const moves = s.mv.filter((m) => m.actor === user.id && within(m.ts, range));
   const posted = moves.filter((m) => m.status === "posted");
-  const requests = moves.filter((m) => classify(s, m.type) === "writeOff");
+  const requests = moves.filter((m) => classify(s, m) === "writeOff");
   const decided = records.filter((r) => r.approver === user.id && r.decidedAt && within(r.decidedAt, range));
   const checks = s.insp.filter((i) => i.actor === user.id && within(i.ts, range));
   return {
@@ -338,7 +353,7 @@ export function personStats(s: WorkspaceState, user: User, range: Range, records
     activeDays: new Set(entries.map((a) => dayKey(a.ts, s.cfg.timezone))).size,
     lastActive: s.audit.reduce((latest, a) => (a.actor === user.id && a.ts > latest ? a.ts : latest), 0),
     moves: posted.length,
-    usedValue: posted.filter((m) => classify(s, m.type) === "used").reduce((n, m) => n + moveCost(s, m), 0),
+    usedValue: posted.filter((m) => classify(s, m) === "used").reduce((n, m) => n + moveCost(s, m), 0),
     lossRequests: requests.length,
     lossValue: requests.filter((m) => m.status !== "rejected").reduce((n, m) => n + moveCost(s, m), 0),
     decided: decided.length,

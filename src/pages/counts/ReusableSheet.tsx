@@ -68,7 +68,7 @@ export function ReusableSheet({ scope, draft, onDone }: { scope: string; draft?:
         <BlindToggle blind={blind} onChange={setBlind} />
       </div>
       {!maySubmit && <Notice>Your role reviews counts but doesn't submit them.</Notice>}
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div tabIndex={0} className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full min-w-[480px]">
           <thead className="bg-[#FCFCFD]">
             <tr>

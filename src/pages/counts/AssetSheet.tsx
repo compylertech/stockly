@@ -28,10 +28,19 @@ export function AssetSheet({ scope, draft, onDone }: { scope: string; draft?: Co
     setEntries({ ...entries, [code]: { ...entries[code], ...patch } });
     setError("");
   };
-  const lines = (): CountLine[] =>
+  /** A draft keeps only conditions the counter set, so it can't overwrite newer ones. */
+  const lines = (forDraft = false): CountLine[] =>
     assets.map((x) => {
       const entry = entries[x.code];
-      return { item: x.code, batch: "", exp: 1, cnt: entry?.found ? 1 : 0, found: entry?.found, cond: entry?.cond ?? x.cond, note: entry?.note || undefined };
+      return {
+        item: x.code,
+        batch: "",
+        exp: 1,
+        cnt: entry?.found ? 1 : 0,
+        found: entry?.found,
+        cond: entry?.cond ?? (forDraft ? undefined : x.cond),
+        note: entry?.note || undefined,
+      };
     });
 
   if (!places.length) return <Empty title="No equipment registered">Register equipment first, then verify it area by area.</Empty>;
@@ -75,7 +84,7 @@ export function AssetSheet({ scope, draft, onDone }: { scope: string; draft?: Co
         </Button>
       </div>
       {!mayVerify && <Notice>Your role can't verify equipment.</Notice>}
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div tabIndex={0} className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full min-w-[720px]">
           <thead className="bg-[#FCFCFD]">
             <tr>
@@ -157,7 +166,7 @@ export function AssetSheet({ scope, draft, onDone }: { scope: string; draft?: Co
         disabled={!mayVerify || !assets.length}
         submitLabel="Submit verification"
         onDraft={() => {
-          if (run(a.saveCountDraft("asset", place, lines(), false, draft?.id))) onDone();
+          if (run(a.saveCountDraft("asset", place, lines(true), false, draft?.id))) onDone();
         }}
       />
     </form>

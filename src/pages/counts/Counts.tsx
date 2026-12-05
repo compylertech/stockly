@@ -92,7 +92,7 @@ export function Counts() {
         </div>
 
         <Section title="Count coverage" sub="Every area that holds something, and when it was last verified" pad={false}>
-          <div className="overflow-x-auto">
+          <div tabIndex={0} className="overflow-x-auto">
             <table className="w-full min-w-[760px]">
               <thead className="bg-[#FCFCFD]">
                 <tr>

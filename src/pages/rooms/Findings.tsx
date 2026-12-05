@@ -32,7 +32,7 @@ export function Findings() {
         {tab !== "history" ? (
           <IssueTable key={tab} issues={tab === "open" ? open : resolved} />
         ) : (
-          <div className="overflow-x-auto">
+          <div tabIndex={0} className="overflow-x-auto">
             <table className="w-full min-w-[640px]">
               <thead className="bg-[#FCFCFD]">
                 <tr>
@@ -88,7 +88,7 @@ function IssueTable({ issues }: { issues: Issue[] }) {
 
   return (
     <>
-      <div className="overflow-x-auto">
+      <div tabIndex={0} className="overflow-x-auto">
         <table className="w-full min-w-[900px]">
           <thead className="bg-[#FCFCFD]">
             <tr>

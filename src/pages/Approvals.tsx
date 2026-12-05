@@ -122,7 +122,9 @@ export function Approvals() {
               {decidedPage.rows.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                   <span className="min-w-0">
-                    {"type" in r ? `${moveType(s, r.type).label} · ${itemById(s, r.item)!.name}` : `${L.reusable} write-off · ${reusableName(s, r.item)}`}{" "}
+                    {"type" in r
+                      ? `${moveType(s, r.type).label} · ${itemById(s, r.item)!.name}`
+                      : `${L.reusable} ${r.from === NEW_STOCK ? "found in count" : "write-off"} · ${reusableName(s, r.item)}`}{" "}
                     <span className="text-muted-foreground">· raised by {userName(s, r.actor)}</span>
                     {r.note && <span className="block text-xs text-muted-foreground">“{r.note}”</span>}
                   </span>

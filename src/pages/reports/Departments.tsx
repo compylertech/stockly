@@ -47,7 +47,7 @@ export function DepartmentTable({ f, onOpen }: { f: Filters; onOpen: (dept: stri
   const { rows: shown, pager } = usePaged(rows, "main", f.dept);
   return (
     <Section title={`${L.department} comparison`} sub="Select a row for the full team report" pad={false}>
-      <div className="overflow-x-auto">
+      <div tabIndex={0} className="overflow-x-auto">
         <table className="w-full min-w-[960px]">
           <thead className="bg-[#FCFCFD]">
             <tr>
@@ -138,7 +138,7 @@ export function TeamReport({ f, dept, onBack, openPerson }: { f: Filters; dept: 
     if (m.ts < f.range.t0 || m.ts >= f.range.t1 || moveDept(s, m) !== dept || (!f.oversight && m.actor !== me.id)) continue;
     const row = recorders.get(m.actor) ?? { entries: 0, used: 0, written: 0 };
     row.entries++;
-    const kind = classify(s, m.type);
+    const kind = classify(s, m);
     if (kind === "used" && m.status === "posted") row.used += moveCost(s, m);
     if (kind === "writeOff" && m.status !== "rejected") row.written += moveCost(s, m);
     recorders.set(m.actor, row);
@@ -149,8 +149,8 @@ export function TeamReport({ f, dept, onBack, openPerson }: { f: Filters; dept: 
     .map((item) => {
       const mine = moves.filter((m) => m.item === item.id);
       const sum = (list: typeof mine) => list.reduce((n, m) => n + moveCost(s, m), 0);
-      const used = sum(mine.filter((m) => classify(s, m.type) === "used"));
-      const lost = sum(mine.filter((m) => classify(s, m.type) === "writeOff" || isShortfall(m)));
+      const used = sum(mine.filter((m) => classify(s, m) === "used"));
+      const lost = sum(mine.filter((m) => classify(s, m) === "writeOff" || isShortfall(m)));
       return { item, used, lost, balance: onHand(s, item.id) };
     })
     .sort((a, b) => b.used - a.used);
@@ -233,7 +233,7 @@ export function TeamReport({ f, dept, onBack, openPerson }: { f: Filters; dept: 
         </Card>
       </div>
       <Section title="Items" sub="Used and lost in this period, at cost" pad={false}>
-        <div className="overflow-x-auto">
+        <div tabIndex={0} className="overflow-x-auto">
           <table className="w-full min-w-[640px]">
             <thead className="bg-[#FCFCFD]">
               <tr>

@@ -29,7 +29,7 @@ export function Variance() {
     >
       {data.length ? (
         <>
-          <div className="overflow-x-auto">
+          <div tabIndex={0} className="overflow-x-auto">
             <table className="w-full min-w-[760px]">
               <thead className="bg-[#FCFCFD]">
                 <tr>

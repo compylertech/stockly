@@ -154,6 +154,7 @@ function Sidebar({ drawerOpen, onCloseDrawer }: { drawerOpen: boolean; onCloseDr
             navigate("/");
           }}
           title="Switch workspace"
+          aria-label={`Switch workspace (${s.cfg.name})`}
           className={cx(
             "mx-3 mt-3 flex items-center gap-2.5 rounded-lg border border-border bg-[#FCFCFD] px-2.5 py-2 text-left hover:border-[#CBD5E1]",
             collapsed && "lg:mx-2 lg:justify-center lg:px-0",

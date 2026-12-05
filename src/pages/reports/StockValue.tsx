@@ -43,7 +43,7 @@ export function StockValue({ f }: { f: Filters }) {
         </Card>
       </div>
       <Section title="Stock summary" sub={`${fd(f.range.t0)} – ${fd(f.range.t1 - 1)} · posted movements only; pending requests excluded`} pad={false}>
-        <div className="overflow-x-auto">
+        <div tabIndex={0} className="overflow-x-auto">
           <table className="w-full min-w-[1040px]">
             <thead className="bg-[#FCFCFD]">
               <tr>

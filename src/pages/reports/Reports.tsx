@@ -185,7 +185,7 @@ export function Reports() {
         />
 
         {!filters ? (
-          <Notice tone="warning">Choose a “From” date that is on or before the “To” date.</Notice>
+          <Notice tone="warning">Choose a “From” date on or before the “To” date, from 2000 onwards and no more than five years apart.</Notice>
         ) : (
           <div role="tabpanel" className="space-y-6">
             {tab === "summary" && <Summary f={filters} openDept={openDept} openPerson={openPerson} />}

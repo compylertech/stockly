@@ -8,7 +8,8 @@ Multi-organisation inventory and asset portal. Client-side only: state lives in 
 nvm use            # Node 22
 npm install
 npm run dev        # development server
-npm run build      # type-check and build to dist/ (runs from any static host)
+npm run build      # type-check and build to dist/ (about 143 kB of JavaScript gzipped)
+npm run preview    # serve the built dist/
 npm test           # engine unit tests (Vitest)
 npm run e2e        # browser tests (Playwright; first time: npx playwright install chromium)
 ```
@@ -26,16 +27,43 @@ npm run e2e        # browser tests (Playwright; first time: npx playwright insta
 | `src/lib/persist.ts`, `workspace.ts`, `migrate.ts` | Browser storage, creating and resetting workspaces, upgrades |
 | `src/templates/` | Hospitality and warehouse templates, seeded history generator |
 | `src/components/`, `src/layouts/`, `src/pages/` | UI kit, app shell, screens |
+| `tests/`, `e2e/` | Unit tests and browser tests |
+
+## Deploy
+
+`npm run build`, then put `dist/` on any static host. Routes use the URL hash, so no server rewrites are needed. Fonts load from Google Fonts.
+
+If your hosts file maps `localhost` anywhere unusual, serve with `--host 127.0.0.1`.
+
+## What the tests cover
+
+| Suite | Covers |
+| --- | --- |
+| `tests/` | Ledger rules, approvals, counts, recipes, report figures against the ledger, regressions |
+| `e2e/foundation`, `roles` | Every sample user's sidebar, pages, redirects and hidden actions |
+| `e2e/inventory`, `operations`, `reports` | The gate flow of each delivery phase, and layout at 390, 768 and 1440 px |
+| `e2e/accessibility` | axe WCAG 2.1 A and AA on every page, tab and dialog, and on a phone |
+| `e2e/resilience` | Two tabs, blocked storage, an unreadable record |
+
+Automated checks don't replace a pass with a real screen reader and real phones. Neither has been done.
 
 ## Status
 
-| Phase | Tickets | State |
-| --- | --- | --- |
-| Foundation | STK-001–019 | Built |
-| Inventory | STK-020–032 | Built; includes the linen and equipment count sheets |
-| Operations | STK-033–041 | Built |
-| Reporting | STK-042–049 | Built |
-| Quality | STK-050–054 | Not started |
+All five delivery phases (Foundation, Inventory, Operations, Reporting, Quality) are built.
+
+## Known limits
+
+- This is a client-side demo. There is no authentication: anyone with the page can sign in as anyone, and can edit the records in browser storage. Permissions guide the interface; they are not security until a backend enforces them.
+- Records live in one browser. There is no sync or backup between devices.
+- Two tabs stay in step, but two saves in the same instant are not merged.
+- The Roles matrix and Movement rules tables are not paginated, though the PRD asks for every table to be.
+- `npm audit` reports advisories in React Router 6, the version the PRD specifies, and in test tooling. The React Router ones concern redirects, server rendering and path matching of untrusted input; the app does none of the first two and its routes are fixed.
+
+## Open questions for the client
+
+- Sign-in method: email and password, a staff PIN on a shared tablet, or SSO?
+- POS integration instead of manual "Record sale"?
+- Which reports should be emailed on a schedule, and to whom?
 
 ## Choices that differ from the reference build
 
@@ -71,3 +99,23 @@ Where the PRD and the reference build disagree, the PRD wins:
 One place the reference wins: approvers see every department in Recent movements. The PRD limits this to people who can act on all departments, which would leave the General Manager's list empty.
 
 Also changed: resetting a workspace needs its name typed, like deleting it; "Switch to" on the Team tab is shown only to administrators; renaming a department also updates recipes; a resumed count draft can be submitted after a reload; filtering a count sheet by department keeps figures already typed.
+
+Found in review and fixed (the reference build's code has most of these too):
+
+- A second count can't raise a difference while one for the same line is still waiting, which would apply it twice.
+- A count filtered by department is marked partial and leaves the area due.
+- Changing a movement rule no longer reclassifies past movements in reports.
+- Renaming units and places carries through to the records that use them.
+- A location can't be removed while a waiting movement uses it.
+- Equipment reported missing by a count can't be retired with the issue open.
+- Removing a permission survives a reload.
+- Open tabs pick up each other's changes, and a failed save says so.
+- Resuming an equipment count draft no longer undoes a newer change of condition.
+- A half-typed year in the report dates is refused.
+- Reusable stock found in a count is no longer labelled a write-off.
+
+Accessibility and layout:
+
+- The red used for text on status pills is darker than the PRD's, which falls just short of 4.5:1.
+- Green buttons are darker than the reference's so white text meets 4.5:1.
+- Needs attention on the Summary shows every item.

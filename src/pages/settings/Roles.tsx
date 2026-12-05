@@ -47,7 +47,7 @@ export function Roles() {
           </Button>
         </form>
       )}
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div tabIndex={0} className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full min-w-[960px]">
           <thead className="bg-[#FCFCFD]">
             <tr>

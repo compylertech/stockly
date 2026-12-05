@@ -17,8 +17,6 @@ export function migrate(s: WorkspaceState): WorkspaceState {
   }
   s.recipes ||= [];
   if (s.cfg.modules.recipes === undefined) s.cfg.modules.recipes = true;
-  for (const role of s.cfg.roles)
-    if (s.cfg.template === "hospitality" && role.key === "rec" && !role.perms.includes("checklist.view")) role.perms.push("checklist.view");
   s.cfg.labels.recipesNav ||= s.cfg.template === "warehouse" ? "Kits & bundles" : "Recipes & kits";
   s.cfg.locale ||= "en-GB";
   return s;

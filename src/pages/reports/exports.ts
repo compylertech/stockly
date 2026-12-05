@@ -60,12 +60,7 @@ export function teamTable(s: WorkspaceState, f: Filters, dept: string): Table {
       .map((i) => {
         const mine = moves.filter((m) => m.item === i.id);
         const sum = (list: typeof mine) => round3(list.reduce((n, m) => n + moveCost(s, m), 0));
-        return [
-          i.name,
-          i.sku,
-          sum(mine.filter((m) => classify(s, m.type) === "used")),
-          sum(mine.filter((m) => classify(s, m.type) === "writeOff" || isShortfall(m))),
-        ];
+        return [i.name, i.sku, sum(mine.filter((m) => classify(s, m) === "used")), sum(mine.filter((m) => classify(s, m) === "writeOff" || isShortfall(m)))];
       }),
   ];
 }

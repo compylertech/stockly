@@ -12,7 +12,7 @@ function History({ asset }: { asset: Asset }) {
   return (
     <div>
       <div className="eyebrow mb-2">History</div>
-      <ul className="max-h-40 space-y-1.5 overflow-y-auto text-xs text-muted-foreground">
+      <ul tabIndex={0} className="max-h-40 space-y-1.5 overflow-y-auto text-xs text-muted-foreground">
         {[...asset.hist].reverse().map((h, i) => (
           <li key={i}>
             {fdt(h.ts)} · {userName(s, h.by)} · {h.note}

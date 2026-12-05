@@ -1,4 +1,4 @@
-import { ChefHat, Package, Pause, Pencil, Play, Plus } from "lucide-react";
+import { Utensils, Package, Pause, Pencil, Play, Plus } from "lucide-react";
 import { useState } from "react";
 import { Button, Empty, Pager, Pill, Section, Td, Th, cx, usePaged } from "../../components/ui";
 import { useRun } from "../../components/useRun";
@@ -63,7 +63,7 @@ export function Recipes() {
     </div>
   );
   const choices = [
-    ["menu", "Recipes", "Dishes and drinks. Selling one deducts its ingredients.", dishes.length, ChefHat],
+    ["menu", "Recipes", "Dishes and drinks. Selling one deducts its ingredients.", dishes.length, Utensils],
     ["kit", "Kits & bundles", "Packs made from other items. Assembling one adds it to stock.", kits.length, Package],
   ] as const;
 
@@ -115,7 +115,7 @@ export function Recipes() {
         >
           {list.length ? (
             <>
-              <div className="overflow-x-auto">
+              <div tabIndex={0} className="overflow-x-auto">
                 <table className="w-full min-w-[920px]">
                   <thead className="bg-[#FCFCFD]">
                     <tr>

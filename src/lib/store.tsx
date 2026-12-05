@@ -1,7 +1,7 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createActions, type Actions } from "./actions";
 import { hasPerm, roleOf, setFormat, type Permission, type User, type WorkspaceState } from "./domain";
-import { lastWorkspace, loadIndex, loadState, rememberWorkspace, removeState, saveIndex, saveState } from "./persist";
+import { externalChange, lastWorkspace, loadIndex, loadState, rememberWorkspace, removeState, saveIndex, saveState } from "./persist";
 import { newWorkspace, resetToSample, type NewWorkspace } from "./workspace";
 import { type WorkspaceRef } from "../templates";
 
@@ -53,11 +53,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const toast = useCallback((text: string, tone: ToastTone = "ok") => {
+    const key = Date.now();
+    setNotice({ text, tone, key });
+    setTimeout(() => setNotice((n) => (n?.key === key ? null : n)), 3800);
+  }, []);
+
   const commit = useCallback(
     (next: WorkspaceState) => {
       current.current = next;
       setState(next);
-      saveState(next);
+      if (!saveState(next))
+        // After the action's own message, so this is the one left on screen.
+        setTimeout(() => toast("This browser couldn't save the change. It will be lost when the tab closes.", "err"));
       // Keep the workspace picker's name and badge in step.
       updateIndex((index) => {
         const entry = index.find((w) => w.id === next.cfg.id);
@@ -65,10 +73,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return index.map((w) => (w.id === next.cfg.id ? { ...w, name: next.cfg.name, short: next.cfg.short } : w));
       });
     },
-    [updateIndex],
+    [updateIndex, toast],
   );
 
   const actions = useMemo(() => createActions(() => current.current!, commit), [commit]);
+
+  // Another tab saved: take its records so this one doesn't write over them.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      const change = externalChange(e);
+      if (change?.kind === "index") setWorkspaces(change.index);
+      const open = current.current;
+      if (change?.kind !== "state" || !open || change.id !== open.cfg.id) return;
+      // Each tab keeps its own signed-in user.
+      show(change.state && { ...change.state, cur: open.cur });
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [show]);
 
   const openWorkspace = useCallback(
     (id: string) => {
@@ -114,12 +136,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     show(null);
     rememberWorkspace("");
   }, [show, updateIndex]);
-
-  const toast = useCallback((text: string, tone: ToastTone = "ok") => {
-    const key = Date.now();
-    setNotice({ text, tone, key });
-    setTimeout(() => setNotice((n) => (n?.key === key ? null : n)), 3800);
-  }, []);
 
   const me = (state?.cur && state.users.find((u) => u.id === state.cur && u.active !== false)) || null;
 

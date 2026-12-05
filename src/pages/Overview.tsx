@@ -114,7 +114,7 @@ export function Overview() {
 
         <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${columns}`}>{cards}</div>
 
-        <div className={`grid grid-cols-1 items-start gap-8 ${access.checklists || access.reusables ? "xl:grid-cols-[1.7fr_1fr]" : ""}`}>
+        <div className={`grid grid-cols-1 gap-8 ${access.checklists || access.reusables ? "xl:grid-cols-[1.7fr_1fr]" : ""}`}>
           <Section title="Needs attention" sub="Exceptions first">
             {attention.length ? (
               <>

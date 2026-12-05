@@ -83,6 +83,9 @@ test("every tab, drill-downs and chart tooltips", async ({ page }) => {
   await attention.getByRole("button", { name: /^Open / }).first().click();
   await expect(page.getByText(/Team report|Individual report/)).toBeVisible();
   await page.getByRole("tab", { name: "Summary" }).click();
+  // Nothing is cut off the end of the list.
+  await expect(attention).toContainText("still open");
+  await expect(attention).toContainText("at or below reorder level");
   const chart = page.getByRole("region", { name: "Stock used per day" }).getByRole("img");
   await chart.focus();
   await page.keyboard.press("ArrowRight");

@@ -14,6 +14,7 @@ import {
   findingsFrom,
   fq,
   hasPerm,
+  isWriteOffType,
   homeState,
   itemById,
   locationName,
@@ -81,9 +82,25 @@ const LIST_NAMES: Record<ListKey, string> = {
 interface CountOptions {
   blind?: boolean;
   draftId?: string;
+  partial?: boolean;
 }
 
 const nextCountNo = (s: WorkspaceState) => "C-" + (s.counts.filter((c) => c.status !== "Draft").length + 1);
+
+/**
+ * Places are referred to by name, so a rename follows into the records. Another
+ * place may share the old name (a store and a room can); records stay on it.
+ */
+function renamePlace(draft: WorkspaceState, from: string, to: string) {
+  const room = draft.cfg.spaces.some((x) => x.name === from);
+  // Equipment lives in spaces, stock locations or other equipment places.
+  if (!room && !draft.cfg.locations.some((l) => l.name === from) && !draft.cfg.assetPlaces.includes(from)) {
+    for (const asset of draft.assets) if (asset.where === from) asset.where = to;
+    for (const count of draft.counts) if (count.kind === "asset" && count.loc === from) count.loc = to;
+  }
+  // Issues are raised against spaces or other issue areas.
+  if (!room && !draft.cfg.issueAreas.includes(from)) for (const issue of draft.inc) if (issue.area === from) issue.area = to;
+}
 
 const EMAIL = /^\S+@\S+\.\S+$/;
 
@@ -207,7 +224,7 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
         const subject =
           kind === "m"
             ? `${moveType(d, d.mv.find((m) => m.id === id)!.type).label.toLowerCase()} #${target.no} ${itemById(d, target.item)!.name}`
-            : `${d.cfg.labels.reusable.toLowerCase()} write-off ${reusableName(d, target.item)}`;
+            : `${d.cfg.labels.reusable.toLowerCase()} ${(target as { from: string }).from === NEW_STOCK ? "found in count" : "write-off"} ${reusableName(d, target.item)}`;
         audit(
           d,
           approve ? "Approved" : "Rejected",
@@ -446,12 +463,33 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
     submitCount(loc: string, lines: CountLine[], options: CountOptions = {}): Result {
       if (!can("count.submit")) return refuse("Your role reviews counts but doesn't submit them.");
       if (lines.some((l) => l.cnt < 0 || Number.isNaN(l.cnt))) return refuse("Counted quantities can't be negative.");
+      // A second variance on top of a waiting one would be applied twice.
+      const s = get();
+      for (const l of lines) {
+        if (!round3(l.cnt - l.exp)) continue;
+        const waiting = s.mv.find((m) => m.status === "pending" && m.type === "adjust" && m.item === l.item && m.batch === l.batch && (m.from || m.to) === loc);
+        if (waiting)
+          return refuse(
+            `An adjustment for ${itemById(s, l.item)!.name} from count ${waiting.ref} is still waiting for approval. Decide it before counting a difference again.`,
+          );
+      }
       let variances = 0;
       let no = "";
       mutate((d) => {
         no = nextCountNo(d);
         d.counts = d.counts.filter((c) => c.id !== options.draftId);
-        d.counts.push({ id: "c" + ++d.seq, no, ts: Date.now(), actor: d.cur!, kind: "stock", loc, blind: options.blind, status: "Submitted", lines });
+        d.counts.push({
+          id: "c" + ++d.seq,
+          no,
+          ts: Date.now(),
+          actor: d.cur!,
+          kind: "stock",
+          loc,
+          blind: options.blind,
+          partial: options.partial,
+          status: "Submitted",
+          lines,
+        });
         for (const l of lines) {
           const diff = round3(l.cnt - l.exp);
           if (!diff) continue;
@@ -491,6 +529,14 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
       const s = get();
       if (!can("count.submit")) return refuse("Your role can't submit counts.");
       if (lines.some((l) => l.cnt < 0 || l.cnt % 1)) return refuse("Count whole pieces, zero or more.");
+      for (const l of lines) {
+        if (l.cnt === l.exp) continue;
+        const waiting = s.revents.find((e) => e.status === "pending" && e.item === l.item && e.ref.startsWith("C-") && (e.from === state || e.to === state));
+        if (waiting)
+          return refuse(
+            `A difference for ${reusableName(s, l.item)} from count ${waiting.ref} is still waiting for approval. Decide it before counting a difference again.`,
+          );
+      }
       const lost = writeOffState(s);
       let variances = 0;
       let no = "";
@@ -781,7 +827,8 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
     retireAsset(code: string, reason: string): Result {
       if (!can("asset.manage")) return refuse("Your role can't retire equipment.");
       if (!reason.trim()) return refuse("Say why it's being retired (disposed, sold, stolen, beyond repair).");
-      if (get().inc.some((i) => i.status !== "Resolved" && i.detail.includes(code))) return refuse("Close its open issues first.");
+      if (get().inc.some((i) => i.status !== "Resolved" && (i.detail.includes(code) || i.item.endsWith(`(${code})`))))
+        return refuse("Close its open issues first.");
       mutate((d) => {
         const target = d.assets.find((a) => a.code === code)!;
         target.retired = { ts: Date.now(), by: d.cur!, reason: reason.trim() };
@@ -833,7 +880,8 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
           for (const u of d.users) if (u.dept === from) u.dept = next;
           for (const r of d.recipes) if (r.dept === from) r.dept = next;
         }
-        if (list === "assetPlaces") for (const a of d.assets) if (a.where === from) a.where = next;
+        if (list === "units") for (const i of d.items) if (i.unit === from) i.unit = next;
+        if (list === "assetPlaces" || list === "issueAreas") renamePlace(d, from, next);
         if (list === "spaceKinds") for (const x of d.cfg.spaces) if (x.kind === from) x.kind = next;
         if (list === "assetCategories") for (const a of d.assets) if (a.category === from) a.category = next;
         audit(d, "Settings changed", `Renamed “${from}” to “${next}” in ${LIST_NAMES[list]}`);
@@ -881,8 +929,10 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
       if (get().cfg.locations.some((l) => l.id !== locationId && l.name.toLowerCase() === next.toLowerCase())) return refuse(`“${next}” already exists.`);
       mutate((d) => {
         const location = d.cfg.locations.find((l) => l.id === locationId)!;
-        audit(d, "Location renamed", `${location.name} → ${next}`);
+        const previous = location.name;
+        audit(d, "Location renamed", `${previous} → ${next}`);
         location.name = next;
+        renamePlace(d, previous, next);
       });
       return done("Renamed.");
     },
@@ -893,6 +943,8 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
       const label = s.cfg.labels.location.toLowerCase();
       if ([...balances(s)].some(([key, qty]) => key.split("|")[1] === locationId && qty !== 0))
         return refuse(`This ${label} still holds stock. Transfer it out first.`);
+      if (s.mv.some((m) => m.status === "pending" && (m.from === locationId || m.to === locationId)))
+        return refuse(`A movement waiting for approval uses this ${label}. Decide it first.`);
       if (s.items.some((i) => i.home === locationId)) return refuse(`Some items use this as their default ${label}. Change them in the catalogue first.`);
       if (s.cfg.locations.length <= 1) return refuse("Keep at least one location.");
       mutate((d) => {
@@ -917,10 +969,7 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
           const space = d.cfg.spaces.find((x) => x.id === input.id)!;
           const previous = space.name;
           Object.assign(space, { name, kind: input.kind, template: input.template });
-          if (previous !== name) {
-            for (const i of d.inc) if (i.area === previous) i.area = name;
-            for (const a of d.assets) if (a.where === previous) a.where = name;
-          }
+          if (previous !== name) renamePlace(d, previous, name);
           audit(d, `${labels.space} updated`, name);
         } else {
           d.cfg.spaces.push({ id: "sp-" + ++d.seq, name, kind: input.kind, template: input.template });
@@ -1065,6 +1114,8 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
       if (patch.approval && patch.approval !== "always" && !(patch.approval.above > 0)) return refuse("The approval limit must be more than zero.");
       mutate((d) => {
         const type = d.cfg.moveTypes.find((t) => t.key === key)!;
+        // Fix how past movements are classed before the rule changes under them.
+        for (const m of d.mv) if (m.type === key) m.writeOff ??= isWriteOffType(type);
         if (patch.label?.trim()) type.label = patch.label.trim();
         if (patch.reason !== undefined) type.reason = patch.reason;
         if (patch.approval === null) delete type.approval;

@@ -62,7 +62,7 @@ export function ChecklistDialog({ space, onClose }: { space: Space; onClose: () 
             </Select>
           </Field>
         </div>
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div tabIndex={0} className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full min-w-[600px]">
             <thead className="bg-[#FCFCFD]">
               <tr>

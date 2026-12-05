@@ -172,6 +172,8 @@ export interface Move {
   decidedAt?: number;
   /** Why an approver rejected it. */
   note?: string;
+  /** Fixes how reports class it, once the type's rule has changed since it was posted. */
+  writeOff?: boolean;
 }
 
 export interface RType {
@@ -257,6 +259,8 @@ export interface Count {
   kind?: CountKind;
   loc: string;
   blind?: boolean;
+  /** Only some lines were counted (department filter), so the area stays due. */
+  partial?: boolean;
   status?: "Draft" | "Submitted";
   lines: CountLine[];
 }
@@ -464,6 +468,9 @@ export function canMoveItem(s: WorkspaceState, user: User, item: Item, type: Mov
   return hasPerm(s, user, "stock.all_depts") || item.dept === user.dept;
 }
 
+/** Write-offs are the types that always need approval and a reason. */
+export const isWriteOffType = (type: MoveType): boolean => type.approval === "always" && !!type.reason;
+
 export const needsApproval = (type: MoveType, qty: number): boolean => (type.approval ? type.approval === "always" || qty > type.approval.above : false);
 
 // ---------------------------------------------------------------------------
@@ -574,7 +581,7 @@ export function countCoverage(s: WorkspaceState): CoverageRow[] {
   const map = balances(s);
   const positions = reusablePositions(s);
   const row = (kind: CountKind, scope: string, label: string, holding: number): CoverageRow => {
-    const last = s.counts.filter((c) => (c.kind ?? "stock") === kind && c.loc === scope && c.status !== "Draft").sort((a, b) => b.ts - a.ts)[0];
+    const last = s.counts.filter((c) => (c.kind ?? "stock") === kind && c.loc === scope && c.status !== "Draft" && !c.partial).sort((a, b) => b.ts - a.ts)[0];
     const days = last ? Math.floor((Date.now() - last.ts) / DAY) : null;
     return { kind, scope, label, last, days, due: holding > 0 && (days == null || days >= COUNT_DUE_DAYS), holding };
   };

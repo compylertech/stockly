@@ -31,7 +31,7 @@ export function PeopleTable({ f, onOpen }: { f: Filters; onOpen: (id: string) =>
     <Section title="People" sub="Activity in this period. Select a person for their individual report." pad={false}>
       {f.people.length ? (
         <>
-          <div className="overflow-x-auto">
+          <div tabIndex={0} className="overflow-x-auto">
             <table className="w-full min-w-[1120px]">
               <thead className="bg-[#FCFCFD]">
                 <tr>
@@ -144,7 +144,7 @@ export function PersonReport({ f, userId, onBack }: { f: Filters; userId: string
     const row = byType.get(m.type) ?? { entries: 0, value: 0 };
     byType.set(m.type, { entries: row.entries + 1, value: row.value + moveCost(s, m) });
   }
-  const requests = moves.filter((m) => classify(s, m.type) === "writeOff").sort((a, b) => b.ts - a.ts);
+  const requests = moves.filter((m) => classify(s, m) === "writeOff").sort((a, b) => b.ts - a.ts);
   const requestPage = usePaged(requests, "panel", userId);
   const recent = usePaged(entries, "panel", `${userId}|${f.range.t0}`);
   const unit = f.buckets[0]?.unit ?? "day";

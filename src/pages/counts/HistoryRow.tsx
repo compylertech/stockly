@@ -34,6 +34,7 @@ export function HistoryRow({ count, label }: { count: Count; label: string }) {
           <span className="block text-xs text-muted-foreground">
             {fdt(count.ts)} · {userName(s, count.actor)} · {count.lines.length} line{count.lines.length === 1 ? "" : "s"}
             {count.blind ? " · blind" : ""}
+            {count.partial ? " · partial" : ""}
           </span>
         </span>
         {value !== 0 && <span className="text-sm font-medium text-danger">{money(value)}</span>}

@@ -21,7 +21,8 @@
   --pill-warning-bg: #fffaeb;
   --pill-warning-fg: #b54708;
   --pill-danger-bg: #fef3f2;
-  --pill-danger-fg: #d92d20;
+  /* Darker than the PRD's #D92D20, which is 4.44:1 on its pill background. */
+  --pill-danger-fg: #b42318;
   --pill-info-bg: #eff4ff;
   --pill-info-fg: #175cd3;
   --pill-neutral-bg: #f2f4f7;
@@ -95,6 +96,12 @@
     letter-spacing: 0.12em;
     color: var(--muted-foreground);
   }
+}
+
+/* Muted text is 4.4:1 on the selected-card tint, so it steps up there. */
+.bg-primary-soft .text-muted-foreground,
+.\!bg-primary-soft .text-muted-foreground {
+  color: var(--secondary-foreground);
 }
 
 @utility font-display {

@@ -12,7 +12,7 @@ export function MovementRules() {
       <p className="text-sm text-muted-foreground">
         Decide which movements need a reason and when a second person must approve. Rules apply to new movements only.
       </p>
-      <div className="overflow-x-auto">
+      <div tabIndex={0} className="overflow-x-auto">
         <table className="w-full min-w-[820px]">
           <thead className="bg-[#FCFCFD]">
             <tr>

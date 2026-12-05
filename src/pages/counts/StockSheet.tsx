@@ -53,7 +53,7 @@ export function StockSheet({ scope, draft, onDone }: { scope: string; draft?: Co
         e.preventDefault();
         const result = lines(true);
         if (typeof result === "string") return setError(result);
-        if (run(a.submitCount(loc, result, { blind, draftId: draft?.id }))) {
+        if (run(a.submitCount(loc, result, { blind, draftId: draft?.id, partial: result.length < all.length }))) {
           setValues({});
           onDone();
         }
@@ -95,7 +95,7 @@ export function StockSheet({ scope, draft, onDone }: { scope: string; draft?: Co
       {!maySubmit && <Notice>Your role reviews counts but doesn't submit them.</Notice>}
 
       {shown.length ? (
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div tabIndex={0} className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full min-w-[560px]">
             <thead className="bg-[#FCFCFD]">
               <tr>
@@ -163,6 +163,11 @@ export function StockSheet({ scope, draft, onDone }: { scope: string; draft?: Co
         <Empty title={`Nothing recorded in ${locationName(s, loc)}`}>Items kept here appear once they're in the catalogue.</Empty>
       )}
 
+      {shown.length < all.length && (
+        <Notice>
+          You're counting only {dept}. This {L.location.toLowerCase()} stays due until everything in it is counted.
+        </Notice>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">
           {blind

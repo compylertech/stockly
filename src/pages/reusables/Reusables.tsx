@@ -1,4 +1,4 @@
-import { ArrowRight, CircleCheck, Pencil, Plus, TriangleAlert } from "lucide-react";
+import { ArrowLeftRight, CircleCheck, Pencil, Plus, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Button, Empty, Notice, Pager, Pill, Section, Td, Th, usePaged } from "../../components/ui";
 import { useRun } from "../../components/useRun";
@@ -37,7 +37,7 @@ export function Reusables() {
               </Button>
             )}
             <Button variant="success" disabled={!mayMove || !s.ritems.length} onClick={() => setDialog({ kind: "move" })}>
-              <ArrowRight className="h-4 w-4" /> Move {L.reusable.toLowerCase()}
+              <ArrowLeftRight className="h-4 w-4" /> Move {L.reusable.toLowerCase()}
             </Button>
           </div>
         </div>
@@ -96,7 +96,7 @@ export function Reusables() {
                   </>
                 )}
               </header>
-              <div className="overflow-x-auto">
+              <div tabIndex={0} className="overflow-x-auto">
                 <table className="w-full min-w-[760px]">
                   <thead className="bg-[#FCFCFD]">
                     <tr>
@@ -181,7 +181,7 @@ export function Reusables() {
         })}
 
         <Section title="Movement history" sub="Every change of custody, with who and when" pad={false}>
-          <div className="overflow-x-auto">
+          <div tabIndex={0} className="overflow-x-auto">
             <table className="w-full min-w-[760px]">
               <thead className="bg-[#FCFCFD]">
                 <tr>

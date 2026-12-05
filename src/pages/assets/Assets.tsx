@@ -91,7 +91,7 @@ export function Assets() {
             </div>
           </div>
           <div role="tabpanel" className="border-t border-border">
-            <div className="overflow-x-auto">
+            <div tabIndex={0} className="overflow-x-auto">
               <table className="w-full min-w-[960px]">
                 <thead className="bg-[#FCFCFD]">
                   <tr>

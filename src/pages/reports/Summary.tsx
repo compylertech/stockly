@@ -121,7 +121,7 @@ export function Summary({ f, openDept, openPerson }: { f: Filters; openDept: (de
       <Card title="Needs attention" sub="Raised automatically from this period's figures">
         {items.length ? (
           <ul className="divide-y divide-border">
-            {items.slice(0, 8).map((item, i) => (
+            {items.map((item, i) => (
               <li key={i} className="flex items-start gap-3 py-3 text-sm">
                 {item.tone === "danger" ? (
                   <CircleAlert aria-label="Urgent" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
