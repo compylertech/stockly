@@ -16,8 +16,17 @@ export interface Config {
 const FAILURES_ALLOWED = 10;
 const FAILURE_WINDOW_MS = 15 * 60_000;
 const STOCK_PAGE = 200;
-/** Refusals of a recording whose wording is meant for the person. */
-const RECORD_REFUSALS = ["INSUFFICIENT_STOCK", "OTHER_DEPARTMENT", "ACCESS_DENIED", "INVALID_QUANTITY", "ALREADY_SUBMITTED"];
+/** Refusals of something sent whose wording is meant for the person. */
+const CHANGE_REFUSALS = [
+  "INSUFFICIENT_STOCK",
+  "OTHER_DEPARTMENT",
+  "ACCESS_DENIED",
+  "INVALID_QUANTITY",
+  "ALREADY_SUBMITTED",
+  "OWN_REQUEST",
+  "ALREADY_DECIDED",
+  "REASON_REQUIRED",
+];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** What the page may be told about a refused sign-in. Anything else stays on the server. */
 const SIGN_IN_REFUSALS: Record<string, string> = {
@@ -111,8 +120,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       throw signedOut();
     }
     if (reply.status === 403) throw new Refusal(403, "NOT_ALLOWED", "Your role doesn't allow that.");
-    if (send !== undefined && reply.code && RECORD_REFUSALS.includes(reply.code))
-      throw new Refusal(409, reply.code, reply.message ?? "That couldn't be recorded.");
+    if (send !== undefined && reply.code && CHANGE_REFUSALS.includes(reply.code)) throw new Refusal(409, reply.code, reply.message ?? "That couldn't be done.");
     if (reply.status !== 200) throw unavailable();
     return reply.data;
   }
@@ -206,16 +214,43 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     };
   }
 
+  /** The fields every change to one stock line carries, checked before they go on. */
+  function stockLine(sent: any) {
+    const { requestId, itemId, locationId, quantity, reason = "" } = sent;
+    if (![requestId, itemId, locationId].every((id) => typeof id === "string" && UUID.test(id)))
+      throw new Refusal(400, "BAD_REQUEST", "That request couldn't be read.");
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1_000_000) throw new Refusal(400, "BAD_REQUEST", "Enter a whole number of at least 1.");
+    if (typeof reason !== "string" || reason.length > 200) throw new Refusal(400, "BAD_REQUEST", "Keep the note under 200 characters.");
+    return { requestId, itemId, locationId, quantity, reason };
+  }
+
+  /** Asking for stock to be written off. Nothing changes until someone else approves. */
+  async function writeOff(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const line = stockLine((await body(req)) ?? {});
+    if (!line.reason.trim()) throw new Refusal(400, "BAD_REQUEST", "Say what happened.");
+    await asUser(req, res, "/api/v1/workflows/stock/write-offs", line);
+    return { waiting: true };
+  }
+
+  /** Approve or reject. The core API refuses your own request and anything already decided. */
+  async function decide(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { id, approve, note = "" } = (await body(req)) ?? {};
+    if (typeof id !== "string" || !UUID.test(id) || typeof approve !== "boolean") throw new Refusal(400, "BAD_REQUEST", "That request couldn't be read.");
+    if (typeof note !== "string" || note.length > 200) throw new Refusal(400, "BAD_REQUEST", "Keep the note under 200 characters.");
+    if (!approve && !note.trim()) throw new Refusal(400, "BAD_REQUEST", "Say why you're rejecting it.");
+    await asUser(req, res, `/api/v1/approvals/${id}/${approve ? "approve" : "reject"}`, { note: note.trim() || null });
+    return { decided: true };
+  }
+
   /** Stock used or received. The core API decides whether this person may, and records it once per request id. */
   async function record(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
     const sent = (await body(req)) ?? {};
-    const { requestId, itemId, locationId, kind, quantity, reason = "" } = sent;
-    if (![requestId, itemId, locationId].every((id) => typeof id === "string" && UUID.test(id)))
-      throw new Refusal(400, "BAD_REQUEST", "That request couldn't be read.");
+    const { kind } = sent;
+    const { requestId, itemId, locationId, quantity, reason } = stockLine(sent);
     if (kind !== "USE" && kind !== "RECEIVE") throw new Refusal(400, "BAD_REQUEST", "Choose used or received.");
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1_000_000) throw new Refusal(400, "BAD_REQUEST", "Enter a whole number of at least 1.");
-    if (typeof reason !== "string" || reason.length > 200) throw new Refusal(400, "BAD_REQUEST", "Keep the note under 200 characters.");
     // Only the named fields go on; anything else in the request is dropped.
     const result = await asUser(req, res, "/api/v1/workflows/stock/record", { requestId, itemId, locationId, kind, quantity, reason });
     return { onHand: result.onHand, alreadyRecorded: result.alreadyRecorded };
@@ -228,6 +263,10 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/me": (req, res) => asUser(req, res, "/api/v1/workflows/auth/me"),
     "GET /api/bff/stock": stock,
     "POST /api/bff/movements": record,
+    "POST /api/bff/write-offs": writeOff,
+    "GET /api/bff/write-offs": (req, res) => asUser(req, res, "/api/v1/workflows/stock/write-offs/mine"),
+    "GET /api/bff/approvals": (req, res) => asUser(req, res, "/api/v1/workflows/stock/write-offs/waiting"),
+    "POST /api/bff/decisions": decide,
   };
 
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {

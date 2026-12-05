@@ -110,6 +110,63 @@ for (const [role, permissions, offered] of [
     await expect(page.getByLabel("What happened").locator("option")).toHaveText([...offered]);
   });
 
+test("report waste, see it waiting, and a supervisor decides someone else's", async ({ page }) => {
+  await standIn(page, [], ["INVENTORY_WRITEOFF_REQUEST", "APPROVAL_REQUEST_READ", "APPROVAL_REQUEST_DECIDE"]);
+  const base = {
+    itemSku: "KIT-RICE",
+    itemName: "Rice",
+    locationName: "Kitchen Store",
+    quantity: 2,
+    reason: "spilled",
+    requestedAt: new Date().toISOString(),
+    decisionNote: null,
+  };
+  const waiting = [{ ...base, id: "w1", status: "PENDING", requestedBy: "Yaw Boateng", mine: false }];
+  const mine: object[] = [];
+  const decisions: object[] = [];
+  const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+  await page.route("**/api/bff/approvals", (route) => route.fulfill(json(waiting)));
+  await page.route("**/api/bff/write-offs", (route) => {
+    if (route.request().method() === "GET") return route.fulfill(json(mine));
+    mine.push({ ...base, id: "w2", status: "PENDING", requestedBy: "Esi Owusu", mine: true });
+    waiting.push({ ...base, id: "w2", status: "PENDING", requestedBy: "Esi Owusu", mine: true });
+    return route.fulfill(json({ waiting: true }));
+  });
+  await page.route("**/api/bff/decisions", (route) => {
+    decisions.push(route.request().postDataJSON());
+    waiting.splice(0, 1);
+    return route.fulfill(json({ decided: true }));
+  });
+  await page.goto("/#/server");
+  await page.getByLabel("Email").fill("esi@example.invalid");
+  await page.getByLabel("Password").fill("right");
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Report waste of Rice at Kitchen Store" }).click();
+  await dialog.getByLabel("Quantity").fill("2");
+  await dialog.getByRole("button", { name: "Send for approval" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Say what happened.");
+  await dialog.getByLabel("What happened").fill("spilled");
+  await dialog.getByRole("button", { name: "Send for approval" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("status").filter({ hasText: "Sent for approval" })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: /from Esi Owusu/ })).toContainText("Needs another approver");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  await page
+    .getByRole("listitem", { name: /from Yaw Boateng/ })
+    .getByRole("button", { name: "Reject" })
+    .click();
+  await dialog.getByRole("button", { name: "Reject" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Say why you're rejecting it.");
+  await dialog.getByLabel("Why are you rejecting it?").fill("Recount first");
+  expect((await new AxeBuilder({ page }).include("[role=dialog]").analyze()).violations).toEqual([]);
+  await dialog.getByRole("button", { name: "Reject" }).click();
+  await expect(page.getByRole("listitem", { name: /from Yaw Boateng/ })).toHaveCount(0);
+  expect(decisions).toEqual([{ id: "w1", approve: false, note: "Recount first" }]);
+});
+
 test("says so when there is no server", async ({ page }) => {
   await page.route("**/api/bff/**", (route) => route.abort());
   await page.goto("/#/server");

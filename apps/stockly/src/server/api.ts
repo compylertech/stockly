@@ -29,6 +29,20 @@ export interface Recording {
   reason: string;
 }
 
+export interface WriteOff {
+  id: string;
+  itemSku: string;
+  itemName: string;
+  locationName: string;
+  quantity: number;
+  reason: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  requestedBy: string;
+  requestedAt: string;
+  mine: boolean;
+  decisionNote: string | null;
+}
+
 export class ServerError extends Error {
   code: string;
   constructor(code: string, message: string) {
@@ -62,5 +76,9 @@ export const server = {
   signIn: (email: string, password: string) => call<Me>("sign-in", { email, password }),
   signOut: () => call<{ signedOut: boolean }>("sign-out", {}),
   stock: () => call<{ rows: StockRow[]; more: boolean }>("stock"),
+  askWriteOff: (line: Omit<Recording, "kind">) => call<{ waiting: boolean }>("write-offs", line),
+  myWriteOffs: () => call<WriteOff[]>("write-offs"),
+  waiting: () => call<WriteOff[]>("approvals"),
+  decide: (id: string, approve: boolean, note: string) => call<{ decided: boolean }>("decisions", { id, approve, note }),
   record: (recording: Recording) => call<{ onHand: number; alreadyRecorded: boolean }>("movements", recording),
 };

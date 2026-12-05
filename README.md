@@ -62,7 +62,7 @@ Inside `apps/stockly`:
 BACKEND_URL=http://127.0.0.1:8083 npm run dev     # starts the BFF with everything else
 ```
 
-`npm run dev` also reads these settings from a `.env` file in the repository root, which git ignores. Staff can record stock **used** (`INVENTORY_RECORD_USE`) or **received** (`INVENTORY_RECORD_RECEIPT`); each submission carries an id, so sending it again records nothing more.
+`npm run dev` also reads these settings from a `.env` file in the repository root, which git ignores. Staff can record stock **used** (`INVENTORY_RECORD_USE`) or **received** (`INVENTORY_RECORD_RECEIPT`); each submission carries an id, so sending it again records nothing more. **Report waste** (`INVENTORY_WRITEOFF_REQUEST`) asks for a write-off; stock changes only when someone else approves it (`APPROVAL_REQUEST_DECIDE`).
 
 | Setting | Meaning |
 | --- | --- |
@@ -73,7 +73,7 @@ BACKEND_URL=http://127.0.0.1:8083 npm run dev     # starts the BFF with everythi
 | `SESSION_HOURS` | Longest a sign-in lasts (default 12) |
 | `TRUST_PROXY=true` | Only behind a proxy that sets `X-Forwarded-For` |
 
-It needs core API endpoints that are **not deployed yet**: `GET /api/v1/workflows/auth/me`, `POST /api/v1/workflows/stock/record`, and `PUT /api/v1/inventory/locations/{id}/staff/{userId}` to give someone a store. In production the BFF and the built apps must share one address, with `/api/bff` routed to the BFF.
+It needs core API endpoints that are **not deployed yet**: `GET /api/v1/workflows/auth/me`, `POST /api/v1/workflows/stock/record`, `/api/v1/workflows/stock/write-offs`, and `PUT /api/v1/inventory/locations/{id}/staff/{userId}` to give someone a store. In production the BFF and the built apps must share one address, with `/api/bff` routed to the BFF.
 
 ## Offline trial
 

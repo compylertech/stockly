@@ -32,6 +32,10 @@ const core: typeof fetch = async (input, init) => {
   if (path.endsWith("/auth/logout")) return ok(null);
   if (token !== accessGood) return fail(401, "UNAUTHORIZED");
   if (path.endsWith("/auth/me")) return ok({ name: "Esi", permissions: [] });
+  if (path.endsWith("/stock/write-offs")) return recorded.push(sent), ok({ approvalId: "a1" });
+  if (path.endsWith("/write-offs/mine") || path.endsWith("/write-offs/waiting")) return ok([{ id: "a1" }]);
+  if (path.endsWith("/approve")) return recorded.push(sent), fail(400, "OWN_REQUEST");
+  if (path.endsWith("/reject")) return recorded.push(sent), ok({});
   if (path.endsWith("/stock/record")) {
     recorded.push(sent);
     return sent.quantity > 3 ? fail(400, "INSUFFICIENT_STOCK") : ok({ movementId: "m1", onHand: 3 - sent.quantity, alreadyRecorded: false });
@@ -119,6 +123,25 @@ describe("a session", () => {
     expect((await post("/api/bff/movements", good, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
     expect((await post("/api/bff/movements", good)).status).toBe(401);
     expect(recorded).toHaveLength(2);
+  });
+
+  it("asks for a write-off and decides one, with a reason where one is needed", async () => {
+    const jar = cookieOf(await signIn());
+    const id = "11111111-2222-3333-4444-555555555555";
+    const line = { requestId: id, itemId: id, locationId: id, quantity: 2, reason: "spilled" };
+    expect((await post("/api/bff/write-offs", { ...line, reason: " " }, { cookie: jar })).status).toBe(400);
+    expect(await (await post("/api/bff/write-offs", { ...line, status: "APPROVED" }, { cookie: jar })).json()).toEqual({ waiting: true });
+    expect(recorded).toEqual([line]);
+    for (const path of ["write-offs", "approvals"])
+      expect(await (await fetch(`${base}/api/bff/${path}`, { headers: { cookie: jar } })).json()).toEqual([{ id: "a1" }]);
+
+    const own = await post("/api/bff/decisions", { id, approve: true }, { cookie: jar });
+    expect([own.status, (await own.json()).code]).toEqual([409, "OWN_REQUEST"]);
+    expect((await post("/api/bff/decisions", { id, approve: false }, { cookie: jar })).status).toBe(400);
+    expect((await post("/api/bff/decisions", { id: "../../users", approve: true }, { cookie: jar })).status).toBe(400);
+    expect((await post("/api/bff/decisions", { id, approve: false, note: "recount" }, { cookie: jar })).status).toBe(200);
+    expect((await post("/api/bff/decisions", { id, approve: true }, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
+    expect(calls.at(-1)?.path).toBe(`/api/v1/approvals/${id}/reject`);
   });
 
   it("renews access when it has run out, and ends after twelve hours whatever happens", async () => {

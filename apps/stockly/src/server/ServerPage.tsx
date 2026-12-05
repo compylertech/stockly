@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, Dialog, Empty, Field, FormError, Input, Logo, Notice, Pager, Section, Select, Td, Th, usePaged } from "../components/ui";
 import { fq } from "../lib/domain";
-import { server, type Me, type StockRow } from "./api";
+import { server, type Me, type StockRow, type WriteOff } from "./api";
+import { MyWriteOffs, Waiting, WasteDialog } from "./WriteOffs";
 
 type Kind = "USE" | "RECEIVE";
 const KIND_PERMISSION: Record<Kind, string> = { USE: "INVENTORY_RECORD_USE", RECEIVE: "INVENTORY_RECORD_RECEIPT" };
@@ -98,8 +99,26 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: (note?: string) =>
   // Only what the core API lets this person record; it checks again on every submission.
   const kinds = (["USE", "RECEIVE"] as const).filter((kind) => me.permissions.includes(KIND_PERMISSION[kind]));
   const mayRecord = kinds.length > 0;
+  const mayAsk = me.permissions.includes("INVENTORY_WRITEOFF_REQUEST");
+  const maySee = me.permissions.includes("APPROVAL_REQUEST_READ");
+  const mayDecide = me.permissions.includes("APPROVAL_REQUEST_DECIDE");
+  const [wasting, setWasting] = useState<StockRow>();
+  const [mine, setMine] = useState<WriteOff[]>([]);
+  const [waiting, setWaiting] = useState<WriteOff[]>([]);
   const ended = () => onSignedOut("Your sign-in ended. Sign in again.");
-  const load = () => server.stock().then(setStock, (e) => (e.code === "SIGNED_OUT" ? ended() : setProblem(e.message)));
+  const failed = (e: { code: string; message: string }) => (e.code === "SIGNED_OUT" ? ended() : setProblem(e.message));
+  const load = () =>
+    Promise.all([
+      server.stock().then(setStock, failed),
+      mayAsk ? server.myWriteOffs().then(setMine, failed) : null,
+      maySee ? server.waiting().then(setWaiting, failed) : null,
+    ]);
+  const finished = (message: string) => {
+    setDone(message);
+    setRecording(undefined);
+    setWasting(undefined);
+    void load();
+  };
 
   useEffect(() => {
     void load();
@@ -132,7 +151,7 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: (note?: string) =>
       </div>
       <Notice>
         {mayRecord
-          ? `Record what you ${kinds.map((kind) => (kind === "USE" ? "use" : "receive")).join(" and ")}. Counting, corrections and write-offs come next.`
+          ? `Record what you ${kinds.map((kind) => (kind === "USE" ? "use" : "receive")).join(" and ")}. Counting and corrections come next.`
           : "Your role can view stock here, not record it."}
       </Notice>
       <p role="status" className={done ? "text-sm font-medium text-success" : "sr-only"}>
@@ -155,7 +174,7 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: (note?: string) =>
                     <Th>Store</Th>
                     <Th right>On hand</Th>
                     <Th right>Available</Th>
-                    {mayRecord && (
+                    {(mayRecord || mayAsk) && (
                       <Th right>
                         <span className="sr-only">Actions</span>
                       </Th>
@@ -172,11 +191,30 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: (note?: string) =>
                       <Td>{r.location}</Td>
                       <Td right>{fq(r.onHand)}</Td>
                       <Td right>{fq(r.available)}</Td>
-                      {mayRecord && (
+                      {(mayRecord || mayAsk) && (
                         <Td right>
-                          <Button size="sm" variant="outline" onClick={() => (setDone(""), setRecording(r))} aria-label={`Record ${r.name} at ${r.location}`}>
-                            Record
-                          </Button>
+                          <div className="flex justify-end gap-2">
+                            {mayRecord && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => (setDone(""), setRecording(r))}
+                                aria-label={`Record ${r.name} at ${r.location}`}
+                              >
+                                Record
+                              </Button>
+                            )}
+                            {mayAsk && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => (setDone(""), setWasting(r))}
+                                aria-label={`Report waste of ${r.name} at ${r.location}`}
+                              >
+                                Report waste
+                              </Button>
+                            )}
+                          </div>
                         </Td>
                       )}
                     </tr>
@@ -191,6 +229,9 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: (note?: string) =>
           <Empty title="No stock to show">Ask a manager to give you access to a store.</Empty>
         )}
       </Section>
+      {maySee && <Waiting requests={waiting} mayDecide={mayDecide} onDone={finished} onSignedOut={ended} />}
+      {mayAsk && <MyWriteOffs requests={mine} />}
+      {wasting && <WasteDialog row={wasting} onClose={() => (setWasting(undefined), void load())} onDone={finished} onSignedOut={ended} />}
       {recording && (
         <RecordDialog
           row={recording}
@@ -200,11 +241,7 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: (note?: string) =>
             // Whatever happened, show what the server holds now.
             void load();
           }}
-          onDone={(message) => {
-            setDone(message);
-            setRecording(undefined);
-            void load();
-          }}
+          onDone={finished}
           onSignedOut={ended}
         />
       )}
