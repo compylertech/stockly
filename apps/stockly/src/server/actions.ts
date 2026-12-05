@@ -1,7 +1,7 @@
 // The same actions the screens already call, carried out by the server. Anything the server can't do yet says so.
 import { type Actions, type MoveInput, type Result } from "../lib/actions";
-import { isWriteOffType, itemById, moveType } from "../lib/domain";
-import { ServerError, server } from "./api";
+import { isWriteOffType, itemById, moveType, type Item } from "../lib/domain";
+import { ServerError, server, type ItemFields } from "./api";
 import { type ServerState } from "./workspace";
 
 const refuse = (msg: string): Result => ({ ok: false, msg });
@@ -41,7 +41,42 @@ export function serverActions(hooks: Hooks): Actions {
     }
   }
 
+  /** Units that are measured in fractions are held on the server in their small unit. */
+  const factorFor = (unit: string) => (unit === "kg" || unit === "L" ? 1000 : 1);
+
+  function fields(item: Omit<Item, "id">, factor: number): ItemFields {
+    const { departmentIds } = hooks.current();
+    return {
+      name: item.name.trim(),
+      departmentId: departmentIds[item.dept] ?? null,
+      unit: item.unit,
+      factor,
+      reorder: item.reorder,
+      cost: item.cost ?? 0,
+      home: item.home,
+    };
+  }
+
   const supported: Partial<Record<keyof Actions, unknown>> = {
+    async addItem(item: Omit<Item, "id">) {
+      const sku = item.sku.trim().toUpperCase();
+      if (!item.name.trim() || !sku) return refuse("Name and SKU are required.");
+      if (hooks.current().state.items.some((i) => i.sku === sku)) return refuse("That SKU already exists.");
+      return send(`item ${sku}`, async () => {
+        await server.addItem({ sku, ...fields(item, factorFor(item.unit)) });
+        return `${item.name.trim()} added to the catalogue.`;
+      });
+    },
+    async updateItem(id: string, patch: Partial<Omit<Item, "id">>) {
+      const { state, factors } = hooks.current();
+      const item = { ...itemById(state, id)!, ...patch };
+      if (!item.name.trim()) return refuse("Name can't be empty.");
+      // The unit and its factor stay as they were: changing them would change what every past figure means.
+      return send(`item-change ${id} ${JSON.stringify(patch)}`, async () => {
+        await server.changeItem({ id, ...fields(item, factors[id] || 1) });
+        return "Item updated.";
+      });
+    },
     async postMove(input: MoveInput) {
       const { state, factors } = hooks.current();
       const item = itemById(state, input.item);

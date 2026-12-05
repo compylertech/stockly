@@ -90,7 +90,11 @@ function Sidebar({ drawerOpen, onCloseDrawer }: { drawerOpen: boolean; onCloseDr
   };
   const access = pageAccess(s, me);
   const groups = navGroups(L, pendingCount(s))
-    .map((g) => ({ ...g, items: g.items.filter((item) => access[item.page]) }))
+    // On the server the only setting so far is who works here.
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((item) => access[item.page]).map((i) => (s.cfg.remote && i.page === "settings" ? { ...i, label: "Staff" } : i)),
+    }))
     .filter((g) => g.items.length);
   // Collapsing only applies to the desktop rail, never the drawer.
   const hideWhenCollapsed = collapsed && "lg:hidden";

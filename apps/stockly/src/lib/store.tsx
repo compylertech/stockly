@@ -41,6 +41,8 @@ interface Store {
   deleteWorkspace(): void;
   /** True while the open workspace is the server's. */
   onServer: boolean;
+  /** The server's department ids by name. Empty in a demo. */
+  departmentIds: Record<string, string>;
   /** True while returning to the server after a reload. */
   restoring: boolean;
   /** Open the signed-in person's workspace from the server, unless they first need to set it up. */
@@ -218,6 +220,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         deleteWorkspace,
         onServer: !!remote,
         restoring,
+        departmentIds: remote?.departmentIds ?? {},
         connectServer,
         toast,
       }}

@@ -483,7 +483,7 @@ export function pageAccess(s: WorkspaceState, user: User): Record<Page, boolean>
       assets: false,
       counts: false,
       reports: false,
-      settings: false,
+      settings: can("settings.manage"),
     };
   return {
     dashboard: true,

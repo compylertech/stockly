@@ -21,12 +21,49 @@ export interface WorkspaceSetup {
   roles: { key: string; label: string; abilities: string[] }[];
 }
 
+export interface Staff {
+  roles: { key: string; label: string }[];
+  people: {
+    userId: string;
+    name: string;
+    email: string;
+    roleKey: string;
+    departmentId: string | null;
+    jobTitle: string | null;
+    employmentStatus: string | null;
+    storeIds: string[];
+  }[];
+}
+
+export interface Invitation {
+  firstName: string;
+  lastName: string;
+  email: string;
+  roleKey: string;
+  departmentId: string | null;
+  /** Empty: the role's name is used. */
+  jobTitle: string | null;
+  hireDate: string | null;
+  managerUserId: string | null;
+  storeIds: string[];
+}
+
+export interface ItemFields {
+  name: string;
+  departmentId: string | null;
+  unit: string;
+  factor: number;
+  reorder: number;
+  cost: number;
+  home: string;
+}
+
 export interface ServerWorkspace {
   organisation: string;
   /** How the organisation has set Stockly up. Empty if it hasn't. */
   settings: { name?: string; short?: string; template?: string; currency?: string; timezone?: string };
   me: Me;
-  departments: string[];
+  departments: { id: string; name: string }[];
   locations: { id: string; name: string }[];
   stocks: { itemId: string; locationId: string; onHand: number }[];
   items: {
@@ -112,6 +149,12 @@ export const server = {
   signIn: (email: string, password: string, organisation?: string) => call<Me | { choose: Organisation[] }>("sign-in", { email, password, organisation }),
   signOut: () => call<{ signedOut: boolean }>("sign-out", {}),
   workspace: () => call<ServerWorkspace>("workspace"),
+  staff: () => call<Staff>("staff"),
+  invite: (invitation: Invitation) => call<{ invited: boolean }>("staff", invitation),
+  sendLink: (email: string) => call<{ sent: boolean }>("staff/resend", { email }),
+  setPassword: (token: string, organisation: string, password: string) => call<{ set: boolean }>("password", { token, organisation, password }),
+  addItem: (item: ItemFields & { sku: string }) => call<{ saved: boolean }>("items", item),
+  changeItem: (item: ItemFields & { id: string }) => call<{ saved: boolean }>("item-update", item),
   setUp: (setup: WorkspaceSetup) => call<{ setUp: boolean }>("workspace-setup", setup),
   record: (line: Line & { kind: "USE" | "RECEIVE" }) => call<{ onHand: number; alreadyRecorded: boolean }>("movements", line),
   askWriteOff: (line: Line) => call<{ waiting: boolean }>("write-offs", line),

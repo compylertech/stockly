@@ -31,6 +31,7 @@ const core: typeof fetch = async (input, init) => {
     return sent.password === "right"
       ? ok({ accessToken: "A1", refreshToken: "R1", expiresIn: 3600 })
       : fail(401, sent.password === "locked" ? "ACCOUNT_LOCKED" : "BAD_CREDENTIALS");
+  if (path.endsWith("/credentials/reset-password")) return recorded.push(sent), sent.resetToken === "good" ? ok(null) : fail(400, "INVALID_TOKEN");
   if (path.endsWith("/auth/refresh"))
     return sent.refreshToken === "R1" ? ok({ accessToken: (accessGood = "A2"), expiresIn: 3600 }) : fail(401, "TOKEN_REVOKED");
   if (path.endsWith("/auth/logout")) return ok(null);
@@ -40,6 +41,11 @@ const core: typeof fetch = async (input, init) => {
     recorded.push(sent);
     return sent.name === "Taken" ? fail(400, "ALREADY_SET_UP") : new Response(null, { status: 204 });
   }
+  if (path.endsWith("/stockly/staff")) {
+    recorded.push(sent);
+    return sent.email === "taken@example.invalid" ? fail(400, "EMAIL_IN_USE") : ok({ userId: "u2" });
+  }
+  if (path.includes("/inventory/items")) return recorded.push({ method: init?.method, ...sent }), ok({ id: "i" });
   if (path.endsWith("/auth/me")) return ok({ name: "Esi", permissions: ["INVENTORY_WRITEOFF_REQUEST"] });
   if (path.endsWith("/stock/snapshot")) return token === "A1" ? ok({ items: [{ sku: "R" }], movements: [] }) : fail(403, "ACCESS_DENIED");
   if (path.endsWith("/stock/write-offs")) return recorded.push(sent), ok({ approvalId: "a1" });
@@ -161,6 +167,54 @@ describe("a session", () => {
     expect([again.status, (await again.json()).code]).toEqual([409, "ALREADY_SET_UP"]);
     expect((await post("/api/bff/workspace-setup", { ...wanted, stores: [] }, { cookie: jar })).status).toBe(400);
     expect((await post("/api/bff/workspace-setup", wanted, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
+  });
+
+  const uuid = "11111111-2222-3333-4444-555555555555";
+
+  it("adds staff with only a Stockly role key, never other fields", async () => {
+    const jar = cookieOf(await signIn());
+    const person = {
+      firstName: "Yaa",
+      lastName: "Test",
+      email: "yaa@example.invalid",
+      roleKey: "store",
+      departmentId: null,
+      jobTitle: null,
+      hireDate: "2026-12-01",
+      managerUserId: uuid,
+      storeIds: [uuid],
+    };
+    expect((await post("/api/bff/staff", { ...person, roleIds: ["x"], permissions: ["ADMIN"] }, { cookie: jar })).status).toBe(200);
+    expect(recorded).toEqual([person]);
+    const taken = await post("/api/bff/staff", { ...person, email: "taken@example.invalid" }, { cookie: jar });
+    expect([taken.status, (await taken.json()).code]).toEqual([409, "EMAIL_IN_USE"]);
+    expect((await post("/api/bff/staff", { ...person, storeIds: ["../x"] }, { cookie: jar })).status).toBe(400);
+    expect((await post("/api/bff/staff", person)).status).toBe(401);
+  });
+
+  it("saves a catalogue item in the core API's shape, with PUT for a change", async () => {
+    const jar = cookieOf(await signIn());
+    const item = { name: "Rice", departmentId: uuid, unit: "kg", factor: 1000, reorder: 5, cost: 14, home: uuid };
+    await post("/api/bff/items", { ...item, sku: "R-1", productId: "x" }, { cookie: jar });
+    await post("/api/bff/item-update", { ...item, id: uuid, sku: "CHANGED" }, { cookie: jar });
+    const metadata = { unit: "kg", factor: 1000, reorder: 5, cost: 14, home: uuid };
+    expect(recorded).toEqual([
+      { method: "POST", sku: "R-1", active: true, name: "Rice", departmentId: uuid, metadata },
+      { method: "PUT", name: "Rice", departmentId: uuid, metadata },
+    ]);
+    expect((await post("/api/bff/items", { ...item, sku: "R-2", factor: 7 }, { cookie: jar })).status).toBe(400);
+    expect((await post("/api/bff/item-update", { ...item, id: "../users" }, { cookie: jar })).status).toBe(400);
+  });
+
+  it("sets a password from a link in that organisation, without a session", async () => {
+    const sent = { token: "good", organisation: "hotel", password: "long enough" };
+    expect((await post("/api/bff/password", sent)).status).toBe(200);
+    expect(calls.at(-1)).toMatchObject({ tenant: "hotel", token: undefined });
+    expect(recorded.at(-1)).toEqual({ resetToken: "good", newPassword: "long enough", confirmPassword: "long enough" });
+    expect((await (await post("/api/bff/password", { ...sent, token: "old" })).json()).code).toBe("LINK_EXPIRED");
+    expect((await post("/api/bff/password", { ...sent, password: "short" })).status).toBe(400);
+    expect((await post("/api/bff/password", { ...sent, organisation: "a b" })).status).toBe(400);
+    expect((await post("/api/bff/password", sent, { origin: "http://evil.example" })).status).toBe(403);
   });
 
   it("records stock as the signed-in person, passing on only the named fields", async () => {

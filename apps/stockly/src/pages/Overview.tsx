@@ -297,7 +297,8 @@ function ReusablePulse() {
 
 function SetupChecklist() {
   const { s, can, L } = useWs();
-  if (!can("settings.manage") && !can("space.manage")) return null;
+  // Its steps are the demo's; the server can't do most of them yet.
+  if (s.cfg.remote || (!can("settings.manage") && !can("space.manage"))) return null;
   const modules = s.cfg.modules;
   const steps: [boolean, string, string, string][] = [
     [

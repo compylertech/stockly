@@ -18,17 +18,22 @@ function serverTypes(types: MoveType[]): { receive: MoveType; use: MoveType; wri
  * What a person may do in the screens, from what the server says they may do. Only what the server can carry out is
  * listed, so nothing is offered that would be refused for want of a feature. The server checks every request again.
  */
-const SCREEN_PERMISSIONS: [Permission, string][] = [
-  ["stock.use", "INVENTORY_RECORD_USE"],
-  ["stock.receive", "INVENTORY_RECORD_RECEIPT"],
-  ["stock.all_depts", "HR_DEPARTMENT_ACCESS_ALL"],
-  ["approval.decide", "APPROVAL_REQUEST_DECIDE"],
+const SCREEN_PERMISSIONS: [Permission, string[]][] = [
+  ["stock.use", ["INVENTORY_RECORD_USE"]],
+  ["stock.receive", ["INVENTORY_RECORD_RECEIPT"]],
+  ["stock.all_depts", ["HR_DEPARTMENT_ACCESS_ALL"]],
+  ["approval.decide", ["APPROVAL_REQUEST_DECIDE"]],
+  ["catalogue.manage", ["INVENTORY_ITEM_WRITE", "INVENTORY_ITEM_UPDATE"]],
+  // On the server, this is managing the workspace's staff.
+  ["settings.manage", ["AUTH_USER_WRITE", "HR_EMPLOYMENT_WRITE", "INVENTORY_LOCATION_ADMIN"]],
 ];
 
 export interface ServerState {
   state: WorkspaceState;
   /** Smallest units per displayed unit, by item. */
   factors: Record<string, number>;
+  /** Department ids by name: the screens know departments by name. */
+  departmentIds: Record<string, string>;
 }
 
 /** Whether this person is the one to set the workspace up: nobody has yet, and they may do each part of it. */
@@ -50,7 +55,7 @@ export function serverState(data: ServerWorkspace): ServerState {
     key: template?.key ?? "server",
     label: template?.label ?? (me.roles.includes("ADMIN") ? "Administrator" : "Staff"),
     lead: template?.lead,
-    perms: SCREEN_PERMISSIONS.filter(([, held]) => me.permissions.includes(held)).map(([screen]) => screen),
+    perms: SCREEN_PERMISSIONS.filter(([, held]) => held.every((p) => me.permissions.includes(p))).map(([screen]) => screen),
   };
 
   const factors: Record<string, number> = {};
@@ -155,7 +160,7 @@ export function serverState(data: ServerWorkspace): ServerState {
       currency: settings.currency ?? base.cfg.currency,
       timezone: settings.timezone ?? base.cfg.timezone,
       remote: true,
-      departments: data.departments,
+      departments: data.departments.map((d) => d.name),
       locations: data.locations,
       roles: [role],
       modules: { reusables: false, checklists: false, assets: false, recipes: false },
@@ -181,5 +186,5 @@ export function serverState(data: ServerWorkspace): ServerState {
     counts: [],
     audit: [],
   };
-  return { state, factors };
+  return { state, factors, departmentIds: Object.fromEntries(data.departments.map((d) => [d.name, d.id])) };
 }

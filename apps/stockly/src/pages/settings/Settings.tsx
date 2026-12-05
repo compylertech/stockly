@@ -1,4 +1,5 @@
 import { useSearchParams } from "react-router-dom";
+import { ServerStaff } from "../../server/ServerStaff";
 import { Notice, OrgMark, Pill, Tabs } from "../../components/ui";
 import { activeUsers, type Modules } from "../../lib/domain";
 import { useWs } from "../../lib/store";
@@ -15,6 +16,11 @@ const TABS = ["general", "places", "checklists", "rules", "roles", "team"] as co
 type Tab = (typeof TABS)[number];
 
 export function Settings() {
+  const { s } = useWs();
+  return s.cfg.remote ? <ServerStaff /> : <DemoSettings />;
+}
+
+function DemoSettings() {
   const { s, can, L } = useWs();
   const [params, setParams] = useSearchParams();
   const asked = params.get("tab") as Tab;

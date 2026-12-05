@@ -17,6 +17,7 @@ export function ItemDialog({ item, onClose }: { item?: Item; onClose: () => void
     exp: item?.exp ?? false,
   });
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const set = (patch: Partial<typeof form>) => {
     setForm((f) => ({ ...f, ...patch }));
     setError("");
@@ -26,11 +27,15 @@ export function ItemDialog({ item, onClose }: { item?: Item; onClose: () => void
     <Dialog open onClose={onClose} title={item ? `Edit ${item.name}` : "Add item"}>
       <form
         className="space-y-4"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
+          if (busy) return;
+          setBusy(true);
           const { name, dept, home } = form;
           const numbers = { reorder: Math.max(0, +form.reorder || 0), cost: Math.max(0, +form.cost || 0) };
-          const result = item ? a.updateItem(item.id, { name, dept, home, ...numbers }) : a.addItem({ ...form, ...numbers });
+          // The demo answers at once; the server's answer is waited for.
+          const result = await (item ? a.updateItem(item.id, { name, dept, home, ...numbers }) : a.addItem({ ...form, ...numbers }));
+          setBusy(false);
           if (!result.ok) return setError(result.msg);
           toast(result.msg);
           onClose();
@@ -75,16 +80,21 @@ export function ItemDialog({ item, onClose }: { item?: Item; onClose: () => void
             <Input id="item-reorder" type="number" min="0" step="0.001" value={form.reorder} onChange={(e) => set({ reorder: e.target.value })} />
           </Field>
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          <Checkbox checked={form.exp} disabled={!!item} onChange={(e) => set({ exp: e.target.checked })} />
-          Track expiry dates
-        </label>
+        {/* The server doesn't keep batches or expiry dates through these screens yet. */}
+        {!s.cfg.remote && (
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={form.exp} disabled={!!item} onChange={(e) => set({ exp: e.target.checked })} />
+            Track expiry dates
+          </label>
+        )}
         <FormError>{error}</FormError>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit">{item ? "Save changes" : "Add item"}</Button>
+          <Button type="submit" disabled={busy}>
+            {item ? "Save changes" : "Add item"}
+          </Button>
         </div>
       </form>
     </Dialog>

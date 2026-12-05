@@ -28,6 +28,10 @@ const CHANGE_REFUSALS = [
   "REASON_REQUIRED",
   "ALREADY_SET_UP",
   "GRANT_NOT_ALLOWED",
+  "EMAIL_IN_USE",
+  "ROLE_NOT_FOUND",
+  "DEPARTMENT_NOT_FOUND",
+  "ROLE_ASSIGNMENT_NOT_ALLOWED",
 ];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** What the page may be told about a refused sign-in. Anything else stays on the server. */
@@ -114,8 +118,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return session;
   }
 
-  async function asUser(req: IncomingMessage, res: ServerResponse, path: string, send?: unknown): Promise<any> {
-    const method = send === undefined ? "GET" : "POST";
+  async function asUser(req: IncomingMessage, res: ServerResponse, path: string, send?: unknown, method = send === undefined ? "GET" : "POST"): Promise<any> {
     let session = sessionOf(req);
     if (session.accessExpires - now() < 30_000) session = await refresh(res, session);
     let reply = await core(method, path, { tenant: session.tenant, token: session.access, body: send });
@@ -256,6 +259,89 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return { setUp: true };
   }
 
+  const text = (value: unknown, max: number): value is string => typeof value === "string" && value.trim().length > 0 && value.length <= max;
+  const unreadable = () => new Refusal(400, "BAD_REQUEST", "That request couldn't be read.");
+  const STAFF = "/api/v1/workflows/workspace/stockly/staff";
+
+  /** Adding someone: the core API makes the account, gives it the role and stores, and emails the invitation. */
+  async function invite(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const {
+      firstName,
+      lastName,
+      email,
+      roleKey,
+      departmentId = null,
+      jobTitle = null,
+      hireDate = null,
+      managerUserId = null,
+      storeIds = [],
+    } = (await body(req)) ?? {};
+    if (!text(firstName, 100) || !text(lastName, 100) || !text(email, 255) || !text(roleKey, 30)) throw unreadable();
+    if ((departmentId !== null && !UUID.test(departmentId)) || !Array.isArray(storeIds) || !storeIds.every((id) => UUID.test(id))) throw unreadable();
+    if (jobTitle !== null && !text(jobTitle, 150)) throw unreadable();
+    if (hireDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(hireDate)) throw unreadable();
+    if (managerUserId !== null && !UUID.test(managerUserId)) throw unreadable();
+    await asUser(req, res, STAFF, { firstName, lastName, email, roleKey, departmentId, jobTitle, hireDate, managerUserId, storeIds });
+    return { invited: true };
+  }
+
+  /** A fresh set-password link, for an invitation that ran out. */
+  async function resend(req: IncomingMessage) {
+    requireOwnPage(req);
+    const session = sessionOf(req);
+    const { email } = (await body(req)) ?? {};
+    if (!text(email, 255)) throw unreadable();
+    const reply = await core("POST", "/api/v1/credentials/forgot-password?email=" + encodeURIComponent(email), { tenant: session.tenant });
+    if (reply.status !== 200) throw unavailable();
+    return { sent: true };
+  }
+
+  /** Choosing a password from an emailed link. No session: the token is what proves who this is. */
+  async function setPassword(req: IncomingMessage) {
+    requireOwnPage(req);
+    const key = address(req);
+    if (recentFailures(key).length >= FAILURES_ALLOWED) throw new Refusal(429, "TOO_MANY_ATTEMPTS", "Too many attempts. Try again in a few minutes.");
+    const { token, organisation, password } = (await body(req)) ?? {};
+    if (!text(token, 200) || typeof organisation !== "string" || !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(organisation)) throw unreadable();
+    if (typeof password !== "string" || password.length < 8 || password.length > 100) throw new Refusal(400, "BAD_REQUEST", "Use at least 8 characters.");
+    const reply = await core("POST", "/api/v1/credentials/reset-password", {
+      tenant: organisation,
+      body: { resetToken: token, newPassword: password, confirmPassword: password },
+    });
+    if (reply.status >= 500) throw unavailable();
+    if (reply.status !== 200) {
+      failures.set(key, [...recentFailures(key), now()]);
+      throw new Refusal(400, "LINK_EXPIRED", "This link has run out or was already used. Ask your administrator for a new one.");
+    }
+    return { set: true };
+  }
+
+  /** A catalogue item's fields, and nothing else, in the shape the core API keeps them. */
+  function itemFields(sent: any) {
+    const { name, departmentId = null, unit, factor, reorder, cost, home } = sent;
+    const amount = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1_000_000_000;
+    if (!text(name, 200) || !text(unit, 20) || ![1, 1000].includes(factor) || !amount(reorder) || !amount(cost) || !UUID.test(home)) throw unreadable();
+    if (departmentId !== null && !UUID.test(departmentId)) throw unreadable();
+    return { name: name.trim(), departmentId, metadata: { unit, factor, reorder, cost, home } };
+  }
+
+  async function addItem(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const sent = (await body(req)) ?? {};
+    if (!text(sent.sku, 100)) throw unreadable();
+    await asUser(req, res, "/api/v1/inventory/items", { sku: sent.sku.trim(), active: true, ...itemFields(sent) });
+    return { saved: true };
+  }
+
+  async function changeItem(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const sent = (await body(req)) ?? {};
+    if (!UUID.test(sent.id)) throw unreadable();
+    await asUser(req, res, "/api/v1/inventory/items/" + sent.id, itemFields(sent), "PUT");
+    return { saved: true };
+  }
+
   /** The fields every change to one stock line carries, checked before they go on. */
   function stockLine(sent: any) {
     const { requestId, itemId, locationId, quantity, reason = "" } = sent;
@@ -305,6 +391,12 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/me": (req, res) => asUser(req, res, "/api/v1/workflows/auth/me"),
     "GET /api/bff/workspace": workspace,
     "POST /api/bff/workspace-setup": setUp,
+    "GET /api/bff/staff": (req, res) => asUser(req, res, STAFF),
+    "POST /api/bff/staff": invite,
+    "POST /api/bff/staff/resend": resend,
+    "POST /api/bff/password": setPassword,
+    "POST /api/bff/items": addItem,
+    "POST /api/bff/item-update": changeItem,
     "POST /api/bff/movements": record,
     "POST /api/bff/write-offs": writeOff,
     "POST /api/bff/decisions": decide,

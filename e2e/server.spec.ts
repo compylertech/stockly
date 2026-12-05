@@ -74,7 +74,7 @@ async function standIn(page: Page, { permissions = COOK, role = "STOCKLY_KITCHEN
       organisation: organisation.code,
       settings: { name: organisation.name, short: "XX", template: organisation.template },
       me,
-      departments: ["Kitchen"],
+      departments: [{ id: "d1", name: "Kitchen" }],
       locations: [{ id: "l", name: "Kitchen Store" }],
       stocks: [{ itemId: "i", locationId: "l", onHand }],
       items: [{ id: "i", sku: "KIT-RICE", name: "Rice", department: "Kitchen", metadata: { unit: "kg", factor: 1000, reorder: 5, cost: 14, home: "l" } }],
@@ -206,7 +206,7 @@ test("the first administrator of a new organisation sets its workspace up", asyn
       organisation: "lodge",
       settings: made ? { name: made.name, short: made.shortName, template: made.template } : {},
       me,
-      departments: made?.departments ?? [],
+      departments: (made?.departments ?? []).map((name: string, i: number) => ({ id: "d" + i, name })),
       locations: (made?.stores ?? []).map((name: string, i: number) => ({ id: "l" + i, name })),
       stocks: [],
       items: [],
@@ -233,4 +233,119 @@ test("the first administrator of a new organisation sets its workspace up", asyn
   await expect(page.getByText("Coastal Lodge").first()).toBeVisible();
   expect(made).toMatchObject({ name: "Coastal Lodge", shortName: "CL", template: "warehouse", currency: "GHS" });
   expect(made!.roles.find((r: { key: string }) => r.key === "recv").abilities).toContain("stock.receive");
+});
+
+const ADMIN = [
+  "AUTH_USER_WRITE",
+  "HR_EMPLOYMENT_WRITE",
+  "INVENTORY_LOCATION_ADMIN",
+  "INVENTORY_ITEM_WRITE",
+  "INVENTORY_ITEM_UPDATE",
+  "INVENTORY_RECORD_RECEIPT",
+  "HR_DEPARTMENT_ACCESS_ALL",
+];
+
+test("an administrator adds staff through HR and adds a catalogue item", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  const items: object[] = [];
+  const people = [
+    {
+      userId: "u9",
+      name: "Old Hand",
+      email: "old@example.invalid",
+      roleKey: "store",
+      departmentId: null,
+      jobTitle: null,
+      employmentStatus: null,
+      storeIds: ["l"],
+    },
+  ];
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const me = { userId: "u1", email: "admin@example.invalid", name: "Test Admin", roles: ["ADMIN"], permissions: ADMIN, departmentName: null };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (body) sent.push({ path, ...body });
+    if (path === "staff" && body) return reply(200, { invited: true });
+    if (path === "staff") return reply(200, { roles: [{ key: "store", label: "Stores / Receiving" }], people });
+    if (path === "items") {
+      const { sku, name, unit, factor, reorder, cost, home } = body!;
+      items.push({ id: "i1", sku, name, department: "Kitchen", metadata: { unit, factor, reorder, cost, home } });
+      return reply(200, { saved: true });
+    }
+    return reply(200, {
+      organisation: "lodge",
+      settings: { name: "Coastal Lodge", short: "CL", template: "hospitality" },
+      me,
+      departments: [{ id: "d1", name: "Kitchen" }],
+      locations: [{ id: "l", name: "Main Store" }],
+      stocks: [],
+      items,
+      movements: [],
+      waiting: [],
+      mine: [],
+    });
+  });
+  await page.goto("/#/server");
+  await signIn(page);
+
+  await pages(page).getByRole("link", { name: "Staff" }).click();
+  await expect(page.getByRole("listitem", { name: "Old Hand" })).toContainText("No HR record");
+  await page.getByRole("button", { name: "Add staff" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Send invitation" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Enter their first and last name.");
+  await dialog.getByLabel("First name").fill("Yaa");
+  await dialog.getByLabel("Last name").fill("Test");
+  await dialog.getByLabel("Email").fill("yaa@example.invalid");
+  await dialog.getByLabel("Role").selectOption("store");
+  await dialog.getByLabel("Department").selectOption("d1");
+  await dialog.getByLabel("Reports to").selectOption("u9");
+  await dialog.getByLabel("Main Store").check();
+  expect((await new AxeBuilder({ page }).include("[role=dialog]").analyze()).violations).toEqual([]);
+  await dialog.getByRole("button", { name: "Send invitation" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({
+    path: "staff",
+    email: "yaa@example.invalid",
+    roleKey: "store",
+    departmentId: "d1",
+    managerUserId: "u9",
+    storeIds: ["l"],
+  });
+
+  await pages(page).getByRole("link", { name: "Stock" }).click();
+  await page.getByRole("button", { name: "Add item" }).first().click();
+  await expect(dialog.getByLabel("Track expiry dates")).toHaveCount(0);
+  await dialog.getByLabel("Name").fill("Basmati rice");
+  await dialog.getByLabel("SKU").fill("kit-bas");
+  await dialog.getByLabel("Unit", { exact: true }).selectOption("kg");
+  await dialog.getByRole("button", { name: "Add item" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({ path: "items", sku: "KIT-BAS", unit: "kg", factor: 1000, departmentId: "d1", home: "l" });
+  await page.getByRole("tab", { name: /Catalogue/ }).click();
+  await expect(page.getByRole("row", { name: /KIT-BAS/ })).toBeVisible();
+});
+
+test("the emailed link sets a password", async ({ page }) => {
+  const sent: object[] = [];
+  await page.route("**/api/bff/password", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 200, contentType: "application/json", body: '{"set":true}' });
+  });
+  await page.goto("/reset-password?token=abc123&tenant=lodge");
+  await expect(page.getByRole("heading", { name: "Choose your password." })).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByLabel("New password").fill("long enough");
+  await page.getByLabel("Type it again").fill("different one");
+  await page.getByRole("button", { name: "Set password" }).click();
+  await expect(page.getByRole("alert")).toHaveText("The two passwords don't match.");
+  await page.getByLabel("Type it again").fill("long enough");
+  await page.getByRole("button", { name: "Set password" }).click();
+  await expect(page.getByRole("heading", { name: "Your password is set." })).toBeVisible();
+  expect(sent).toEqual([{ token: "abc123", organisation: "lodge", password: "long enough" }]);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/#\/server$/);
 });
