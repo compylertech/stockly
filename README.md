@@ -125,4 +125,4 @@ Accessibility and layout:
 
 - The red used for text on status pills is darker than the PRD's, which falls just short of 4.5:1.
 - Green buttons are darker than the reference's so white text meets 4.5:1.
-- Needs attention on the Summary shows every item.
+- Needs attention on the Summary shows every item, five to a page.

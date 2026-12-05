@@ -1,5 +1,6 @@
 import { ChevronRight, CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
 import { Link } from "react-router-dom";
+import { Pager, usePaged } from "../../components/ui";
 import { Columns, Kpi, Legend, Ranked, SERIES, Trend } from "../../components/charts";
 import { fq, money, pageAccess, pageOfPath } from "../../lib/domain";
 import {
@@ -40,6 +41,7 @@ export function Summary({ f, openDept, openPerson }: { f: Filters; openDept: (de
   const perBucket = checksPerBucket(s, f.buckets);
   const series = bucketSeries(s, moves, records, f);
   const items = attention(s, f.range, f.dept, f.people, money);
+  const itemPage = usePaged(items, "panel", `${f.range.t0}|${f.range.t1}|${f.dept}`);
   const labels = f.buckets.map((b) => b.label);
   const full = f.buckets.map((b) => b.full);
   const unit = f.buckets[0]?.unit ?? "day";
@@ -120,22 +122,25 @@ export function Summary({ f, openDept, openPerson }: { f: Filters; openDept: (de
 
       <Card title="Needs attention" sub="Raised automatically from this period's figures">
         {items.length ? (
-          <ul className="divide-y divide-border">
-            {items.map((item, i) => (
-              <li key={i} className="flex items-start gap-3 py-3 text-sm">
-                {item.tone === "danger" ? (
-                  <CircleAlert aria-label="Urgent" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
-                ) : (
-                  <TriangleAlert aria-label="Warning" className="mt-0.5 h-4 w-4 shrink-0 text-[#DC6803]" />
-                )}
-                <span className="min-w-0 flex-1">
-                  <b>{item.subject}</b>
-                  {item.text}
-                </span>
-                {openLink(item)}
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="divide-y divide-border">
+              {itemPage.rows.map((item, i) => (
+                <li key={i} className="flex items-start gap-3 py-3 text-sm">
+                  {item.tone === "danger" ? (
+                    <CircleAlert aria-label="Urgent" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+                  ) : (
+                    <TriangleAlert aria-label="Warning" className="mt-0.5 h-4 w-4 shrink-0 text-[#DC6803]" />
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <b>{item.subject}</b>
+                    {item.text}
+                  </span>
+                  {openLink(item)}
+                </li>
+              ))}
+            </ul>
+            <Pager {...itemPage.pager} noun="items" className="-mx-6 -mb-6 mt-2" />
+          </>
         ) : (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <CircleCheck className="h-4 w-4 text-success" /> Nothing out of line in this period.
