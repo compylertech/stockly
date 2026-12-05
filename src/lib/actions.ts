@@ -16,6 +16,7 @@ import {
   hasPerm,
   isWriteOffType,
   homeState,
+  issueAssignees,
   itemById,
   locationName,
   moveType,
@@ -29,6 +30,7 @@ import {
   setFormat,
   slug,
   spaceName,
+  userName,
   writeOffState,
   type Asset,
   type CountKind,
@@ -437,6 +439,24 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
         audit(d, `Issue ${status.toLowerCase()}`, `${target.area} · ${target.item} · ${target.kind}${note ? " — " + note : ""}`);
       });
       return done(status === "Resolved" ? "Issue resolved." : "Marked as in repair.");
+    },
+
+    /** An empty `userId` clears the assignment. */
+    assignIssue(issueId: string, userId: string): Result {
+      const s = get();
+      if (!can("issue.manage")) return refuse("Your role can't assign issues.");
+      const issue = s.inc.find((i) => i.id === issueId)!;
+      if (issue.status === "Resolved") return refuse("This issue is already resolved.");
+      if (userId && !issueAssignees(s).some((u) => u.id === userId)) return refuse("Choose someone who can manage issues.");
+      if ((issue.assignee ?? "") === userId) return done("No change.");
+      const name = userId ? userName(s, userId) : "";
+      mutate((d) => {
+        const target = d.inc.find((i) => i.id === issueId)!;
+        target.assignee = userId || undefined;
+        target.hist.push({ ts: Date.now(), by: d.cur!, note: name ? `Assigned to ${name}` : "Unassigned" });
+        audit(d, name ? "Issue assigned" : "Issue unassigned", `${target.area} · ${target.item} · ${target.kind}${name ? " — " + name : ""}`);
+      });
+      return done(name ? `Assigned to ${name}.` : "Assignment removed.");
     },
 
     // -- Counts -------------------------------------------------------------

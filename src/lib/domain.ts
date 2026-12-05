@@ -303,6 +303,8 @@ export interface Issue {
   by: string;
   src: string;
   status: IssueStatus;
+  /** Who is expected to deal with it. */
+  assignee?: string;
   hist: HistoryNote[];
 }
 
@@ -436,6 +438,9 @@ export const writeOffState = (s: WorkspaceState): string => s.cfg.reusableStates
 // ---------------------------------------------------------------------------
 
 export const hasPerm = (s: WorkspaceState, user: User, perm: Permission): boolean => roleOf(s, user.role).perms.includes(perm);
+
+/** People an issue can be given to: anyone active who may manage issues. */
+export const issueAssignees = (s: WorkspaceState): User[] => activeUsers(s).filter((u) => hasPerm(s, u, "issue.manage"));
 
 export type Page = "dashboard" | "stock" | "recipes" | "reusables" | "checklists" | "assets" | "counts" | "approvals" | "reports" | "settings";
 

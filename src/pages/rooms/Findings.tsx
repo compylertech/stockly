@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Avatar, Button, Empty, Input, Pager, Pill, Section, Tabs, Td, Th, usePaged } from "../../components/ui";
+import { Avatar, Button, Empty, Input, Pager, Pill, Section, Select, Tabs, Td, Th, usePaged } from "../../components/ui";
 import { useRun } from "../../components/useRun";
-import { fdt, lineGaps, spaceName, userName, type Issue, type IssueStatus } from "../../lib/domain";
+import { fdt, issueAssignees, lineGaps, spaceName, userName, type Issue, type IssueStatus } from "../../lib/domain";
 import { useWs } from "../../lib/store";
 
 type Tab = "open" | "resolved" | "history";
@@ -79,6 +79,7 @@ function IssueTable({ issues }: { issues: Issue[] }) {
   const run = useRun();
   const [notes, setNotes] = useState<Record<string, string>>({});
   const mayManage = can("issue.manage");
+  const assignees = issueAssignees(s);
   const { rows, pager } = usePaged(issues, "panel");
   if (!issues.length) return <Empty title="No issues here">Findings from checklists and reports appear in this list.</Empty>;
 
@@ -89,7 +90,7 @@ function IssueTable({ issues }: { issues: Issue[] }) {
   return (
     <>
       <div tabIndex={0} className="overflow-x-auto">
-        <table className="w-full min-w-[900px]">
+        <table className="w-full min-w-[1080px]">
           <thead className="bg-[#FCFCFD]">
             <tr>
               <Th>Raised</Th>
@@ -97,6 +98,7 @@ function IssueTable({ issues }: { issues: Issue[] }) {
               <Th>Finding</Th>
               <Th>Reported by</Th>
               <Th>Status</Th>
+              <Th>Assigned to</Th>
               <Th>{mayManage ? "Action" : ""}</Th>
             </tr>
           </thead>
@@ -136,6 +138,31 @@ function IssueTable({ issues }: { issues: Issue[] }) {
                           </li>
                         ))}
                       </ul>
+                    )}
+                  </Td>
+                  <Td>
+                    {mayManage && issue.status !== "Resolved" ? (
+                      <Select
+                        aria-label={`Assign ${label}`}
+                        value={issue.assignee ?? ""}
+                        onChange={(e) => run(a.assignIssue(issue.id, e.target.value))}
+                        className="h-8 !w-44 text-xs"
+                      >
+                        <option value="">Unassigned</option>
+                        {/* Keep showing someone who has since lost the permission. */}
+                        {issue.assignee && !assignees.some((u) => u.id === issue.assignee) && (
+                          <option value={issue.assignee}>{userName(s, issue.assignee)}</option>
+                        )}
+                        {assignees.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name}
+                          </option>
+                        ))}
+                      </Select>
+                    ) : issue.assignee ? (
+                      <span className="whitespace-nowrap">{userName(s, issue.assignee)}</span>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
                     )}
                   </Td>
                   <Td>

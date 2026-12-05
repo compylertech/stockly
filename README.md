@@ -86,6 +86,7 @@ Where the PRD and the reference build disagree, the PRD wins:
 - New asset codes are generated from the category (for example REF-001). Seeded codes keep their original form.
 - Serial number and installation stay on equipment, although the PRD's dialog omits them: the sample data and equipment counts use both.
 - Equipment details can be opened by view-only roles.
+- Issues can be assigned to anyone who manages issues (ticket STK-039 and the Elysium SRS; the PRD doesn't mention it).
 - Reports: "monthly" buckets are calendar months; days start at midnight in the workspace time zone.
 - A change from nothing reads "Nothing in the previous period", not "100% up".
 - Inspections are judged from their checklist lines, so a finding with a note still counts.

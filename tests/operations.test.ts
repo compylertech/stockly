@@ -44,6 +44,28 @@ describe("checklists", () => {
   });
 });
 
+describe("assigning issues", () => {
+  it("is for people who manage issues, and is recorded", () => {
+    const issue = () => state.inc.find((i) => i.status !== "Resolved")!;
+    state.cur = "u7";
+    expect(a.assignIssue(issue().id, "u9").msg).toBe("Your role can't assign issues.");
+    state.cur = "u2";
+    expect(a.assignIssue(issue().id, "u7").msg).toBe("Choose someone who can manage issues.");
+    expect(a.assignIssue(issue().id, "u9").ok).toBe(true);
+    expect(issue().assignee).toBe("u9");
+    expect(issue().hist.at(-1)!.note).toBe("Assigned to Kojo Nkrumah");
+    expect(state.audit.at(-1)).toMatchObject({ action: "Issue assigned" });
+    expect(a.assignIssue(issue().id, "").ok).toBe(true);
+    expect(issue().assignee).toBeUndefined();
+  });
+
+  it("does not apply to resolved issues", () => {
+    state.cur = "u2";
+    const resolved = state.inc.find((i) => i.status === "Resolved")!;
+    expect(a.assignIssue(resolved.id, "u9").msg).toBe("This issue is already resolved.");
+  });
+});
+
 describe("reusables", () => {
   it("moves a write-off only after approval and keeps ownership", () => {
     const before = reusablePositions(state).L2;

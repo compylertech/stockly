@@ -51,6 +51,8 @@ test("a failed inspection raises findings that another person resolves", async (
   await expect(remote.getByRole("button", { name: "Resolve" })).toHaveCount(0);
 
   await switchTo(page, "Efua Sarpong", "checklists");
+  await remote.getByLabel("Assign Mira 2 TV remote").selectOption({ label: "Kojo Nkrumah" });
+  await expect(remote).toContainText("Assigned to Kojo Nkrumah");
   await remote.getByRole("button", { name: "Resolve" }).click();
   await expect(page.getByText("Add a note saying how it was resolved.")).toBeVisible();
   await remote.getByLabel("Note for Mira 2 TV remote").fill("Found in drawer");
