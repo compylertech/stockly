@@ -1,170 +1,189 @@
-// The staff sign-in screens, with the BFF stood in for. The BFF itself is tested in services/bff-stock.
+// Staff sign-in into the ordinary Stockly screens, with the BFF stood in for. The BFF is tested in services/bff-stock.
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 // Without the offline cache, so every request to the stand-in is seen.
 test.use({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
 
-async function standIn(page: Page, sent: { requestId: string; quantity: number }[] = [], permissions = ["INVENTORY_RECORD_USE"]) {
-  let signedIn = false;
-  let onHand = 24;
+const COOK = ["INVENTORY_RECORD_USE", "INVENTORY_WRITEOFF_REQUEST"];
+const SUPERVISOR = ["APPROVAL_REQUEST_READ", "APPROVAL_REQUEST_DECIDE", "HR_DEPARTMENT_ACCESS_ALL"];
+
+interface Stand {
+  permissions?: string[];
+  role?: string;
+  organisations?: { code: string; name: string; template: string }[];
+}
+
+async function standIn(page: Page, { permissions = COOK, role = "STOCKLY_KITCHEN", organisations }: Stand = {}) {
+  const sent: Record<string, unknown>[] = [];
+  let signedIn = "";
+  let onHand = 24000;
+  let lost = false;
+  const list = organisations ?? [{ code: "elysium", name: "Elysium Test Hotel", template: "hospitality" }];
+  const waiting = [
+    {
+      id: "w1",
+      itemId: "i",
+      locationId: "l",
+      quantity: 2000,
+      reason: "spilled",
+      status: "PENDING",
+      requestedBy: "Yaw Boateng",
+      requestedAt: new Date().toISOString(),
+      mine: false,
+      decisionNote: null,
+    },
+  ];
   await page.route("**/api/bff/**", (route) => {
-    const path = new URL(route.request().url()).pathname.split("/").pop();
+    const path = new URL(route.request().url()).pathname.split("/").pop()!;
     const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
-    const me = { userId: "1", email: "esi@example.invalid", name: "Esi Owusu", roles: ["HOTEL_KITCHEN"], permissions, departmentName: "Kitchen" };
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : {};
+    const me = { userId: "u1", email: "esi@example.invalid", name: "Esi Owusu", roles: [role], permissions, departmentName: "Kitchen" };
     if (path === "sign-in") {
-      const sent = route.request().postDataJSON() as { password: string };
-      if (sent.password !== "right") return reply(401, { code: "BAD_CREDENTIALS", message: "Wrong email or password." });
-      signedIn = true;
+      if (body.password !== "right") return reply(401, { code: "BAD_CREDENTIALS", message: "Wrong email or password." });
+      if (list.length > 1 && !body.organisation) return reply(200, { choose: list.map(({ code, name }) => ({ code, name })) });
+      signedIn = body.organisation ?? list[0].code;
       return reply(200, me);
     }
-    if (path === "sign-out") return (signedIn = false), reply(200, { signedOut: true });
+    if (path === "sign-out") return (signedIn = ""), reply(200, { signedOut: true });
     if (!signedIn) return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
     if (path === "me") return reply(200, me);
     if (path === "movements") {
-      const recording = route.request().postDataJSON() as { requestId: string; quantity: number };
-      sent.push(recording);
+      sent.push(body);
       // The first reply is lost on the way back.
-      if (sent.length === 1) return route.abort();
-      if (recording.quantity > onHand) return reply(409, { code: "INSUFFICIENT_STOCK", message: "Not enough stock" });
-      onHand -= recording.quantity;
+      if (!lost) return (lost = true), route.abort();
+      if (body.quantity > onHand) return reply(409, { code: "INSUFFICIENT_STOCK", message: "Not enough stock" });
+      onHand -= body.quantity;
       return reply(200, { onHand, alreadyRecorded: false });
     }
-    const row = { itemId: "i", locationId: "l", sku: "KIT-RICE", name: "Rice", location: "Kitchen Store", onHand, available: onHand };
-    return reply(200, { rows: [row], more: false });
+    if (path === "write-offs") {
+      sent.push(body);
+      waiting.push({ ...waiting[0], id: "w2", quantity: body.quantity, reason: body.reason, requestedBy: "Esi Owusu", mine: true });
+      return reply(200, { waiting: true });
+    }
+    if (path === "decisions") {
+      sent.push(body);
+      waiting.splice(
+        waiting.findIndex((w) => w.id === body.id),
+        1,
+      );
+      return reply(200, { decided: true });
+    }
+    const organisation = list.find((o) => o.code === signedIn)!;
+    return reply(200, {
+      organisation: organisation.code,
+      settings: { name: organisation.name, short: "XX", template: organisation.template },
+      me,
+      departments: ["Kitchen"],
+      locations: [{ id: "l", name: "Kitchen Store" }],
+      stocks: [{ itemId: "i", locationId: "l", onHand }],
+      items: [{ id: "i", sku: "KIT-RICE", name: "Rice", department: "Kitchen", metadata: { unit: "kg", factor: 1000, reorder: 5, cost: 14, home: "l" } }],
+      movements: [],
+      waiting: permissions.includes("APPROVAL_REQUEST_READ") ? waiting : [],
+      mine: waiting.filter((w) => w.mine),
+    });
   });
+  return sent;
 }
 
-test("sign in to the server from the workspace picker, see your stock, sign out", async ({ page }) => {
+async function signIn(page: Page, password = "right") {
+  await page.getByLabel("Email").fill("esi@example.invalid");
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+const pages = (page: Page) => page.getByRole("navigation", { name: "Pages" });
+const riceRow = (page: Page) => page.getByRole("row", { name: /KIT-RICE/ });
+
+test("signs in from the workspace picker into the Stockly dashboard, and out again", async ({ page }) => {
   await standIn(page);
   await page.goto("/");
   await page.getByRole("link", { name: "Sign in with a staff account" }).click();
   await expect(page.getByRole("heading", { name: "Sign in with your staff account." })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-
-  await page.getByLabel("Email").fill("esi@example.invalid");
-  await page.getByLabel("Password").fill("wrong");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await signIn(page, "wrong");
   await expect(page.getByRole("alert")).toHaveText("Wrong email or password.");
   await expect(page.getByLabel("Password")).toHaveValue("");
 
-  await page.getByLabel("Password").fill("right");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Esi Owusu" })).toBeVisible();
-  await expect(page.getByRole("row", { name: /KIT-RICE/ })).toContainText("24");
+  await signIn(page);
+  await expect(page.getByRole("heading", { name: /Esi$/ })).toBeVisible();
+  await expect(page.getByText("Elysium Test Hotel").first()).toBeVisible();
+  await expect(pages(page).getByRole("link")).toHaveText(["Overview", "Stock"]);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
+  // A reload returns to the same place, and none of the server's records are kept in the browser.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Esi Owusu" })).toBeVisible();
+  await expect(pages(page)).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toMatch(/Rice|Esi|Elysium Test/);
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("heading", { name: "Sign in with your staff account." })).toBeVisible();
+  await page.goto("/#/app/dashboard");
+  await expect(pages(page)).toHaveCount(0);
 });
 
-test("record stock used, retrying safely after a lost reply", async ({ page }) => {
-  const sent: { requestId: string; quantity: number }[] = [];
-  await standIn(page, sent);
+test("records use and asks for a write-off, retrying safely after a lost reply", async ({ page }) => {
+  const sent = await standIn(page);
   await page.goto("/#/server");
-  await page.getByLabel("Email").fill("esi@example.invalid");
-  await page.getByLabel("Password").fill("right");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("button", { name: "Record Rice at Kitchen Store" }).click();
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Stock" }).click();
+  await expect(riceRow(page)).toContainText("24 kg");
+  const record = page.getByRole("button", { name: "Record movement of Rice" });
   const dialog = page.getByRole("dialog");
-  expect((await new AxeBuilder({ page }).include("[role=dialog]").analyze()).violations).toEqual([]);
-  await dialog.getByRole("button", { name: "Record" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText("Enter a whole number of at least 1.");
-  await dialog.getByLabel("Quantity").fill("3");
-  await dialog.getByRole("button", { name: "Record" }).click();
+  await record.click();
+  await dialog.getByLabel(/Measured quantity/).fill("1.5");
+  await dialog.getByRole("button", { name: "Post movement" }).click();
   await expect(dialog.getByRole("alert")).toContainText("it won't be counted twice");
-  await dialog.getByRole("button", { name: "Record" }).click();
+  await dialog.getByRole("button", { name: "Post movement" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("status").filter({ hasText: "Recorded" })).toContainText("used 3 × Rice. 21 on hand.");
-  await expect(page.getByRole("row", { name: /KIT-RICE/ })).toContainText("21");
-  expect(sent).toHaveLength(2);
+  await expect(riceRow(page)).toContainText("22.5 kg");
+  expect(sent[0]).toMatchObject({ kind: "USE", quantity: 1500 });
   expect(sent[1].requestId).toBe(sent[0].requestId);
 
-  // A new form is a new submission.
-  await page.getByRole("button", { name: "Record Rice at Kitchen Store" }).click();
-  await dialog.getByLabel("Quantity").fill("100");
-  await dialog.getByRole("button", { name: "Record" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText("Not enough stock");
-  expect(sent[2].requestId).not.toBe(sent[0].requestId);
-});
-
-for (const [role, permissions, offered] of [
-  ["a cook", ["INVENTORY_RECORD_USE"], ["Used"]],
-  ["a store keeper", ["INVENTORY_RECORD_RECEIPT"], ["Received"]],
-  ["a supervisor", ["INVENTORY_RECORD_USE", "INVENTORY_RECORD_RECEIPT"], ["Used", "Received"]],
-  // The general movement permission alone no longer offers anything here.
-  ["someone with neither", ["INVENTORY_MOVEMENT_WRITE"], []],
-] as const)
-  test(`${role} is offered only what they may record`, async ({ page }) => {
-    await standIn(page, [], [...permissions]);
-    await page.goto("/#/server");
-    await page.getByLabel("Email").fill("esi@example.invalid");
-    await page.getByLabel("Password").fill("right");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("row", { name: /KIT-RICE/ })).toBeVisible();
-    const record = page.getByRole("button", { name: "Record Rice at Kitchen Store" });
-    if (!offered.length) return expect(record).toHaveCount(0);
-    await record.click();
-    await expect(page.getByLabel("What happened").locator("option")).toHaveText([...offered]);
-  });
-
-test("report waste, see it waiting, and a supervisor decides someone else's", async ({ page }) => {
-  await standIn(page, [], ["INVENTORY_WRITEOFF_REQUEST", "APPROVAL_REQUEST_READ", "APPROVAL_REQUEST_DECIDE"]);
-  const base = {
-    itemSku: "KIT-RICE",
-    itemName: "Rice",
-    locationName: "Kitchen Store",
-    quantity: 2,
-    reason: "spilled",
-    requestedAt: new Date().toISOString(),
-    decisionNote: null,
-  };
-  const waiting = [{ ...base, id: "w1", status: "PENDING", requestedBy: "Yaw Boateng", mine: false }];
-  const mine: object[] = [];
-  const decisions: object[] = [];
-  const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
-  await page.route("**/api/bff/approvals", (route) => route.fulfill(json(waiting)));
-  await page.route("**/api/bff/write-offs", (route) => {
-    if (route.request().method() === "GET") return route.fulfill(json(mine));
-    mine.push({ ...base, id: "w2", status: "PENDING", requestedBy: "Esi Owusu", mine: true });
-    waiting.push({ ...base, id: "w2", status: "PENDING", requestedBy: "Esi Owusu", mine: true });
-    return route.fulfill(json({ waiting: true }));
-  });
-  await page.route("**/api/bff/decisions", (route) => {
-    decisions.push(route.request().postDataJSON());
-    waiting.splice(0, 1);
-    return route.fulfill(json({ decided: true }));
-  });
-  await page.goto("/#/server");
-  await page.getByLabel("Email").fill("esi@example.invalid");
-  await page.getByLabel("Password").fill("right");
-  await page.getByRole("button", { name: "Sign in" }).click();
-
-  const dialog = page.getByRole("dialog");
-  await page.getByRole("button", { name: "Report waste of Rice at Kitchen Store" }).click();
-  await dialog.getByLabel("Quantity").fill("2");
+  await record.click();
+  await dialog.getByLabel("What happened").selectOption("waste");
+  await dialog.getByLabel(/Measured quantity/).fill("0.5");
   await dialog.getByRole("button", { name: "Send for approval" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Say what happened.");
-  await dialog.getByLabel("What happened").fill("spilled");
+  await dialog.getByLabel(/Reason/).fill("burnt");
   await dialog.getByRole("button", { name: "Send for approval" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("status").filter({ hasText: "Sent for approval" })).toBeVisible();
-  await expect(page.getByRole("listitem", { name: /from Esi Owusu/ })).toContainText("Needs another approver");
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(sent[2]).toMatchObject({ quantity: 500, reason: "burnt" });
+  // Nothing moves until someone approves.
+  await expect(riceRow(page)).toContainText("22.5 kg");
+});
 
-  await page
-    .getByRole("listitem", { name: /from Yaw Boateng/ })
-    .getByRole("button", { name: "Reject" })
+test("a supervisor gets Approvals and rejects with a reason", async ({ page }) => {
+  const sent = await standIn(page, { permissions: SUPERVISOR, role: "STOCKLY_MGR" });
+  await page.goto("/#/server");
+  await signIn(page);
+  await expect(page.getByRole("button", { name: "Record movement" })).toHaveCount(0);
+  await pages(page)
+    .getByRole("link", { name: /Approvals/ })
     .click();
+  await page.getByRole("listitem", { name: /Rice/ }).getByRole("button", { name: "Reject" }).click();
+  const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Reject" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Say why you're rejecting it.");
-  await dialog.getByLabel("Why are you rejecting it?").fill("Recount first");
-  expect((await new AxeBuilder({ page }).include("[role=dialog]").analyze()).violations).toEqual([]);
+  await dialog.getByLabel("Note").fill("Recount first");
   await dialog.getByRole("button", { name: "Reject" }).click();
-  await expect(page.getByRole("listitem", { name: /from Yaw Boateng/ })).toHaveCount(0);
-  expect(decisions).toEqual([{ id: "w1", approve: false, note: "Recount first" }]);
+  await expect(page.getByText("Nothing waiting")).toBeVisible();
+  expect(sent).toEqual([{ id: "w1", approve: false, note: "Recount first" }]);
+});
+
+test("someone with two accounts chooses the workspace, and each looks like its own", async ({ page }) => {
+  await standIn(page, {
+    organisations: [
+      { code: "elysium", name: "Elysium Test Hotel", template: "hospitality" },
+      { code: "gryd", name: "Gryd Test", template: "warehouse" },
+    ],
+  });
+  await page.goto("/#/server");
+  await signIn(page);
+  const choice = page.getByRole("region", { name: "Choose a workspace" });
+  await expect(choice.getByRole("button", { name: "Elysium Test Hotel" })).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await choice.getByRole("button", { name: "Gryd Test" }).click();
+  await expect(page.getByText("Warehouse & distribution")).toBeVisible();
+  await expect(page.getByText("Gryd Test").first()).toBeVisible();
 });
 
 test("says so when there is no server", async ({ page }) => {

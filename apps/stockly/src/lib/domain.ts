@@ -111,6 +111,8 @@ export interface OrgConfig {
   locale: string;
   labels: Labels;
   modules: Modules;
+  /** Records come from the server, which can only do some of what the demo does. */
+  remote?: boolean;
   departments: string[];
   locations: { id: string; name: string }[];
   units: string[];
@@ -469,6 +471,20 @@ export function pageAccess(s: WorkspaceState, user: User): Record<Page, boolean>
   const modules = s.cfg.modules;
   const approver = can("approval.decide");
   const stockPerms: Permission[] = ["stock.receive", "stock.use", "stock.transfer", "stock.return"];
+  // Only these screens have anything behind them on the server so far.
+  if (user && s.cfg.remote)
+    return {
+      dashboard: true,
+      stock: stockPerms.some(can) || approver,
+      approvals: approver,
+      recipes: false,
+      reusables: false,
+      checklists: false,
+      assets: false,
+      counts: false,
+      reports: false,
+      settings: false,
+    };
   return {
     dashboard: true,
     stock: stockPerms.some(can) || can("catalogue.manage") || can("count.submit") || approver,
@@ -519,7 +535,8 @@ export function standingMoves(s: WorkspaceState): Move[] {
  * right by counting again, and recipe and kit entries only make sense together.
  */
 export function mayReverse(s: WorkspaceState, user: User, move: Move): boolean {
-  if (move.status !== "posted" || [ADJUST_TYPE, RECIPE_TYPE, KIT_USE_TYPE, KIT_MAKE_TYPE, REVERSAL_TYPE].some((t) => t.key === move.type)) return false;
+  if (s.cfg.remote || move.status !== "posted" || [ADJUST_TYPE, RECIPE_TYPE, KIT_USE_TYPE, KIT_MAKE_TYPE, REVERSAL_TYPE].some((t) => t.key === move.type))
+    return false;
   if (reversalOf(s, move.id)) return false;
   const item = itemById(s, move.item);
   return !!item && (hasPerm(s, user, "approval.decide") || canMoveItem(s, user, item, moveType(s, move.type)));

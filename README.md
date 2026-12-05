@@ -56,24 +56,28 @@ Inside `apps/stockly`:
 
 ## Staff sign-in
 
-`services/bff-stock` is Stockly's own server. It signs staff in against the core API (project-x), keeps the tokens in an encrypted cookie the page cannot read, and fetches what a screen needs. Open **Sign in with a staff account** on the first screen. The demo workspaces are unaffected.
+`services/bff-stock` is Stockly's own server. It signs staff in against the core API (project-x) and keeps the tokens in an encrypted cookie the page cannot read. Open **Sign in with a staff account** on the first screen. The demo workspaces are unaffected.
+
+Signing in opens the ordinary Stockly screens on that organisation's records. Someone with accounts in several organisations is asked which one. Each organisation's name and template come from its `stockly` row in `workspace_settings`.
+
+**On the server so far:** Overview, Stock (on hand, ledger, catalogue read-only), recording used and received stock, write-offs and their approval. Everything else in the demo (counts, recipes, linen, rooms, equipment, issues, reports, settings, transfers, returns, reversals) is hidden for staff until the server supports it.
 
 ```bash
 BACKEND_URL=http://127.0.0.1:8083 npm run dev     # starts the BFF with everything else
 ```
 
-`npm run dev` also reads these settings from a `.env` file in the repository root, which git ignores. Staff can record stock **used** (`INVENTORY_RECORD_USE`) or **received** (`INVENTORY_RECORD_RECEIPT`); each submission carries an id, so sending it again records nothing more. **Report waste** (`INVENTORY_WRITEOFF_REQUEST`) asks for a write-off; stock changes only when someone else approves it (`APPROVAL_REQUEST_DECIDE`).
+`npm run dev` also reads these settings from a `.env` file in the repository root, which git ignores. Rights come from the server: used (`INVENTORY_RECORD_USE`), received (`INVENTORY_RECORD_RECEIPT`), asking for a write-off (`INVENTORY_WRITEOFF_REQUEST`), approving one (`APPROVAL_REQUEST_DECIDE`). Each submission carries an id, so sending it again records nothing more. Quantities are whole numbers of an item's small unit; the item's `metadata.factor` says how many make one displayed unit.
 
 | Setting | Meaning |
 | --- | --- |
 | `BACKEND_URL` | The core API. Required. HTTPS unless on this machine; `localhost` is read as `127.0.0.1` |
-| `TENANT` | The organisation's tenant code (default `default`) |
+| `TENANT` | Tenant for someone the core API's directory doesn't list (default `default`) |
 | `SESSION_SECRET` | At least 32 random characters. Required in production |
 | `NODE_ENV=production` | Marks the cookie `Secure` |
 | `SESSION_HOURS` | Longest a sign-in lasts (default 12) |
 | `TRUST_PROXY=true` | Only behind a proxy that sets `X-Forwarded-For` |
 
-It needs core API endpoints that are **not deployed yet**: `GET /api/v1/workflows/auth/me`, `POST /api/v1/workflows/stock/record`, `/api/v1/workflows/stock/write-offs`, and `PUT /api/v1/inventory/locations/{id}/staff/{userId}` to give someone a store. In production the BFF and the built apps must share one address, with `/api/bff` routed to the BFF.
+It needs core API changes that are **not deployed yet** (`auth/me`, the stock workflows, `workspace/stockly`, migrations V186–V190). In production the BFF and the built apps must share one address, with `/api/bff` routed to the BFF.
 
 ## Offline trial
 

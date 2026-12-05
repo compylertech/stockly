@@ -4,6 +4,27 @@ import { hasPerm, roleOf, setFormat, type Permission, type User, type WorkspaceS
 import { externalChange, lastWorkspace, loadIndex, loadState, rememberWorkspace, removeState, saveIndex, saveState } from "./persist";
 import { newWorkspace, resetToSample, type NewWorkspace } from "./workspace";
 import { type WorkspaceRef } from "../templates";
+import { serverActions } from "../server/actions";
+import { server } from "../server/api";
+import { serverState, type ServerState } from "../server/workspace";
+
+/** Set while this tab is signed in to the server, so a reload goes back there. */
+const SERVER_FLAG = "stockly-server";
+const flagged = () => {
+  try {
+    return sessionStorage.getItem(SERVER_FLAG) === "1";
+  } catch {
+    return false;
+  }
+};
+const setFlag = (on: boolean) => {
+  try {
+    if (on) sessionStorage.setItem(SERVER_FLAG, "1");
+    else sessionStorage.removeItem(SERVER_FLAG);
+  } catch {
+    // Without storage a reload simply asks to sign in again.
+  }
+};
 
 type ToastTone = "ok" | "err";
 
@@ -18,6 +39,12 @@ interface Store {
   createWorkspace(input: NewWorkspace): void;
   resetWorkspace(): void;
   deleteWorkspace(): void;
+  /** True while the open workspace is the server's. */
+  onServer: boolean;
+  /** True while returning to the server after a reload. */
+  restoring: boolean;
+  /** Open the signed-in person's workspace from the server. */
+  connectServer(): Promise<void>;
   toast(text: string, tone?: ToastTone): void;
 }
 
@@ -137,11 +164,60 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     rememberWorkspace("");
   }, [show, updateIndex]);
 
-  const me = (state?.cur && state.users.find((u) => u.id === state.cur && u.active !== false)) || null;
+  // The server's records are held here and nowhere else: never written to this browser's storage.
+  const [remote, setRemote] = useState<ServerState | null>(null);
+  const [restoring, setRestoring] = useState(flagged);
+  const latest = useRef(remote);
+  latest.current = remote;
+
+  const connectServer = useCallback(async () => {
+    const next = serverState(await server.workspace());
+    setFormat(next.state.cfg);
+    latest.current = next;
+    setRemote(next);
+    setFlag(true);
+  }, []);
+
+  const disconnect = useCallback(() => {
+    latest.current = null;
+    setRemote(null);
+    setFlag(false);
+    if (current.current) setFormat(current.current.cfg);
+  }, []);
+
+  const remoteActions = useMemo(
+    () => serverActions({ current: () => latest.current!, refresh: connectServer, ended: disconnect }),
+    [connectServer, disconnect],
+  );
+
+  useEffect(() => {
+    if (!flagged()) return;
+    connectServer()
+      .catch(disconnect)
+      .finally(() => setRestoring(false));
+  }, [connectServer, disconnect]);
+
+  const s = remote?.state ?? state;
+  const me = (s?.cur && s.users.find((u) => u.id === s.cur && u.active !== false)) || null;
 
   return (
     <StoreContext.Provider
-      value={{ workspaces, s: state, me, a: actions, openWorkspace, leaveWorkspace, createWorkspace, resetWorkspace, deleteWorkspace, toast }}
+      value={{
+        workspaces,
+        s,
+        me,
+        a: remote ? remoteActions : actions,
+        openWorkspace,
+        // Leaving the server's workspace signs out of it.
+        leaveWorkspace: remote ? () => remoteActions.signOut() : leaveWorkspace,
+        createWorkspace,
+        resetWorkspace,
+        deleteWorkspace,
+        onServer: !!remote,
+        restoring,
+        connectServer,
+        toast,
+      }}
     >
       {children}
       <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-5 z-[100] flex justify-center px-4">

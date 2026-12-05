@@ -31,7 +31,13 @@ const PAGES: [Page, ReactNode][] = [
 
 /** Signed out goes to sign-in; a page the user may not see goes to Overview. */
 function Guard({ page, children }: { page: Page; children: ReactNode }) {
-  const { s, me } = useStore();
+  const { s, me, restoring } = useStore();
+  if (restoring)
+    return (
+      <p role="status" className="p-8 text-sm text-muted-foreground">
+        Opening your workspace…
+      </p>
+    );
   if (!s || !me) return <Navigate to="/" replace />;
   if (!pageAccess(s, me)[page]) return <Navigate to="/app/dashboard" replace />;
   return children;

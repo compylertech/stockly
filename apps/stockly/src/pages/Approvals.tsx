@@ -103,8 +103,8 @@ export function Approvals() {
   const waitingPage = usePaged(waiting, "panel");
   const decidedPage = usePaged(decided, "panel");
 
-  const approve = (r: Request) => {
-    const result = a.decide(r.kind, r.id, true);
+  const approve = async (r: Request) => {
+    const result = await a.decide(r.kind, r.id, true);
     toast(result.msg, result.ok ? "ok" : "err");
   };
 
@@ -148,7 +148,7 @@ export function Approvals() {
                           <Button variant="outline" disabled={own} onClick={() => setRejecting(r)}>
                             Reject
                           </Button>
-                          <Button disabled={own} onClick={() => approve(r)}>
+                          <Button disabled={own} onClick={() => void approve(r)}>
                             Approve
                           </Button>
                         </div>
@@ -200,9 +200,9 @@ function RejectDialog({ request, onClose }: { request: Request; onClose: () => v
     <Dialog open onClose={onClose} title="Reject request" description={`${request.type}: ${request.qty} · ${request.what}`}>
       <form
         className="space-y-4"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          const result = a.decide(request.kind, request.id, false, note);
+          const result = await a.decide(request.kind, request.id, false, note);
           if (!result.ok) return setError(result.msg);
           toast(result.msg);
           onClose();

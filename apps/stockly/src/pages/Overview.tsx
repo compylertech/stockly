@@ -56,7 +56,15 @@ export function Overview() {
   const inUse = s.cfg.reusableStates[1]?.key ?? "";
 
   const cards = [
-    access.approvals && <StatCard key="ap" label="Pending approvals" value={pending} sub="Write-offs and corrections" tone={pending ? "danger" : undefined} />,
+    access.approvals && (
+      <StatCard
+        key="ap"
+        label="Pending approvals"
+        value={pending}
+        sub={s.cfg.remote ? "Write-offs" : "Write-offs and corrections"}
+        tone={pending ? "danger" : undefined}
+      />
+    ),
     access.stock && <StatCard key="sa" label="Stock alerts" value={stockAlerts} sub="Low stock or near expiry" tone={stockAlerts ? "warning" : undefined} />,
     access.checklists && (
       <StatCard
@@ -72,7 +80,8 @@ export function Overview() {
         tone={openIssues ? "danger" : checked === spaces.length ? "success" : undefined}
       />
     ),
-    access.reports && (
+    // The server has no reports yet, so its approvers see the value here.
+    (access.reports || (s.cfg.remote && access.approvals)) && (
       <StatCard key="sv" label="Stock value" value={money(stockValue(s))} sub={`At unit cost · ${s.items.length} item${s.items.length === 1 ? "" : "s"}`} />
     ),
     access.assets && <StatCard key="as" label="Faulty equipment" value={faulty} sub="Not working or damaged" tone={faulty ? "danger" : "success"} />,
@@ -80,7 +89,9 @@ export function Overview() {
     access.reusables && (
       <StatCard key="rs" label={`${L.reusable} in use`} value={s.ritems.reduce((n, r) => n + (positions[r.id]?.[inUse] ?? 0), 0)} sub={inUse} />
     ),
-    !access.checklists && <StatCard key="oi" label="Open issues" value={openIssues} sub="Faults and damage" tone={openIssues ? "danger" : undefined} />,
+    !access.checklists && !s.cfg.remote && (
+      <StatCard key="oi" label="Open issues" value={openIssues} sub="Faults and damage" tone={openIssues ? "danger" : undefined} />
+    ),
   ]
     .filter(Boolean)
     .slice(0, 4);

@@ -23,6 +23,11 @@ const core: typeof fetch = async (input, init) => {
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
   const ok = (data: unknown) => json(200, { success: true, data });
   const fail = (status: number, code: string) => json(status, { success: false, error: { code, message: "internal detail" } });
+  if (path.endsWith("/auth/lookup")) {
+    const codes = sent.email.startsWith("ama") ? ["hotel", "depot"] : sent.email.startsWith("new") ? [] : ["hotel"];
+    return ok({ tenants: codes.map((tenantCode) => ({ tenantCode, tenantName: tenantCode.toUpperCase(), tenantId: "t", firstName: "X" })) });
+  }
+  if (path.endsWith("/workspace/stockly")) return ok({ name: "The Hotel" });
   if (path.endsWith("/auth/login"))
     return sent.password === "right"
       ? ok({ accessToken: "A1", refreshToken: "R1", expiresIn: 3600 })
@@ -31,7 +36,8 @@ const core: typeof fetch = async (input, init) => {
     return sent.refreshToken === "R1" ? ok({ accessToken: (accessGood = "A2"), expiresIn: 3600 }) : fail(401, "TOKEN_REVOKED");
   if (path.endsWith("/auth/logout")) return ok(null);
   if (token !== accessGood) return fail(401, "UNAUTHORIZED");
-  if (path.endsWith("/auth/me")) return ok({ name: "Esi", permissions: [] });
+  if (path.endsWith("/auth/me")) return ok({ name: "Esi", permissions: ["INVENTORY_WRITEOFF_REQUEST"] });
+  if (path.endsWith("/stock/snapshot")) return token === "A1" ? ok({ items: [{ sku: "R" }], movements: [] }) : fail(403, "ACCESS_DENIED");
   if (path.endsWith("/stock/write-offs")) return recorded.push(sent), ok({ approvalId: "a1" });
   if (path.endsWith("/write-offs/mine") || path.endsWith("/write-offs/waiting")) return ok([{ id: "a1" }]);
   if (path.endsWith("/approve")) return recorded.push(sent), fail(400, "OWN_REQUEST");
@@ -40,8 +46,7 @@ const core: typeof fetch = async (input, init) => {
     recorded.push(sent);
     return sent.quantity > 3 ? fail(400, "INSUFFICIENT_STOCK") : ok({ movementId: "m1", onHand: 3 - sent.quantity, alreadyRecorded: false });
   }
-  if (path.endsWith("/inventory/stocks"))
-    return ok([{ itemId: "i", locationId: "l", itemSku: "R", itemName: "Rice", locationName: "Store", onHand: 3, available: 3, lotUnitCost: 9 }]);
+  return ok([{ itemId: "i", locationId: "l", itemSku: "R", itemName: "Rice", locationName: "Store", onHand: 3, available: 3, lotUnitCost: 9 }]);
   return fail(404, "NOT_FOUND");
 };
 
@@ -71,9 +76,36 @@ describe("sign-in", () => {
     expect(header).toMatch(/HttpOnly/);
     expect(header).toMatch(/SameSite=Strict/);
     expect(header).toMatch(/Secure/);
-    expect(header).not.toContain("A1");
+    // Sealed: neither the cookie nor its decoded bytes show what is inside.
+    expect(Buffer.from(cookieOf(response).split("=")[1], "base64url").toString("latin1")).not.toMatch(/access|refresh|tenant/);
     expect(await response.text()).not.toMatch(/A1|R1/);
-    expect(calls[0].tenant).toBe("hotel");
+    expect(calls[0]).toMatchObject({ path: "/api/v1/platform/auth/lookup", tenant: undefined });
+    expect(calls[1]).toMatchObject({ path: "/api/v1/auth/login", tenant: "hotel" });
+  });
+
+  it("asks which organisation when there are several, and signs in only there", async () => {
+    const asked = await post("/api/bff/sign-in", { email: "ama@example.invalid", password: "right" });
+    expect(await asked.json()).toEqual({
+      choose: [
+        { code: "hotel", name: "HOTEL" },
+        { code: "depot", name: "DEPOT" },
+      ],
+    });
+    expect(asked.headers.get("set-cookie")).toBeNull();
+    expect(calls.map((c) => c.path)).not.toContain("/api/v1/auth/login");
+
+    const chosen = await post("/api/bff/sign-in", { email: "ama@example.invalid", password: "right", organisation: "depot" });
+    const workspace = await (await fetch(base + "/api/bff/workspace", { headers: { cookie: cookieOf(chosen) } })).json();
+    expect(workspace).toMatchObject({ organisation: "depot", settings: { name: "The Hotel" } });
+    expect(calls.filter((c) => c.token).every((c) => c.tenant === "depot")).toBe(true);
+
+    const other = await post("/api/bff/sign-in", { email: "ama@example.invalid", password: "right", organisation: "default" });
+    expect(other.status).toBe(401);
+  });
+
+  it("uses the configured organisation for someone the directory doesn't list", async () => {
+    await post("/api/bff/sign-in", { email: "new@example.invalid", password: "right" });
+    expect(calls[1].tenant).toBe("hotel");
   });
 
   it("passes on why it was refused, and nothing more", async () => {
@@ -99,10 +131,11 @@ describe("sign-in", () => {
 });
 
 describe("a session", () => {
-  it("reads as the signed-in person and sends the screen only what it shows", async () => {
+  it("opens a workspace as the signed-in person, asking only for what they may see", async () => {
     const jar = cookieOf(await signIn());
-    const stock = await (await fetch(base + "/api/bff/stock", { headers: { cookie: jar } })).json();
-    expect(stock.rows).toEqual([{ itemId: "i", locationId: "l", sku: "R", name: "Rice", location: "Store", onHand: 3, available: 3 }]);
+    const workspace = await (await fetch(base + "/api/bff/workspace", { headers: { cookie: jar } })).json();
+    expect(workspace).toMatchObject({ me: { name: "Esi" }, items: [{ sku: "R" }], waiting: [], mine: [{ id: "a1" }] });
+    expect(calls.map((c) => c.path)).not.toContain("/api/v1/workflows/stock/write-offs/waiting");
     expect(calls.at(-1)).toMatchObject({ token: "A1", tenant: "hotel" });
   });
 
@@ -132,9 +165,6 @@ describe("a session", () => {
     expect((await post("/api/bff/write-offs", { ...line, reason: " " }, { cookie: jar })).status).toBe(400);
     expect(await (await post("/api/bff/write-offs", { ...line, status: "APPROVED" }, { cookie: jar })).json()).toEqual({ waiting: true });
     expect(recorded).toEqual([line]);
-    for (const path of ["write-offs", "approvals"])
-      expect(await (await fetch(`${base}/api/bff/${path}`, { headers: { cookie: jar } })).json()).toEqual([{ id: "a1" }]);
-
     const own = await post("/api/bff/decisions", { id, approve: true }, { cookie: jar });
     expect([own.status, (await own.json()).code]).toEqual([409, "OWN_REQUEST"]);
     expect((await post("/api/bff/decisions", { id, approve: false }, { cookie: jar })).status).toBe(400);
@@ -159,7 +189,7 @@ describe("a session", () => {
     expect((await fetch(base + "/api/bff/me")).status).toBe(401);
     const jar = cookieOf(await signIn());
     expect((await fetch(base + "/api/bff/me", { headers: { cookie: jar.slice(0, -4) + "AAAA" } })).status).toBe(401);
-    const sealed = seal({ access: "a", refresh: "r", accessExpires: 0, ends: Date.now() + 1000 }, secret);
+    const sealed = seal({ access: "a", refresh: "r", accessExpires: 0, ends: Date.now() + 1000, tenant: "hotel" }, secret);
     expect(open(sealed, "another-secret-another-secret-xx")).toBeNull();
   });
 

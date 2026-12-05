@@ -9,31 +9,41 @@ export interface Me {
   departmentName: string | null;
 }
 
-export interface StockRow {
-  itemId: string;
-  locationId: string;
-  sku: string;
-  name: string;
-  location: string;
-  onHand: number;
-  available: number;
-}
-
-export interface Recording {
-  /** One per submission: sending it again records nothing more. */
-  requestId: string;
-  itemId: string;
-  locationId: string;
-  kind: "USE" | "RECEIVE";
-  quantity: number;
-  reason: string;
+/** Quantities are whole numbers of the item's smallest unit; `metadata.factor` of them make one `metadata.unit`. */
+export interface ServerWorkspace {
+  organisation: string;
+  /** How the organisation has set Stockly up. Empty if it hasn't. */
+  settings: { name?: string; short?: string; template?: string };
+  me: Me;
+  departments: string[];
+  locations: { id: string; name: string }[];
+  stocks: { itemId: string; locationId: string; onHand: number }[];
+  items: {
+    id: string;
+    sku: string;
+    name: string;
+    department: string | null;
+    metadata: { unit?: string; factor?: number; reorder?: number; cost?: number; home?: string };
+  }[];
+  movements: {
+    id: string;
+    itemId: string;
+    locationId: string;
+    type: string;
+    quantity: number;
+    reason: string | null;
+    at: string;
+    actorId: string | null;
+    actorName: string | null;
+  }[];
+  waiting: WriteOff[];
+  mine: WriteOff[];
 }
 
 export interface WriteOff {
   id: string;
-  itemSku: string;
-  itemName: string;
-  locationName: string;
+  itemId: string;
+  locationId: string;
   quantity: number;
   reason: string;
   status: "PENDING" | "APPROVED" | "REJECTED";
@@ -41,6 +51,20 @@ export interface WriteOff {
   requestedAt: string;
   mine: boolean;
   decisionNote: string | null;
+}
+
+export interface Organisation {
+  code: string;
+  name: string;
+}
+
+export interface Line {
+  /** One per submission: sending it again does nothing more. */
+  requestId: string;
+  itemId: string;
+  locationId: string;
+  quantity: number;
+  reason: string;
 }
 
 export class ServerError extends Error {
@@ -73,12 +97,11 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 
 export const server = {
   me: () => call<Me>("me"),
-  signIn: (email: string, password: string) => call<Me>("sign-in", { email, password }),
+  /** Someone with accounts in several organisations is first asked which. */
+  signIn: (email: string, password: string, organisation?: string) => call<Me | { choose: Organisation[] }>("sign-in", { email, password, organisation }),
   signOut: () => call<{ signedOut: boolean }>("sign-out", {}),
-  stock: () => call<{ rows: StockRow[]; more: boolean }>("stock"),
-  askWriteOff: (line: Omit<Recording, "kind">) => call<{ waiting: boolean }>("write-offs", line),
-  myWriteOffs: () => call<WriteOff[]>("write-offs"),
-  waiting: () => call<WriteOff[]>("approvals"),
+  workspace: () => call<ServerWorkspace>("workspace"),
+  record: (line: Line & { kind: "USE" | "RECEIVE" }) => call<{ onHand: number; alreadyRecorded: boolean }>("movements", line),
+  askWriteOff: (line: Line) => call<{ waiting: boolean }>("write-offs", line),
   decide: (id: string, approve: boolean, note: string) => call<{ decided: boolean }>("decisions", { id, approve, note }),
-  record: (recording: Recording) => call<{ onHand: number; alreadyRecorded: boolean }>("movements", recording),
 };

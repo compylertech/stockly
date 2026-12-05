@@ -5,6 +5,7 @@ import { cookie, open, readCookie, seal, type Session } from "./session.ts";
 
 export interface Config {
   backendUrl: string;
+  /** Where to sign in someone the core API's directory doesn't list. */
   tenant: string;
   secret: string;
   secureCookie: boolean;
@@ -15,7 +16,6 @@ export interface Config {
 
 const FAILURES_ALLOWED = 10;
 const FAILURE_WINDOW_MS = 15 * 60_000;
-const STOCK_PAGE = 200;
 /** Refusals of something sent whose wording is meant for the person. */
 const CHANGE_REFUSALS = [
   "INSUFFICIENT_STOCK",
@@ -58,14 +58,15 @@ interface Reply {
 export function createBff(config: Config, fetcher: typeof fetch = fetch, now: () => number = Date.now) {
   const failures = new Map<string, number[]>();
 
-  async function core(method: string, path: string, options: { token?: string; body?: unknown } = {}): Promise<Reply> {
+  async function core(method: string, path: string, options: { tenant?: string; token?: string; body?: unknown } = {}): Promise<Reply> {
     let response: Response;
     try {
       response = await fetcher(config.backendUrl + path, {
         method,
         headers: {
           "content-type": "application/json",
-          "x-tenant-id": config.tenant,
+          // The directory lookup is the one call that belongs to no organisation.
+          ...(options.tenant && { "x-tenant-id": options.tenant }),
           ...(options.token && { authorization: "Bearer " + options.token }),
         },
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -80,7 +81,8 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return { status: response.status, data: wrapped ? body.data : body, code: body?.error?.code, message: body?.error?.message };
   }
 
-  const toSession = (data: any, ends: number): Session => ({
+  const toSession = (data: any, ends: number, tenant: string): Session => ({
+    tenant,
     access: data.accessToken,
     refresh: data.refreshToken,
     accessExpires: now() + Number(data.expiresIn) * 1000,
@@ -92,28 +94,33 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   const clearSession = (res: ServerResponse) => res.setHeader("set-cookie", cookie("", 0, config.secureCookie));
 
   async function refresh(res: ServerResponse, session: Session): Promise<Session> {
-    const reply = await core("POST", "/api/v1/auth/refresh", { body: { refreshToken: session.refresh } });
+    const reply = await core("POST", "/api/v1/auth/refresh", { tenant: session.tenant, body: { refreshToken: session.refresh } });
     if (reply.status >= 500) throw unavailable();
     if (reply.status !== 200 || !reply.data?.accessToken) {
       clearSession(res);
       throw signedOut();
     }
-    const next = toSession({ ...reply.data, refreshToken: reply.data.refreshToken ?? session.refresh }, session.ends);
+    const next = toSession({ ...reply.data, refreshToken: reply.data.refreshToken ?? session.refresh }, session.ends, session.tenant);
     setSession(res, next);
     return next;
   }
 
   /** A call made as the signed-in person, renewing their access when it has run out. */
+  function sessionOf(req: IncomingMessage): Session {
+    const session = open(readCookie(req.headers.cookie), config.secret, now());
+    if (!session?.tenant) throw signedOut();
+    return session;
+  }
+
   async function asUser(req: IncomingMessage, res: ServerResponse, path: string, send?: unknown): Promise<any> {
     const method = send === undefined ? "GET" : "POST";
-    let session = open(readCookie(req.headers.cookie), config.secret, now());
-    if (!session) throw signedOut();
+    let session = sessionOf(req);
     if (session.accessExpires - now() < 30_000) session = await refresh(res, session);
-    let reply = await core(method, path, { token: session.access, body: send });
+    let reply = await core(method, path, { tenant: session.tenant, token: session.access, body: send });
     // Sending again is safe: a 401 means nothing was done, and a recording carries its own request id.
     if (reply.status === 401) {
       session = await refresh(res, session);
-      reply = await core(method, path, { token: session.access, body: send });
+      reply = await core(method, path, { tenant: session.tenant, token: session.access, body: send });
     }
     if (reply.status === 401) {
       clearSession(res);
@@ -164,15 +171,30 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     if (!req.headers["content-type"]?.startsWith("application/json")) throw new Refusal(415, "BAD_REQUEST", "Send JSON.");
   }
 
+  /** The organisations this email has an account with, as the core API's directory lists them. */
+  async function organisations(email: string): Promise<{ code: string; name: string }[]> {
+    const reply = await core("POST", "/api/v1/platform/auth/lookup", { body: { email } });
+    if (reply.status >= 500) throw unavailable();
+    return ((reply.status === 200 && reply.data?.tenants) || []).map((t: any) => ({ code: String(t.tenantCode), name: String(t.tenantName) }));
+  }
+
   async function signIn(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
     const key = address(req);
     if (recentFailures(key).length >= FAILURES_ALLOWED) throw new Refusal(429, "TOO_MANY_ATTEMPTS", "Too many attempts. Try again in a few minutes.");
-    const { email, password } = (await body(req)) ?? {};
+    const { email, password, organisation } = (await body(req)) ?? {};
     if (typeof email !== "string" || typeof password !== "string" || !email || !password)
       throw new Refusal(400, "BAD_REQUEST", "Enter your email and password.");
 
-    const reply = await core("POST", "/api/v1/auth/login", { body: { email: email.trim(), password } });
+    const listed = await organisations(email.trim());
+    // With more than one account the person says which; the password is tried only there, so a different password
+    // elsewhere never counts against that account.
+    if (listed.length > 1 && !organisation) return { choose: listed };
+    const codes = listed.length ? listed.map((o) => o.code) : [config.tenant];
+    const tenant = organisation === undefined ? codes[0] : codes.find((code) => code === organisation);
+    if (!tenant) throw new Refusal(401, "BAD_CREDENTIALS", SIGN_IN_REFUSALS.BAD_CREDENTIALS);
+
+    const reply = await core("POST", "/api/v1/auth/login", { tenant, body: { email: email.trim(), password } });
     if (reply.status !== 200 || !reply.data?.accessToken) {
       const message = SIGN_IN_REFUSALS[reply.code ?? ""];
       if (!message) throw unavailable();
@@ -180,8 +202,8 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       throw new Refusal(401, reply.code!, message);
     }
     failures.delete(key);
-    const session = toSession(reply.data, now() + config.sessionHours * 3600_000);
-    const me = await core("GET", "/api/v1/workflows/auth/me", { token: session.access });
+    const session = toSession(reply.data, now() + config.sessionHours * 3600_000, tenant);
+    const me = await core("GET", "/api/v1/workflows/auth/me", { tenant, token: session.access });
     if (me.status !== 200) throw unavailable();
     setSession(res, session);
     return me.data;
@@ -192,26 +214,33 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     const session = open(readCookie(req.headers.cookie), config.secret, now());
     clearSession(res);
     // The cookie is gone either way; telling the core API is best effort.
-    if (session) await core("POST", "/api/v1/auth/logout", { token: session.access, body: { refreshToken: session.refresh } }).catch(() => {});
+    if (session)
+      await core("POST", "/api/v1/auth/logout", { tenant: session.tenant, token: session.access, body: { refreshToken: session.refresh } }).catch(() => {});
     return { signedOut: true };
   }
 
-  async function stock(req: IncomingMessage, res: ServerResponse) {
-    const data = await asUser(req, res, `/api/v1/inventory/stocks?size=${STOCK_PAGE}`);
-    const rows: any[] = Array.isArray(data) ? data : (data?.content ?? []);
-    return {
-      // Only what the screen shows: unit costs and ids stay behind.
-      rows: rows.map((r) => ({
-        itemId: r.itemId,
-        locationId: r.locationId,
-        sku: r.itemSku,
-        name: r.itemName,
-        location: r.locationName,
-        onHand: r.onHand,
-        available: r.available,
-      })),
-      more: rows.length >= STOCK_PAGE,
-    };
+  /** What the person may not see comes back empty rather than failing the whole screen. */
+  async function allowed<T>(req: IncomingMessage, res: ServerResponse, path: string, otherwise: T): Promise<T> {
+    try {
+      return (await asUser(req, res, path)) as T;
+    } catch (error) {
+      if (error instanceof Refusal && error.status === 403) return otherwise;
+      throw error;
+    }
+  }
+
+  /** Everything the screens open on: who the person is, their stores' records and the write-off requests they may see. */
+  async function workspace(req: IncomingMessage, res: ServerResponse) {
+    // First on its own: if access needs renewing, it happens once here rather than in parallel.
+    const me = await asUser(req, res, "/api/v1/workflows/auth/me");
+    const held = new Set<string>(me.permissions ?? []);
+    const [settings, snapshot, waiting, mine] = await Promise.all([
+      asUser(req, res, "/api/v1/workflows/workspace/stockly"),
+      allowed(req, res, "/api/v1/workflows/stock/snapshot", { departments: [], locations: [], stocks: [], items: [], movements: [] }),
+      held.has("APPROVAL_REQUEST_READ") ? allowed(req, res, "/api/v1/workflows/stock/write-offs/waiting", []) : [],
+      held.has("INVENTORY_WRITEOFF_REQUEST") ? allowed(req, res, "/api/v1/workflows/stock/write-offs/mine", []) : [],
+    ]);
+    return { organisation: sessionOf(req).tenant, settings, me, ...snapshot, waiting, mine };
   }
 
   /** The fields every change to one stock line carries, checked before they go on. */
@@ -219,7 +248,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     const { requestId, itemId, locationId, quantity, reason = "" } = sent;
     if (![requestId, itemId, locationId].every((id) => typeof id === "string" && UUID.test(id)))
       throw new Refusal(400, "BAD_REQUEST", "That request couldn't be read.");
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1_000_000) throw new Refusal(400, "BAD_REQUEST", "Enter a whole number of at least 1.");
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100_000_000) throw new Refusal(400, "BAD_REQUEST", "Enter a whole number of at least 1.");
     if (typeof reason !== "string" || reason.length > 200) throw new Refusal(400, "BAD_REQUEST", "Keep the note under 200 characters.");
     return { requestId, itemId, locationId, quantity, reason };
   }
@@ -261,11 +290,9 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "POST /api/bff/sign-in": signIn,
     "POST /api/bff/sign-out": signOut,
     "GET /api/bff/me": (req, res) => asUser(req, res, "/api/v1/workflows/auth/me"),
-    "GET /api/bff/stock": stock,
+    "GET /api/bff/workspace": workspace,
     "POST /api/bff/movements": record,
     "POST /api/bff/write-offs": writeOff,
-    "GET /api/bff/write-offs": (req, res) => asUser(req, res, "/api/v1/workflows/stock/write-offs/mine"),
-    "GET /api/bff/approvals": (req, res) => asUser(req, res, "/api/v1/workflows/stock/write-offs/waiting"),
     "POST /api/bff/decisions": decide,
   };
 

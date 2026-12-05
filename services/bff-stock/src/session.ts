@@ -8,6 +8,8 @@ export interface Session {
   accessExpires: number;
   /** When the person must sign in again, however active they are (ms). */
   ends: number;
+  /** The organisation signed in to. The core API's tokens work only there. */
+  tenant: string;
 }
 
 export const COOKIE = "stk_session";

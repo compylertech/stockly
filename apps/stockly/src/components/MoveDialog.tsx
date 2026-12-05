@@ -55,15 +55,20 @@ function MoveForm({ onClose, itemId, type: initialType }: Props) {
   const available = (item && type.from && map.get(`${item.id}|${from}|${item.exp ? batch : ""}`)) || 0;
   const total = item ? onHand(s, item.id, map) : 0;
   const pending = needsApproval(type, qty);
-  const approvers = s.cfg.roles.filter((r) => r.perms.includes("approval.decide")).map((r) => r.label);
+  // The server's workspace holds only the person's own role, so it can't name who else approves.
+  const approvers = s.cfg.remote ? [] : s.cfg.roles.filter((r) => r.perms.includes("approval.decide")).map((r) => r.label);
 
   // Only a plain issue can be booked to a room; other types send none.
   const rooms = s.cfg.modules.checklists && suppliesSpaces(type) ? activeSpaces(s) : [];
   const space = rooms.some((r) => r.id === room) ? room : undefined;
 
-  const submit = () => {
-    if (!item) return;
-    const result = a.postMove({ type: typeKey, item: item.id, qty, from, to, batch, expiry, ref, reason, space, force: repeat });
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (!item || busy) return;
+    setBusy(true);
+    // The demo answers at once; the server's answer is waited for.
+    const result = await a.postMove({ type: typeKey, item: item.id, qty, from, to, batch, expiry, ref, reason, space, force: repeat });
+    setBusy(false);
     if (!result.ok) {
       setError(result.msg);
       setRepeat(!!result.duplicateOf);
@@ -78,7 +83,7 @@ function MoveForm({ onClose, itemId, type: initialType }: Props) {
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        submit();
+        void submit();
       }}
     >
       <Field label="What happened" htmlFor="mv-type">
@@ -235,7 +240,9 @@ function MoveForm({ onClose, itemId, type: initialType }: Props) {
             <Input id="mv-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={type.reason ? "Say what happened" : "Optional"} />
           </Field>
           {(pending || type.approval === "always") && (
-            <Notice>This goes to an independent reviewer ({approvers.join(" or ")}). Stock won't change until it's approved.</Notice>
+            <Notice>
+              This goes to an independent reviewer{approvers.length ? ` (${approvers.join(" or ")})` : ""}. Stock won't change until it's approved.
+            </Notice>
           )}
           {typeof type.approval === "object" && !pending && (
             <p className="text-xs text-muted-foreground">
@@ -250,7 +257,7 @@ function MoveForm({ onClose, itemId, type: initialType }: Props) {
         <Button variant="outline" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" variant={repeat ? "danger" : "primary"} disabled={!item}>
+        <Button type="submit" variant={repeat ? "danger" : "primary"} disabled={!item || busy}>
           {repeat ? "Post anyway" : pending || type.approval === "always" ? "Send for approval" : "Post movement"}
         </Button>
       </div>
