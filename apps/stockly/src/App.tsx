@@ -14,6 +14,7 @@ import { Rooms } from "./pages/rooms/Rooms";
 import { Stock } from "./pages/stock/Stock";
 import { Settings } from "./pages/settings/Settings";
 import { SignIn } from "./pages/SignIn";
+import { ServerPage } from "./server/ServerPage";
 
 const PAGES: [Page, ReactNode][] = [
   ["dashboard", <Overview />],
@@ -40,6 +41,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/" element={<SignIn />} />
+      <Route path="/server" element={<ServerPage />} />
       {PAGES.map(([page, element]) => (
         <Route key={page} path={`/app/${page}`} element={<Guard page={page}>{element}</Guard>} />
       ))}

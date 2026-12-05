@@ -24,7 +24,8 @@
     "types": [
       "vite/client",
       "node"
-    ]
+    ],
+    "allowImportingTsExtensions": true
   },
   "include": [
     "apps/*/src",
@@ -33,6 +34,8 @@
     "packages",
     "scripts/*.ts",
     "e2e",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "services/*/src",
+    "services/*/tests"
   ]
 }

@@ -1,0 +1,122 @@
+// The BFF against a stand-in core API.
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createBff, type Config } from "../src/bff.ts";
+import { open, seal } from "../src/session.ts";
+
+const secret = "test-secret-test-secret-test-secret";
+let server: Server;
+let base: string;
+let calls: { path: string; token?: string; tenant?: string }[];
+let accessGood: string;
+let clock: number;
+
+const core: typeof fetch = async (input, init) => {
+  const path = new URL(String(input)).pathname;
+  const headers = init?.headers as Record<string, string>;
+  const token = headers.authorization?.slice(7);
+  const sent = init?.body ? JSON.parse(String(init.body)) : {};
+  calls.push({ path, token, tenant: headers["x-tenant-id"] });
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+  const ok = (data: unknown) => json(200, { success: true, data });
+  const fail = (status: number, code: string) => json(status, { success: false, error: { code, message: "internal detail" } });
+  if (path.endsWith("/auth/login"))
+    return sent.password === "right"
+      ? ok({ accessToken: "A1", refreshToken: "R1", expiresIn: 3600 })
+      : fail(401, sent.password === "locked" ? "ACCOUNT_LOCKED" : "BAD_CREDENTIALS");
+  if (path.endsWith("/auth/refresh"))
+    return sent.refreshToken === "R1" ? ok({ accessToken: (accessGood = "A2"), expiresIn: 3600 }) : fail(401, "TOKEN_REVOKED");
+  if (path.endsWith("/auth/logout")) return ok(null);
+  if (token !== accessGood) return fail(401, "UNAUTHORIZED");
+  if (path.endsWith("/auth/me")) return ok({ name: "Esi", permissions: [] });
+  if (path.endsWith("/inventory/stocks")) return ok([{ itemSku: "R", itemName: "Rice", locationName: "Store", onHand: 3, available: 3, lotUnitCost: 9 }]);
+  return fail(404, "NOT_FOUND");
+};
+
+const config: Config = { backendUrl: "http://core", tenant: "hotel", secret, secureCookie: true, sessionHours: 12, trustProxy: false };
+
+beforeEach(async () => {
+  calls = [];
+  accessGood = "A1";
+  clock = Date.now();
+  server = createServer(createBff(config, core, () => clock));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+afterEach(() => new Promise((resolve) => server.close(resolve)));
+
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  fetch(base + path, { method: "POST", headers: { "content-type": "application/json", origin: base, ...headers }, body: JSON.stringify(body) });
+const signIn = (password = "right") => post("/api/bff/sign-in", { email: "esi@example.invalid", password });
+const cookieOf = (response: Response) => response.headers.get("set-cookie")!.split(";")[0];
+
+describe("sign-in", () => {
+  it("keeps the tokens in a sealed, script-proof cookie", async () => {
+    const response = await signIn();
+    expect(response.status).toBe(200);
+    const header = response.headers.get("set-cookie")!;
+    expect(header).toMatch(/HttpOnly/);
+    expect(header).toMatch(/SameSite=Strict/);
+    expect(header).toMatch(/Secure/);
+    expect(header).not.toContain("A1");
+    expect(await response.text()).not.toMatch(/A1|R1/);
+    expect(calls[0].tenant).toBe("hotel");
+  });
+
+  it("passes on why it was refused, and nothing more", async () => {
+    const wrong = await signIn("nope");
+    expect(wrong.status).toBe(401);
+    expect(await wrong.json()).toEqual({ code: "BAD_CREDENTIALS", message: "Wrong email or password." });
+    expect(wrong.headers.get("set-cookie")).toBeNull();
+    expect((await (await signIn("locked")).json()).code).toBe("ACCOUNT_LOCKED");
+  });
+
+  it("stops one address after ten failures", async () => {
+    for (let i = 0; i < 10; i++) await signIn("nope");
+    expect((await signIn()).status).toBe(429);
+    clock += 16 * 60_000;
+    expect((await signIn()).status).toBe(200);
+  });
+
+  it("refuses requests from another site or from a plain form", async () => {
+    expect((await post("/api/bff/sign-in", {}, { origin: "http://evil.example" })).status).toBe(403);
+    expect((await post("/api/bff/sign-in", {}, { "content-type": "text/plain" })).status).toBe(415);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("a session", () => {
+  it("reads as the signed-in person and sends the screen only what it shows", async () => {
+    const jar = cookieOf(await signIn());
+    const stock = await (await fetch(base + "/api/bff/stock", { headers: { cookie: jar } })).json();
+    expect(stock.rows).toEqual([{ sku: "R", name: "Rice", location: "Store", onHand: 3, available: 3 }]);
+    expect(calls.at(-1)).toMatchObject({ token: "A1", tenant: "hotel" });
+  });
+
+  it("renews access when it has run out, and ends after twelve hours whatever happens", async () => {
+    const jar = cookieOf(await signIn());
+    clock += 2 * 3600_000;
+    const later = await fetch(base + "/api/bff/me", { headers: { cookie: jar } });
+    expect(later.status).toBe(200);
+    expect(calls.at(-1)?.token).toBe("A2");
+    expect(later.headers.get("set-cookie")).toContain("stk_session=");
+    clock += 11 * 3600_000;
+    expect((await fetch(base + "/api/bff/me", { headers: { cookie: cookieOf(later) } })).status).toBe(401);
+  });
+
+  it("is rejected if missing or altered", async () => {
+    expect((await fetch(base + "/api/bff/me")).status).toBe(401);
+    const jar = cookieOf(await signIn());
+    expect((await fetch(base + "/api/bff/me", { headers: { cookie: jar.slice(0, -4) + "AAAA" } })).status).toBe(401);
+    const sealed = seal({ access: "a", refresh: "r", accessExpires: 0, ends: Date.now() + 1000 }, secret);
+    expect(open(sealed, "another-secret-another-secret-xx")).toBeNull();
+  });
+
+  it("is signed out at both ends", async () => {
+    const jar = cookieOf(await signIn());
+    const response = await post("/api/bff/sign-out", {}, { cookie: jar });
+    expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+    expect(calls.at(-1)?.path).toBe("/api/v1/auth/logout");
+  });
+});

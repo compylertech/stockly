@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && npm run build -w @stockly/shell && npm run build -w @stockly/app && npm run build -w @stockly/pos && node scripts/sw.mjs",
     "preview": "npm run preview -w @stockly/shell --",
-    "test": "npm test -w @stockly/app",
+    "test": "npm test -w @stockly/app && npm test -w @stockly/bff",
     "e2e": "playwright test"
   },
   "devDependencies": {
@@ -30,6 +30,7 @@
   },
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "services/*"
   ]
 }

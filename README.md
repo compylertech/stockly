@@ -27,6 +27,7 @@ One app can run on its own, without the switcher: `npm run dev -w @stockly/app` 
 | `apps/pos` | Placeholder, plus the offline trial (`OfflineTrial.tsx`, `lib/queue.ts`, `lib/sync.ts`) |
 | `packages/ui` | App switcher and shared look (`base.css`) |
 | `packages/contracts` | Types the shell and apps agree on. Apps never import each other |
+| `services/bff-stock` | Staff sign-in and server reads for Stockly |
 | `scripts/` | Shared federation settings, the combined dev server, the service worker generator, the stand-in server |
 | `e2e/` | Browser tests for the whole suite |
 
@@ -52,6 +53,25 @@ Inside `apps/stockly`:
 - Stockly generates unscoped Tailwind utilities. Every other app scopes its utilities under `[data-app="…"]` (see `apps/pos/src/styles.css`), because loaded styles stay in the page and would otherwise override each other.
 - React and React DOM are shared as single copies (`scripts/federation.ts`).
 - Tailwind scans only the folders listed in each stylesheet.
+
+## Staff sign-in
+
+`services/bff-stock` is Stockly's own server. It signs staff in against the core API (project-x), keeps the tokens in an encrypted cookie the page cannot read, and fetches what a screen needs. Open **Sign in with a staff account** on the first screen. It is read-only so far; the demo workspaces are unaffected.
+
+```bash
+BACKEND_URL=http://127.0.0.1:8083 npm run dev     # starts the BFF with everything else
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `BACKEND_URL` | The core API. Required |
+| `TENANT` | The organisation's tenant code (default `default`) |
+| `SESSION_SECRET` | At least 32 random characters. Required in production |
+| `NODE_ENV=production` | Marks the cookie `Secure` |
+| `SESSION_HOURS` | Longest a sign-in lasts (default 12) |
+| `TRUST_PROXY=true` | Only behind a proxy that sets `X-Forwarded-For` |
+
+It needs core API endpoints that are **not deployed yet**: `GET /api/v1/workflows/auth/me`, and `PUT /api/v1/inventory/locations/{id}/staff/{userId}` to give someone a store. In production the BFF and the built apps must share one address, with `/api/bff` routed to the BFF.
 
 ## Offline trial
 
@@ -80,6 +100,8 @@ If your hosts file maps `localhost` anywhere unusual, use `127.0.0.1`.
 | `e2e/accessibility` | axe WCAG 2.1 A and AA on every page, tab and dialog, and on a phone |
 | `e2e/resilience` | Two tabs, blocked storage, an unreadable record |
 | `e2e/suite` | Switching apps, styles after switching, an app that fails to load |
+| `services/bff-stock/tests` | Cookie, refusals, renewal, origin check, throttling |
+| `e2e/server` | Staff sign-in screens, with the BFF stood in for |
 | `e2e/offline` | Server shut down and browser restarted, sales sent once, two tabs, a half-finished update |
 
 Automated checks don't replace a pass with a real screen reader and real phones. Neither has been done.

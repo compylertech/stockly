@@ -8,7 +8,14 @@ import { moduleParseIdleTimeout, shared } from "../../scripts/federation";
 export default defineConfig({
   base: "./",
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  server: { host: "127.0.0.1", port: 5174, strictPort: true, cors: true, origin: "http://127.0.0.1:5174" },
+  server: {
+    host: "127.0.0.1",
+    port: 5174,
+    strictPort: true,
+    cors: true,
+    origin: "http://127.0.0.1:5174",
+    proxy: { "/api/bff": { target: "http://127.0.0.1:4500", changeOrigin: false } },
+  },
   build: { target: "es2022", outDir: "../../dist/remotes/stockly", emptyOutDir: true },
   plugins: [
     react(),

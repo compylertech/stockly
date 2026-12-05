@@ -89,6 +89,8 @@ test("a till restarts with no server, sells, and syncs each sale once", async ()
   let page = await openTill();
   await cached(page);
   await sell(page, "Club Beer");
+  // The status already reads "0 waiting" before the sale is saved, so wait for the sale itself.
+  await expect(sales(page).filter({ hasText: "Sent" })).toHaveCount(1);
   await expect(status(page)).toContainText("Connected · 0 sales waiting");
 
   await closeTill();

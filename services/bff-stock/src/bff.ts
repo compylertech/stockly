@@ -1,0 +1,216 @@
+// The Stockly screens' own server. It signs people in against the core API and fetches what a screen needs.
+// It holds no rules: what someone may see or do is decided by the core API on every call.
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { cookie, open, readCookie, seal, type Session } from "./session.ts";
+
+export interface Config {
+  backendUrl: string;
+  tenant: string;
+  secret: string;
+  secureCookie: boolean;
+  sessionHours: number;
+  /** Take the caller's address from X-Forwarded-For. Only behind a proxy that sets it. */
+  trustProxy: boolean;
+}
+
+const FAILURES_ALLOWED = 10;
+const FAILURE_WINDOW_MS = 15 * 60_000;
+const STOCK_PAGE = 200;
+/** What the page may be told about a refused sign-in. Anything else stays on the server. */
+const SIGN_IN_REFUSALS: Record<string, string> = {
+  BAD_CREDENTIALS: "Wrong email or password.",
+  ACCOUNT_LOCKED: "Too many failed sign-ins. Try again later or reset your password.",
+  ACCOUNT_NOT_ACTIVE: "This account is no longer active.",
+};
+
+class Refusal extends Error {
+  status: number;
+  code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const signedOut = () => new Refusal(401, "SIGNED_OUT", "Sign in to continue.");
+const unavailable = () => new Refusal(502, "SERVER_UNAVAILABLE", "The server couldn't be reached. Try again shortly.");
+
+interface Reply {
+  status: number;
+  data: any;
+  code?: string;
+}
+
+export function createBff(config: Config, fetcher: typeof fetch = fetch, now: () => number = Date.now) {
+  const failures = new Map<string, number[]>();
+
+  async function core(method: string, path: string, options: { token?: string; body?: unknown } = {}): Promise<Reply> {
+    let response: Response;
+    try {
+      response = await fetcher(config.backendUrl + path, {
+        method,
+        headers: {
+          "content-type": "application/json",
+          "x-tenant-id": config.tenant,
+          ...(options.token && { authorization: "Bearer " + options.token }),
+        },
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      throw unavailable();
+    }
+    const body: any = await response.json().catch(() => null);
+    // Most replies are wrapped as {success, data, error}; a few return the thing itself.
+    const wrapped = body && typeof body === "object" && "success" in body;
+    return { status: response.status, data: wrapped ? body.data : body, code: body?.error?.code };
+  }
+
+  const toSession = (data: any, ends: number): Session => ({
+    access: data.accessToken,
+    refresh: data.refreshToken,
+    accessExpires: now() + Number(data.expiresIn) * 1000,
+    ends,
+  });
+
+  const setSession = (res: ServerResponse, session: Session) =>
+    res.setHeader("set-cookie", cookie(seal(session, config.secret), Math.max(0, Math.floor((session.ends - now()) / 1000)), config.secureCookie));
+  const clearSession = (res: ServerResponse) => res.setHeader("set-cookie", cookie("", 0, config.secureCookie));
+
+  async function refresh(res: ServerResponse, session: Session): Promise<Session> {
+    const reply = await core("POST", "/api/v1/auth/refresh", { body: { refreshToken: session.refresh } });
+    if (reply.status >= 500) throw unavailable();
+    if (reply.status !== 200 || !reply.data?.accessToken) {
+      clearSession(res);
+      throw signedOut();
+    }
+    const next = toSession({ ...reply.data, refreshToken: reply.data.refreshToken ?? session.refresh }, session.ends);
+    setSession(res, next);
+    return next;
+  }
+
+  /** A read made as the signed-in person, renewing their access when it has run out. */
+  async function asUser(req: IncomingMessage, res: ServerResponse, path: string): Promise<any> {
+    let session = open(readCookie(req.headers.cookie), config.secret, now());
+    if (!session) throw signedOut();
+    if (session.accessExpires - now() < 30_000) session = await refresh(res, session);
+    let reply = await core("GET", path, { token: session.access });
+    if (reply.status === 401) {
+      session = await refresh(res, session);
+      reply = await core("GET", path, { token: session.access });
+    }
+    if (reply.status === 401) {
+      clearSession(res);
+      throw signedOut();
+    }
+    if (reply.status === 403) throw new Refusal(403, "NOT_ALLOWED", "Your role doesn't allow that.");
+    if (reply.status !== 200) throw unavailable();
+    return reply.data;
+  }
+
+  const address = (req: IncomingMessage) =>
+    (config.trustProxy &&
+      String(req.headers["x-forwarded-for"] ?? "")
+        .split(",")
+        .at(-1)
+        ?.trim()) ||
+    req.socket.remoteAddress ||
+    "";
+
+  /** Slows guessing across many accounts from one place; the core API locks the single account. */
+  const recentFailures = (key: string) => (failures.get(key) ?? []).filter((at) => now() - at < FAILURE_WINDOW_MS);
+
+  async function body(req: IncomingMessage): Promise<any> {
+    let text = "";
+    for await (const chunk of req) {
+      text += chunk;
+      if (text.length > 4096) throw new Refusal(413, "TOO_LARGE", "That request is too large.");
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new Refusal(400, "BAD_REQUEST", "That request couldn't be read.");
+    }
+  }
+
+  /** A change must come from our own page: same origin, and sent as JSON, which a plain form cannot do. */
+  function requireOwnPage(req: IncomingMessage) {
+    const origin = req.headers.origin;
+    const host = req.headers["x-forwarded-host"] ?? req.headers.host;
+    let same = false;
+    try {
+      same = !!origin && new URL(origin).host === host;
+    } catch {
+      same = false;
+    }
+    if (!same && req.headers["sec-fetch-site"] !== "same-origin") throw new Refusal(403, "BAD_ORIGIN", "That request didn't come from this app.");
+    if (!req.headers["content-type"]?.startsWith("application/json")) throw new Refusal(415, "BAD_REQUEST", "Send JSON.");
+  }
+
+  async function signIn(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const key = address(req);
+    if (recentFailures(key).length >= FAILURES_ALLOWED) throw new Refusal(429, "TOO_MANY_ATTEMPTS", "Too many attempts. Try again in a few minutes.");
+    const { email, password } = (await body(req)) ?? {};
+    if (typeof email !== "string" || typeof password !== "string" || !email || !password)
+      throw new Refusal(400, "BAD_REQUEST", "Enter your email and password.");
+
+    const reply = await core("POST", "/api/v1/auth/login", { body: { email: email.trim(), password } });
+    if (reply.status !== 200 || !reply.data?.accessToken) {
+      const message = SIGN_IN_REFUSALS[reply.code ?? ""];
+      if (!message) throw unavailable();
+      failures.set(key, [...recentFailures(key), now()]);
+      throw new Refusal(401, reply.code!, message);
+    }
+    failures.delete(key);
+    const session = toSession(reply.data, now() + config.sessionHours * 3600_000);
+    const me = await core("GET", "/api/v1/workflows/auth/me", { token: session.access });
+    if (me.status !== 200) throw unavailable();
+    setSession(res, session);
+    return me.data;
+  }
+
+  async function signOut(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const session = open(readCookie(req.headers.cookie), config.secret, now());
+    clearSession(res);
+    // The cookie is gone either way; telling the core API is best effort.
+    if (session) await core("POST", "/api/v1/auth/logout", { token: session.access, body: { refreshToken: session.refresh } }).catch(() => {});
+    return { signedOut: true };
+  }
+
+  async function stock(req: IncomingMessage, res: ServerResponse) {
+    const data = await asUser(req, res, `/api/v1/inventory/stocks?size=${STOCK_PAGE}`);
+    const rows: any[] = Array.isArray(data) ? data : (data?.content ?? []);
+    return {
+      // Only what the screen shows: unit costs and ids stay behind.
+      rows: rows.map((r) => ({ sku: r.itemSku, name: r.itemName, location: r.locationName, onHand: r.onHand, available: r.available })),
+      more: rows.length >= STOCK_PAGE,
+    };
+  }
+
+  const routes: Record<string, (req: IncomingMessage, res: ServerResponse) => Promise<unknown>> = {
+    "GET /api/bff/health": async () => ({ ok: true }),
+    "POST /api/bff/sign-in": signIn,
+    "POST /api/bff/sign-out": signOut,
+    "GET /api/bff/me": (req, res) => asUser(req, res, "/api/v1/workflows/auth/me"),
+    "GET /api/bff/stock": stock,
+  };
+
+  return async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const reply = (status: number, data: unknown) => {
+      res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+      res.end(JSON.stringify(data));
+    };
+    try {
+      const route = routes[`${req.method} ${(req.url ?? "").split("?")[0]}`];
+      if (!route) return reply(404, { code: "NOT_FOUND", message: "No such address." });
+      reply(200, await route(req, res));
+    } catch (error) {
+      if (error instanceof Refusal) return reply(error.status, { code: error.code, message: error.message });
+      console.error(error);
+      reply(500, { code: "ERROR", message: "Something went wrong." });
+    }
+  };
+}

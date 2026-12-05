@@ -14,9 +14,12 @@ export default defineConfig(({ command }) => {
     name,
     entry: command === "serve" ? `http://127.0.0.1:${DEV_PORTS[name]}/remoteEntry.js` : `./remotes/${name}/remoteEntry.js`,
   });
+  // The Stockly BFF, when it is running (see scripts/dev.mjs).
+  const proxy = { "/api/bff": { target: "http://127.0.0.1:4500", changeOrigin: false } };
   return {
     base: "./",
-    server: { host: "127.0.0.1", port: 5173, strictPort: true },
+    server: { host: "127.0.0.1", port: 5173, strictPort: true, proxy },
+    preview: { proxy },
     build: { target: "es2022", outDir: "../../dist", emptyOutDir: true },
     plugins: [
       react(),

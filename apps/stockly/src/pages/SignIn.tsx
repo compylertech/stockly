@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, Building2, Globe, Plus } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { AppSwitcher } from "@stockly/ui";
 import { Avatar, Button, Logo, OrgMark, cx } from "../components/ui";
 import { activeUsers, roleOf } from "../lib/domain";
@@ -55,6 +55,11 @@ export function SignIn() {
                 <Button variant="outline" className="mt-4 w-full border-dashed" onClick={() => setCreating(true)}>
                   <Plus className="h-4 w-4" /> Create a workspace
                 </Button>
+                <p className="mt-5 text-center text-sm">
+                  <Link to="/server" className="font-medium text-primary-ink underline">
+                    Sign in with a staff account
+                  </Link>
+                </p>
               </>
             )}
           </div>
