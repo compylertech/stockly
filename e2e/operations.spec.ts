@@ -112,6 +112,49 @@ test("linen: move, write off with approval, receive and create a type", async ({
   expect(problems).toEqual([]);
 });
 
+test("linen cycle: to rooms, dirty, washed, back, then an approved write-off", async ({ page }) => {
+  const problems = watchConsole(page);
+  const dialog = page.getByRole("dialog");
+  await open(page, "Abena Ofori", "reusables");
+  const queen = page.getByRole("region", { name: "Bedsheet" }).getByRole("row", { name: /Queen/ });
+  const position = async () => {
+    const [clean, rooms, dirty, washing, damaged, lost, owned] = (await queen.locator("td").allInnerTexts()).slice(1).map(Number);
+    return { clean, rooms, dirty, washing, damaged, lost, owned };
+  };
+  const move = async (from: string, to: string, pieces: number, reason = "") => {
+    await page.getByRole("button", { name: "Move Bedsheet Queen" }).click();
+    await dialog.getByLabel("From").selectOption(from);
+    await dialog.getByLabel("To", { exact: true }).selectOption(to);
+    await dialog.getByLabel("Pieces").fill(String(pieces));
+    if (reason) await dialog.getByLabel("Reason (required)").fill(reason);
+    await dialog.getByRole("button", { name: reason ? "Send for approval" : "Record movement" }).click();
+    await expect(dialog).toBeHidden();
+  };
+  const start = await position();
+
+  await move("Clean store", "In rooms", 5);
+  expect(await position()).toEqual({ ...start, clean: start.clean - 5, rooms: start.rooms + 5 });
+  await move("In rooms", "Dirty", 5);
+  expect(await position()).toEqual({ ...start, clean: start.clean - 5, dirty: 5 });
+  await queen.getByRole("button", { name: "Wash all dirty (5)" }).click();
+  await expect(queen.getByRole("button", { name: "Return washed (5)" })).toBeVisible();
+  expect(await position()).toEqual({ ...start, clean: start.clean - 5, washing: 5 });
+  await queen.getByRole("button", { name: "Return washed (5)" }).click();
+  await expect(queen.getByRole("button", { name: /Return washed/ })).toHaveCount(0);
+  expect(await position()).toEqual(start);
+
+  // A write-off moves nothing until someone else approves it, and never changes what is owned.
+  await move("In rooms", "Lost (written off)", 2, "Torn in wash");
+  expect(await position()).toEqual(start);
+  await switchTo(page, "Efua Sarpong", "approvals");
+  const request = page.getByRole("listitem", { name: /Linen write-off: 2 pcs Bedsheet · Queen/ });
+  await request.getByRole("button", { name: "Approve" }).click();
+  await expect(request).toBeHidden();
+  await page.goto("/#/app/reusables");
+  expect(await position()).toEqual({ ...start, rooms: start.rooms - 2, lost: start.lost + 2 });
+  expect(problems).toEqual([]);
+});
+
 test("equipment: register, update and retire", async ({ page }) => {
   const problems = watchConsole(page);
   const dialog = page.getByRole("dialog");

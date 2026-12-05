@@ -124,6 +124,16 @@ test("rejecting asks for a note; your own request cannot be decided", async ({ p
 test("record a recipe sale with a preview", async ({ page }) => {
   const problems = watchConsole(page);
   await open(page, "Esi Owusu");
+  const onHand = async () => {
+    await page.goto("/#/app/stock");
+    const out: Record<string, number> = {};
+    for (const sku of ["KIT-RICE", "KIT-OIL", "KIT-TOM"]) {
+      await page.getByLabel("Search").fill(sku);
+      out[sku] = Number((await page.getByRole("row", { name: new RegExp(sku) }).locator("td").nth(4).innerText()).replace(/[^\d.]/g, ""));
+    }
+    return out;
+  };
+  const before = await onHand();
   await page.goto("/#/app/recipes");
   await page.getByRole("row", { name: /Jollof rice/ }).getByRole("button", { name: "Record sale" }).click();
   const dialog = page.getByRole("dialog");
@@ -133,6 +143,11 @@ test("record a recipe sale with a preview", async ({ page }) => {
   await dialog.getByRole("button", { name: "Record sale" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("row", { name: /Tomato stew/ })).toContainText("Awaiting activation");
+  // Four portions come out of stock: 0.15 kg rice, 0.02 L oil and 0.08 kg tomatoes each.
+  const after = await onHand();
+  expect(before["KIT-RICE"] - after["KIT-RICE"]).toBeCloseTo(0.6, 3);
+  expect(before["KIT-OIL"] - after["KIT-OIL"]).toBeCloseTo(0.08, 3);
+  expect(before["KIT-TOM"] - after["KIT-TOM"]).toBeCloseTo(0.32, 3);
   expect(problems).toEqual([]);
 });
 

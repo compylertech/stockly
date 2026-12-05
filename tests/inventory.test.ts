@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { createActions, type Actions } from "../src/lib/actions";
-import { balanceAt, onHand, type WorkspaceState } from "../src/lib/domain";
-import { monthCounts, stockRows, theoreticalVsActual } from "../src/lib/inventory";
-import { DEMO_WORKSPACES, buildWorkspace } from "../src/templates";
+import { createActions, type Actions } from "@/lib/actions";
+import { balanceAt, onHand, type WorkspaceState } from "@/lib/domain";
+import { monthCounts, stockRows, theoreticalVsActual } from "@/lib/inventory";
+import { DEMO_WORKSPACES, buildWorkspace } from "@/templates";
 
 let state: WorkspaceState;
 let a: Actions;
