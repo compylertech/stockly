@@ -1,0 +1,48 @@
+import { type ReactNode } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { pageAccess, type Page } from "./lib/domain";
+import { useStore } from "./lib/store";
+import { Approvals } from "./pages/Approvals";
+import { Counts } from "./pages/counts/Counts";
+import { Assets } from "./pages/assets/Assets";
+import { NotBuilt } from "./pages/NotBuilt";
+import { Overview } from "./pages/Overview";
+import { Recipes } from "./pages/recipes/Recipes";
+import { Reusables } from "./pages/reusables/Reusables";
+import { Rooms } from "./pages/rooms/Rooms";
+import { Stock } from "./pages/stock/Stock";
+import { Settings } from "./pages/settings/Settings";
+import { SignIn } from "./pages/SignIn";
+
+const PAGES: [Page, ReactNode][] = [
+  ["dashboard", <Overview />],
+  ["stock", <Stock />],
+  ["recipes", <Recipes />],
+  ["reusables", <Reusables />],
+  ["checklists", <Rooms />],
+  ["assets", <Assets />],
+  ["counts", <Counts />],
+  ["approvals", <Approvals />],
+  ["reports", <NotBuilt page="reports" />],
+  ["settings", <Settings />],
+];
+
+/** Signed out goes to sign-in; a page the user may not see goes to Overview. */
+function Guard({ page, children }: { page: Page; children: ReactNode }) {
+  const { s, me } = useStore();
+  if (!s || !me) return <Navigate to="/" replace />;
+  if (!pageAccess(s, me)[page]) return <Navigate to="/app/dashboard" replace />;
+  return children;
+}
+
+export function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<SignIn />} />
+      {PAGES.map(([page, element]) => (
+        <Route key={page} path={`/app/${page}`} element={<Guard page={page}>{element}</Guard>} />
+      ))}
+      <Route path="*" element={<Navigate to="/app/dashboard" replace />} />
+    </Routes>
+  );
+}

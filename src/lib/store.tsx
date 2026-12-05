@@ -1,0 +1,166 @@
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createActions, type Actions } from "./actions";
+import { hasPerm, roleOf, setFormat, type Permission, type User, type WorkspaceState } from "./domain";
+import { lastWorkspace, loadIndex, loadState, rememberWorkspace, removeState, saveIndex, saveState } from "./persist";
+import { newWorkspace, resetToSample, type NewWorkspace } from "./workspace";
+import { type WorkspaceRef } from "../templates";
+
+type ToastTone = "ok" | "err";
+
+interface Store {
+  workspaces: WorkspaceRef[];
+  /** The open workspace, if any. */
+  s: WorkspaceState | null;
+  me: User | null;
+  a: Actions;
+  openWorkspace(id: string): void;
+  leaveWorkspace(): void;
+  createWorkspace(input: NewWorkspace): void;
+  resetWorkspace(): void;
+  deleteWorkspace(): void;
+  toast(text: string, tone?: ToastTone): void;
+}
+
+const StoreContext = createContext<Store | null>(null);
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [workspaces, setWorkspaces] = useState(loadIndex);
+  const [state, setState] = useState<WorkspaceState | null>(() => {
+    const last = lastWorkspace();
+    const ref = last ? loadIndex().find((w) => w.id === last) : undefined;
+    if (!ref) return null;
+    const loaded = loadState(ref);
+    setFormat(loaded.cfg);
+    return loaded;
+  });
+  const [notice, setNotice] = useState<{ text: string; tone: ToastTone; key: number } | null>(null);
+
+  // Actions read through a ref so two in a row see each other's changes.
+  const current = useRef(state);
+  current.current = state;
+
+  const show = useCallback((next: WorkspaceState | null) => {
+    if (next) setFormat(next.cfg);
+    current.current = next;
+    setState(next);
+  }, []);
+
+  const updateIndex = useCallback((change: (index: WorkspaceRef[]) => WorkspaceRef[]) => {
+    setWorkspaces((index) => {
+      const next = change(index);
+      if (next !== index) saveIndex(next);
+      return next;
+    });
+  }, []);
+
+  const commit = useCallback(
+    (next: WorkspaceState) => {
+      current.current = next;
+      setState(next);
+      saveState(next);
+      // Keep the workspace picker's name and badge in step.
+      updateIndex((index) => {
+        const entry = index.find((w) => w.id === next.cfg.id);
+        if (!entry || (entry.name === next.cfg.name && entry.short === next.cfg.short)) return index;
+        return index.map((w) => (w.id === next.cfg.id ? { ...w, name: next.cfg.name, short: next.cfg.short } : w));
+      });
+    },
+    [updateIndex],
+  );
+
+  const actions = useMemo(() => createActions(() => current.current!, commit), [commit]);
+
+  const openWorkspace = useCallback(
+    (id: string) => {
+      const ref = workspaces.find((w) => w.id === id);
+      if (!ref) return;
+      show(loadState(ref));
+      rememberWorkspace(id);
+    },
+    [workspaces, show],
+  );
+
+  const leaveWorkspace = useCallback(() => {
+    if (current.current) saveState({ ...current.current, cur: null });
+    show(null);
+    rememberWorkspace("");
+  }, [show]);
+
+  const createWorkspace = useCallback(
+    (input: NewWorkspace) => {
+      const { ref, state: created } = newWorkspace(input);
+      updateIndex((index) => [...index, ref]);
+      saveState(created);
+      show(created);
+      rememberWorkspace(ref.id);
+    },
+    [show, updateIndex],
+  );
+
+  const resetWorkspace = useCallback(() => {
+    const open = current.current;
+    const ref = open && workspaces.find((w) => w.id === open.cfg.id);
+    if (!open || !ref) return;
+    const next = resetToSample(open, ref);
+    setFormat(next.cfg);
+    commit(next);
+  }, [workspaces, commit]);
+
+  const deleteWorkspace = useCallback(() => {
+    const open = current.current;
+    if (!open) return;
+    updateIndex((index) => index.filter((w) => w.id !== open.cfg.id));
+    removeState(open.cfg.id);
+    show(null);
+    rememberWorkspace("");
+  }, [show, updateIndex]);
+
+  const toast = useCallback((text: string, tone: ToastTone = "ok") => {
+    const key = Date.now();
+    setNotice({ text, tone, key });
+    setTimeout(() => setNotice((n) => (n?.key === key ? null : n)), 3800);
+  }, []);
+
+  const me = (state?.cur && state.users.find((u) => u.id === state.cur && u.active !== false)) || null;
+
+  return (
+    <StoreContext.Provider
+      value={{ workspaces, s: state, me, a: actions, openWorkspace, leaveWorkspace, createWorkspace, resetWorkspace, deleteWorkspace, toast }}
+    >
+      {children}
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-5 z-[100] flex justify-center px-4">
+        {notice && (
+          <div
+            className={`pointer-events-auto max-w-md rounded-lg border px-4 py-3 text-sm ${
+              notice.tone === "ok" ? "border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]" : "border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]"
+            }`}
+          >
+            {notice.text}
+          </div>
+        )}
+      </div>
+    </StoreContext.Provider>
+  );
+}
+
+export function useStore(): Store {
+  const store = useContext(StoreContext);
+  if (!store) throw new Error("StoreProvider missing");
+  return store;
+}
+
+/** The open workspace and signed-in user. Only for pages behind the route guard. */
+export function useWs() {
+  const store = useStore();
+  const s = store.s!;
+  const me = store.me!;
+  return {
+    s,
+    me,
+    a: store.a,
+    toast: store.toast,
+    L: s.cfg.labels,
+    can: (perm: Permission) => hasPerm(s, me, perm),
+    role: roleOf(s, me.role),
+  };
+}

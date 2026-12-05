@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f6f7f9;
+  --card: #ffffff;
+  --foreground: #101828;
+  --muted: #f2f4f7;
+  --muted-foreground: #667085;
+  --border: #eaecf0;
+  --primary: #0f6e6e;
+  --primary-ink: #0b5454;
+  --primary-soft: #e6f4f3;
+  --primary-foreground: #ffffff;
+  --accent: #3cb4a8;
+  --secondary: #f2f4f7;
+  --secondary-foreground: #344054;
+  --success: #067647;
+  --danger: #d92d20;
+  --pill-success-bg: #ecfdf3;
+  --pill-success-fg: #067647;
+  --pill-warning-bg: #fffaeb;
+  --pill-warning-fg: #b54708;
+  --pill-danger-bg: #fef3f2;
+  --pill-danger-fg: #d92d20;
+  --pill-info-bg: #eff4ff;
+  --pill-info-fg: #175cd3;
+  --pill-neutral-bg: #f2f4f7;
+  --pill-neutral-fg: #475467;
+  --chart-1: #0b8f86;
+  --chart-2: #e0621f;
+  --chart-3: #6a4ce2;
+  --chart-4: #d28e05;
+  --radius: 0.5rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-size: 14px;
+    font-feature-settings: "cv11", "ss01", "ss03";
+    -webkit-font-smoothing: antialiased;
+  }
+  button:not(:disabled),
+  select:not(:disabled),
+  [role="tab"] {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .card-elevated {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+  }
+  .card-elevated-sm {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--muted-foreground);
+  }
+}
+
+@utility font-display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
