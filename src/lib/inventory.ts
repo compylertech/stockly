@@ -9,6 +9,7 @@ import {
   moveType,
   onHand,
   round3,
+  standingMoves,
   type Count,
   type Item,
   type Move,
@@ -93,7 +94,7 @@ export function theoreticalVsActual(s: WorkspaceState, days: number): VarianceRo
   return ingredients.flatMap((id) => {
     const item = itemById(s, id);
     if (!item) return [];
-    const moves = s.mv.filter((m) => m.item === id && m.status === "posted" && m.ts >= since);
+    const moves = standingMoves(s).filter((m) => m.item === id && m.status === "posted" && m.ts >= since);
     const sum = (list: Move[]) => round3(list.reduce((n, m) => n + m.qty, 0));
     const recipes = sum(moves.filter((m) => m.type === "recipe"));
     // Anything else that leaves stock; conversions, counts and transfers are not "use".

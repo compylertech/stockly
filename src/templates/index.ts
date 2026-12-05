@@ -34,6 +34,8 @@ export const DEMO_WORKSPACES: WorkspaceRef[] = [
   { id: "volta", name: "Volta Distribution Ltd", short: "VD", template: "warehouse" },
 ];
 
+export const isDemoWorkspace = (id: string): boolean => DEMO_WORKSPACES.some((d) => d.id === id);
+
 /** Bump to refresh demo workspaces already stored in a browser. */
 export const SAMPLE_REVISION = 7;
 

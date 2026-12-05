@@ -5,12 +5,14 @@ import { Avatar, Button, Checkbox, Dialog, Field, FormError, Input, Pager, Pill,
 import { useRun } from "../../components/useRun";
 import { PERMISSIONS, activeUsers, roleOf, type User } from "../../lib/domain";
 import { useWs } from "../../lib/store";
+import { isDemoWorkspace } from "../../templates";
 
 export function Team() {
   const { s, me, a, can } = useWs();
   const run = useRun();
   const navigate = useNavigate();
   const readOnly = !can("settings.manage");
+  const demo = isDemoWorkspace(s.cfg.id);
   const [editing, setEditing] = useState<User | "new" | null>(null);
   const [showAll, setShowAll] = useState(false);
   const people = showAll ? s.users : activeUsers(s);
@@ -53,7 +55,7 @@ export function Team() {
               ) : (
                 <Pill tone="neutral">No access</Pill>
               )}
-              {/* Only administrators may edit, remove access or switch user. */}
+              {/* Only administrators may edit or remove access, and switch user in a demo. */}
               {!readOnly && (
                 <div className="flex flex-wrap gap-1">
                   <Button size="sm" variant="ghost" onClick={() => setEditing(u)}>
@@ -64,13 +66,12 @@ export function Team() {
                       {active ? "Remove access" : "Restore access"}
                     </Button>
                   )}
-                  {u.id !== me.id && active && (
+                  {demo && u.id !== me.id && active && (
                     <Button
                       size="sm"
                       variant="ghost"
                       onClick={() => {
-                        a.signIn(u.id);
-                        navigate("/app/dashboard");
+                        if (run(a.switchUser(u.id))) navigate("/app/dashboard");
                       }}
                     >
                       Switch to

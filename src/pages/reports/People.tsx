@@ -1,7 +1,7 @@
 import { ArrowLeft, CircleCheck, TriangleAlert } from "lucide-react";
 import { Columns, Kpi, Legend, Ranked, SERIES } from "../../components/charts";
 import { Avatar, Button, Empty, Pager, Pill, Section, Td, Th, cx, usePaged } from "../../components/ui";
-import { fRel, fdt, fq, itemById, money, moveType, roleOf } from "../../lib/domain";
+import { fRel, fdt, fq, itemById, money, moveType, roleOf, standingMoves } from "../../lib/domain";
 import {
   ACCURACY_TARGET,
   ACTIVITY_KINDS,
@@ -138,7 +138,7 @@ export function PersonReport({ f, userId, onBack }: { f: Filters; userId: string
     color: SERIES[kind],
     values: f.buckets.map((b) => entries.filter((a) => a.ts >= b.t0 && a.ts < b.t1 && activityKind(a.action) === kind).length),
   })).filter((x) => x.values.some(Boolean));
-  const moves = s.mv.filter((m) => m.actor === userId && m.ts >= f.range.t0 && m.ts < f.range.t1);
+  const moves = standingMoves(s).filter((m) => m.actor === userId && m.ts >= f.range.t0 && m.ts < f.range.t1);
   const byType = new Map<string, { entries: number; value: number }>();
   for (const m of moves.filter((x) => x.status === "posted")) {
     const row = byType.get(m.type) ?? { entries: 0, value: 0 };

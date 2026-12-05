@@ -177,6 +177,8 @@ export interface Move {
   writeOff?: boolean;
   /** The space the stock went into. */
   space?: string;
+  /** Id of the movement this one cancels. */
+  reverses?: string;
 }
 
 export interface RType {
@@ -369,7 +371,8 @@ export const ADJUST_TYPE: MoveType = { key: "adjust", label: "Count adjustment",
 export const RECIPE_TYPE: MoveType = { key: "recipe", label: "Used by recipe sales", perm: "stock.use", from: true };
 export const KIT_USE_TYPE: MoveType = { key: "kit-use", label: "Used in kits", perm: "stock.use", from: true };
 export const KIT_MAKE_TYPE: MoveType = { key: "kit-make", label: "Kits assembled", perm: "stock.use", to: true };
-const ENGINE_TYPES = [ADJUST_TYPE, RECIPE_TYPE, KIT_USE_TYPE, KIT_MAKE_TYPE];
+export const REVERSAL_TYPE: MoveType = { key: "reversal", label: "Reversal", perm: "stock.use", approval: "always", reason: true };
+const ENGINE_TYPES = [ADJUST_TYPE, RECIPE_TYPE, KIT_USE_TYPE, KIT_MAKE_TYPE, REVERSAL_TYPE];
 
 // ---------------------------------------------------------------------------
 // Formatting (follows the open workspace's locale, time zone and currency)
@@ -498,6 +501,40 @@ export const needsApproval = (type: MoveType, qty: number): boolean => (type.app
 // ---------------------------------------------------------------------------
 // Projections
 // ---------------------------------------------------------------------------
+
+/** The reversal of a movement that is waiting or approved. */
+export const reversalOf = (s: WorkspaceState, id: string): Move | undefined => s.mv.find((m) => m.reverses === id && m.status !== "rejected");
+
+/**
+ * Movements that still count as having happened: neither a reversal nor reversed.
+ * Balances use every posted movement; figures about use and loss use these.
+ */
+export function standingMoves(s: WorkspaceState): Move[] {
+  const undone = new Set(s.mv.filter((m) => m.reverses && m.status === "posted").map((m) => m.reverses));
+  return s.mv.filter((m) => !m.reverses && !undone.has(m.id));
+}
+
+/**
+ * Whether this person may ask to reverse a movement. Count adjustments are put
+ * right by counting again, and recipe and kit entries only make sense together.
+ */
+export function mayReverse(s: WorkspaceState, user: User, move: Move): boolean {
+  if (move.status !== "posted" || [ADJUST_TYPE, RECIPE_TYPE, KIT_USE_TYPE, KIT_MAKE_TYPE, REVERSAL_TYPE].some((t) => t.key === move.type)) return false;
+  if (reversalOf(s, move.id)) return false;
+  const item = itemById(s, move.item);
+  return !!item && (hasPerm(s, user, "approval.decide") || canMoveItem(s, user, item, moveType(s, move.type)));
+}
+
+/** A stock count taken since the movement, which may already have corrected it. */
+export const countedSince = (s: WorkspaceState, move: Move): Count | undefined =>
+  s.counts.find(
+    (c) =>
+      (c.kind ?? "stock") === "stock" &&
+      c.status !== "Draft" &&
+      c.ts > move.ts &&
+      (c.loc === move.from || c.loc === move.to) &&
+      c.lines.some((l) => l.item === move.item && l.batch === move.batch),
+  );
 
 /** Posted balances keyed `item|location|batch`. */
 export type Balances = Map<string, number>;
@@ -765,7 +802,9 @@ export const equipmentPlaces = (s: WorkspaceState): string[] => [
 
 /** Stock put into a space, newest first. Rejected requests never arrived. */
 export const spaceSupplies = (s: WorkspaceState, spaceId: string): Move[] =>
-  s.mv.filter((m) => m.space === spaceId && m.status !== "rejected").sort((a, b) => b.ts - a.ts || b.no - a.no);
+  standingMoves(s)
+    .filter((m) => m.space === spaceId && m.status !== "rejected")
+    .sort((a, b) => b.ts - a.ts || b.no - a.no);
 
 /** Takes stock out of a store without delivering it to another one. */
 export const leavesStore = (type: MoveType): boolean => !!type.from && !type.to;

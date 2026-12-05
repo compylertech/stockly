@@ -17,6 +17,7 @@ import {
   type Retirement,
   spaceName,
   unitCost,
+  countedSince,
 } from "../lib/domain";
 import { useWs } from "../lib/store";
 import { AppLayout } from "../layouts/AppLayout";
@@ -32,25 +33,33 @@ interface Request {
   value: number | null;
   where: string;
   reason: string;
+  warning?: string;
 }
 
 export function Approvals() {
   const { s, me, a, toast, L } = useWs();
   const [rejecting, setRejecting] = useState<Request | null>(null);
 
+  const typeName = (m: Move) => {
+    const original = m.reverses ? s.mv.find((x) => x.id === m.reverses) : undefined;
+    return original ? `Reversal of ${moveType(s, original.type).label.toLowerCase()} #${original.no}` : moveType(s, m.type).label;
+  };
   const fromMove = (m: Move): Request => {
     const item = itemById(s, m.item)!;
+    const original = m.reverses ? s.mv.find((x) => x.id === m.reverses) : undefined;
+    const counted = original && countedSince(s, original);
     return {
       kind: "m",
       id: m.id,
       ts: m.ts,
       actor: m.actor,
-      type: moveType(s, m.type).label + (m.type === "adjust" ? (m.to ? " · increase" : " · decrease") : ""),
+      type: typeName(m) + (m.type === "adjust" ? (m.to ? " · increase" : " · decrease") : ""),
       what: `${item.name}${m.batch ? ` · ${m.batch}` : ""}`,
       qty: `${fq(m.qty)} ${item.unit}`,
       value: m.qty * unitCost(s, item.id),
       where: locationName(s, m.from || m.to) + (m.space ? ` → ${spaceName(s, m.space)}` : ""),
       reason: m.reason,
+      warning: counted ? `Counted since the original entry (${counted.no}). Check the count hasn't already corrected it.` : undefined,
     };
   };
   const fromEvent = (e: REvent): Request => ({
@@ -85,7 +94,7 @@ export function Approvals() {
   ].sort((x, y) => x.ts - y.ts);
   const stockLabel = (r: Move | REvent) =>
     "type" in r
-      ? `${moveType(s, r.type).label} · ${itemById(s, r.item)!.name}`
+      ? `${typeName(r)} · ${itemById(s, r.item)!.name}`
       : `${L.reusable} ${r.from === NEW_STOCK ? "found in count" : "write-off"} · ${reusableName(s, r.item)}`;
   const decided = [
     ...([...s.mv, ...s.revents] as (Move | REvent)[]).filter((r) => r.decidedAt && r.approver).map((r) => ({ ...r, label: stockLabel(r) })),
@@ -103,8 +112,8 @@ export function Approvals() {
     <AppLayout title="Approvals" eyebrow="Separation of duties">
       <div className="space-y-8">
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Write-offs, count corrections, equipment retirements and anything over an approval limit take effect only after someone other than the person who
-          raised them approves. Rejected requests change nothing.
+          Write-offs, count corrections, reversals, equipment retirements and anything over an approval limit take effect only after someone other than the
+          person who raised them approves. Rejected requests change nothing.
         </p>
 
         <Section title="Waiting for review" sub={`${waiting.length} request${waiting.length === 1 ? "" : "s"}`}>
@@ -129,6 +138,7 @@ export function Approvals() {
                           {r.value !== null && <span className="text-muted-foreground"> · value {money(r.value)}</span>}
                         </div>
                         {r.reason && <p className="mt-1 text-sm text-muted-foreground">“{r.reason}”</p>}
+                        {r.warning && <p className="mt-1 text-sm text-[#B54708]">{r.warning}</p>}
                         <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
                           <Avatar name={userName(s, r.actor)} size={20} /> Raised by {userName(s, r.actor)}
                         </div>

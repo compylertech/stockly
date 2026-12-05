@@ -1,7 +1,7 @@
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { Columns, Kpi, Legend, Ranked, SERIES, ShareBar, Trend } from "../../components/charts";
 import { Avatar, Button, Pager, Pill, Section, Td, Th, cx, usePaged } from "../../components/ui";
-import { fq, money, onHand, userName } from "../../lib/domain";
+import { fq, money, onHand, userName, standingMoves } from "../../lib/domain";
 import {
   ACCURACY_TARGET,
   LOSS_RATE_WARN,
@@ -134,7 +134,7 @@ export function TeamReport({ f, dept, onBack, openPerson }: { f: Filters; dept: 
   ];
 
   const recorders = new Map<string, { entries: number; used: number; written: number }>();
-  for (const m of s.mv) {
+  for (const m of standingMoves(s)) {
     if (m.ts < f.range.t0 || m.ts >= f.range.t1 || moveDept(s, m) !== dept || (!f.oversight && m.actor !== me.id)) continue;
     const row = recorders.get(m.actor) ?? { entries: 0, used: 0, written: 0 };
     row.entries++;

@@ -7,6 +7,7 @@ import {
   NEW_STOCK,
   PERMISSIONS,
   RECIPE_TYPE,
+  REVERSAL_TYPE,
   balanceAt,
   balances,
   canMoveItem,
@@ -56,7 +57,11 @@ import {
   maySupply,
   supplyItems,
   supplyType,
+  mayReverse,
+  reversalOf,
+  standingMoves,
 } from "./domain";
+import { isDemoWorkspace } from "../templates";
 
 export interface Result {
   ok: boolean;
@@ -182,6 +187,19 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
         audit(d, "Signed in", d.users.find((u) => u.id === userId)!.name);
       });
     },
+    /** Act as someone else without signing in as them. Only the demo workspaces allow it. */
+    switchUser(userId: string): Result {
+      const s = get();
+      if (!isDemoWorkspace(s.cfg.id)) return refuse("Switching user is only available in the demo workspaces. Sign out instead.");
+      if (!can("settings.manage")) return refuse("Only an administrator can switch user.");
+      const user = s.users.find((u) => u.id === userId && u.active !== false);
+      if (!user) return refuse("That person has no access.");
+      mutate((d) => {
+        audit(d, "Switched user", `to ${user.name}`);
+        d.cur = user.id;
+      });
+      return done(`You're now acting as ${user.name}.`);
+    },
     signOut(): void {
       mutate((d) => {
         d.cur = null;
@@ -212,10 +230,13 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
 
       const ref = input.ref.trim();
       if (ref) {
-        const used = s.mv.find((m) => m.ref.toLowerCase() === ref.toLowerCase() && refFamily(m.type) === refFamily(input.type) && m.status !== "rejected");
+        // A reversed entry gives up its reference, so the correct one can be recorded.
+        const used = standingMoves(s).find(
+          (m) => m.ref.toLowerCase() === ref.toLowerCase() && refFamily(m.type) === refFamily(input.type) && m.status !== "rejected",
+        );
         if (used) return refuse(`Reference ${ref} was already recorded as #${used.no}. Not posted again.`);
       }
-      const repeat = s.mv.find(
+      const repeat = standingMoves(s).find(
         (m) =>
           m.type === input.type &&
           m.item === item.id &&
@@ -265,6 +286,47 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
           ? `#${no} sent for approval. Stock stays unchanged until an independent reviewer approves.`
           : `Posted #${no}: ${type.label.toLowerCase()} ${fq(qty)} ${item.unit} ${item.name}.`,
       );
+    },
+
+    /** Cancel a wrong entry with an opposite one, once another person approves. The original stays. */
+    reverseMove(moveId: string, reason: string): Result {
+      const s = get();
+      const move = s.mv.find((m) => m.id === moveId);
+      if (!move) return refuse("Unknown movement.");
+      const waiting = reversalOf(s, move.id);
+      if (waiting) return refuse(waiting.status === "pending" ? "A reversal is already waiting for approval." : "That movement is already reversed.");
+      if (!mayReverse(s, me(), move)) return refuse("You can't reverse this movement.");
+      const why = reason.trim();
+      if (!why) return refuse("Say what was wrong with the entry.");
+      const item = itemById(s, move.item)!;
+      if (move.to && balanceAt(s, move.item, move.to, move.batch) < move.qty)
+        return refuse(
+          `Only ${fq(balanceAt(s, move.item, move.to, move.batch))} ${item.unit} is left at ${locationName(s, move.to)}, so this can't be reversed. Count the stock instead.`,
+        );
+      let no = 0;
+      mutate((d) => {
+        no = ++d.seq;
+        d.mv.push({
+          id: "m" + no,
+          no,
+          ts: Date.now(),
+          actor: d.cur!,
+          type: REVERSAL_TYPE.key,
+          item: move.item,
+          qty: move.qty,
+          from: move.to,
+          to: move.from,
+          batch: move.batch,
+          expiry: "",
+          ref: `REV-${move.no}`,
+          reason: why,
+          status: "pending",
+          approver: "",
+          reverses: move.id,
+        });
+        audit(d, "Requested reversal", `#${no} of #${move.no} ${item.name} ${fq(move.qty)} ${item.unit} — ${why}`);
+      });
+      return done(`Reversal of #${move.no} sent for approval. Stock stays unchanged until someone else approves.`);
     },
 
     /** `kind` "m" is a stock movement, "r" a reusable event, "a" an equipment retirement. */

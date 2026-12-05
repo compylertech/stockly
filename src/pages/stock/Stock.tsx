@@ -19,11 +19,15 @@ import {
   type Tone,
   spaceName,
   unitCost,
+  mayReverse,
+  reversalOf,
+  type Move,
 } from "../../lib/domain";
 import { moveSign, stockRows } from "../../lib/inventory";
 import { useWs } from "../../lib/store";
 import { AppLayout } from "../../layouts/AppLayout";
 import { ItemDialog } from "./ItemDialog";
+import { ReverseDialog } from "./ReverseDialog";
 
 const TABS = ["onhand", "ledger", "catalogue"] as const;
 type Tab = (typeof TABS)[number];
@@ -42,6 +46,8 @@ export function Stock() {
   const [statusFilter, setStatusFilter] = useState("");
   const [moving, setMoving] = useState<{ item?: string; type?: string } | null>(null);
   const [editing, setEditing] = useState<Item | "new" | null>(null);
+
+  const [reversing, setReversing] = useState<Move | null>(null);
 
   const matches = (text: string, itemDept: string) => (!dept || itemDept === dept) && text.toLowerCase().includes(query.trim().toLowerCase());
   const onHandRows = stockRows(s)
@@ -237,7 +243,7 @@ export function Stock() {
               )}
 
               {tab === "ledger" && (
-                <table className="w-full min-w-[1000px]">
+                <table className="w-full min-w-[1080px]">
                   <thead className="bg-[#FCFCFD]">
                     <tr>
                       <Th>No.</Th>
@@ -249,12 +255,15 @@ export function Stock() {
                       <Th>Reference</Th>
                       <Th>By</Th>
                       <Th>Status</Th>
+                      <Th />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {ledgerPage.rows.map((m) => {
                       const item = itemById(s, m.item)!;
                       const [label, tone] = STATUS[m.status];
+                      const reversal = reversalOf(s, m.id);
+                      const original = m.reverses ? s.mv.find((x) => x.id === m.reverses) : undefined;
                       return (
                         <tr key={m.id} className="hover:bg-[#FCFCFD]">
                           <Td className="font-mono text-xs text-muted-foreground">#{m.no}</Td>
@@ -262,6 +271,7 @@ export function Stock() {
                           <Td>
                             <Pill tone="neutral" dot={false}>
                               {moveType(s, m.type).label}
+                              {original ? ` of #${original.no}` : ""}
                             </Pill>
                             {m.reason && <div className="mt-1 max-w-[220px] text-xs text-muted-foreground">{m.reason}</div>}
                           </Td>
@@ -287,6 +297,18 @@ export function Stock() {
                           </Td>
                           <Td>
                             <Pill tone={tone}>{label}</Pill>
+                            {reversal && (
+                              <div className="mt-1 whitespace-nowrap text-xs text-muted-foreground">
+                                {reversal.status === "posted" ? "Reversed" : "Reversal waiting"} · #{reversal.no}
+                              </div>
+                            )}
+                          </Td>
+                          <Td right>
+                            {mayReverse(s, me, m) && (
+                              <Button size="sm" variant="ghost" onClick={() => setReversing(m)} aria-label={`Reverse #${m.no}`}>
+                                Reverse
+                              </Button>
+                            )}
                           </Td>
                         </tr>
                       );
@@ -364,6 +386,7 @@ export function Stock() {
         </div>
       </div>
       {moving && <MoveDialog itemId={moving.item} type={moving.type} onClose={() => setMoving(null)} />}
+      {reversing && <ReverseDialog move={reversing} onClose={() => setReversing(null)} />}
       {editing && <ItemDialog item={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
     </AppLayout>
   );

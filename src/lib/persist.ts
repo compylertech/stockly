@@ -1,7 +1,7 @@
 // Browser persistence. Everything that touches localStorage is here.
 import { STATE_VERSION, type WorkspaceState } from "./domain";
 import { migrate } from "./migrate";
-import { DEMO_WORKSPACES, SAMPLE_REVISION, buildWorkspace, type WorkspaceRef } from "../templates";
+import { DEMO_WORKSPACES, SAMPLE_REVISION, isDemoWorkspace, buildWorkspace, type WorkspaceRef } from "../templates";
 
 const INDEX_KEY = "stockly-index-v2";
 const LAST_KEY = "stockly-last-ws";
@@ -71,7 +71,7 @@ function backUp(id: string): void {
 
 export function loadState(ref: WorkspaceRef): WorkspaceState {
   const stored = read<WorkspaceState>(stateKey(ref.id)) ?? memory.get(ref.id);
-  const demo = DEMO_WORKSPACES.some((d) => d.id === ref.id);
+  const demo = isDemoWorkspace(ref.id);
   if (stored && stored.v === STATE_VERSION && !(demo && stored.sampleRev !== SAMPLE_REVISION)) return migrate(stored);
 
   // Missing, outdated or a demo with newer sample data: rebuild, keeping who was signed in.

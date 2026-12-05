@@ -10,6 +10,7 @@ import {
   onHand,
   roleOf,
   round3,
+  standingMoves,
   type Move,
   type REvent,
   type Retirement,
@@ -151,7 +152,7 @@ export const isShortfall = (m: Move) => m.type === "adjust" && !!m.from;
 
 /** Posted movements in the period for one department ("" for all). */
 export const postedMoves = (s: WorkspaceState, range: Range, dept = ""): Move[] =>
-  s.mv.filter((m) => m.status === "posted" && within(m.ts, range) && (!dept || moveDept(s, m) === dept));
+  standingMoves(s).filter((m) => m.status === "posted" && within(m.ts, range) && (!dept || moveDept(s, m) === dept));
 
 export interface Totals {
   received: number;
@@ -350,7 +351,7 @@ export function departmentStats(s: WorkspaceState, range: Range) {
 
 export function personStats(s: WorkspaceState, user: User, range: Range, records = approvalRecords(s)) {
   const entries = s.audit.filter((a) => a.actor === user.id && within(a.ts, range));
-  const moves = s.mv.filter((m) => m.actor === user.id && within(m.ts, range));
+  const moves = standingMoves(s).filter((m) => m.actor === user.id && within(m.ts, range));
   const posted = moves.filter((m) => m.status === "posted");
   const requests = moves.filter((m) => classify(s, m) === "writeOff");
   const decided = records.filter((r) => r.approver === user.id && r.decidedAt && within(r.decidedAt, range));

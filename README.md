@@ -100,7 +100,9 @@ Where the PRD and the reference build disagree, the PRD wins:
 
 One place the reference wins: approvers see every department in Recent movements. The PRD limits this to people who can act on all departments, which would leave the General Manager's list empty.
 
-Also changed: resetting a workspace needs its name typed, like deleting it; "Switch to" on the Team tab is shown only to administrators; renaming a department also updates recipes; a resumed count draft can be submitted after a reload; filtering a count sheet by department keeps figures already typed.
+Also changed: resetting a workspace needs its name typed, like deleting it; "Switch to" on the Team tab is offered only to administrators and only in the two demo workspaces; renaming a department also updates recipes; a resumed count draft can be submitted after a reload; filtering a count sheet by department keeps figures already typed.
+
+Added from the client SRS: a posted movement can be reversed. The person who could have recorded it (or an approver) gives a reason, someone else approves, and an opposite entry cancels it. Both stay in the ledger and neither counts in use, loss or receipt figures, including for the period of the original. Count adjustments (count again instead) and recipe and kit entries can't be reversed.
 
 Found in review and fixed (the reference build's code has most of these too):
 
