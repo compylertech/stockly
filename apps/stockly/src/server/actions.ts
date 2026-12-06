@@ -1,6 +1,6 @@
 // The same actions the screens already call, carried out by the server. Anything the server can't do yet says so.
-import { type Actions, type MoveInput, type Result } from "../lib/actions";
-import { isWriteOffType, itemById, moveType, type Item } from "../lib/domain";
+import { type Actions, type CountOptions, type MoveInput, type Result } from "../lib/actions";
+import { isWriteOffType, itemById, moveType, type CountKind, type CountLine, type Item } from "../lib/domain";
 import { ServerError, server, type ItemFields } from "./api";
 import { type ServerState } from "./workspace";
 
@@ -57,6 +57,29 @@ export function serverActions(hooks: Hooks): Actions {
     };
   }
 
+  function sendCount(loc: string, lines: CountLine[], options: CountOptions, submit: boolean): Promise<Result> | Result {
+    const { factors } = hooks.current();
+    if (!lines.length) return refuse("There is nothing on this sheet.");
+    if (lines.some((l) => l.cnt < 0)) return refuse("Counted quantities can't be negative.");
+    const small = (item: string, quantity: number) => Math.round(quantity * (factors[item] || 1));
+    const sheet = {
+      draftId: options.draftId ?? null,
+      locationId: loc,
+      blind: !!options.blind,
+      partial: !!options.partial,
+      submit,
+      lines: lines.map((l) => ({ itemId: l.item, expected: small(l.item, l.exp), counted: Number.isFinite(l.cnt) ? small(l.item, l.cnt) : null })),
+    };
+    return send(`count ${JSON.stringify(sheet)}`, async (requestId) => {
+      await server.count({ ...sheet, requestId });
+      if (!submit) return "Draft saved. Pick it up from Drafts to finish the count.";
+      const differences = sheet.lines.filter((l) => l.counted !== l.expected).length;
+      return differences
+        ? `Count saved. ${differences} difference${differences > 1 ? "s" : ""} sent for review; balances unchanged until approved.`
+        : "Count saved. Everything matches.";
+    });
+  }
+
   const supported: Partial<Record<keyof Actions, unknown>> = {
     async addItem(item: Omit<Item, "id">) {
       const sku = item.sku.trim().toUpperCase();
@@ -87,27 +110,49 @@ export function serverActions(hooks: Hooks): Actions {
       const type = moveType(state, input.type);
       const writeOff = isWriteOffType(type);
       const receiving = !!type.to && !type.from;
+      const transfer = !!type.to && !!type.from;
       const location = receiving ? input.to : input.from;
+      if (transfer && input.to === input.from) return refuse("Choose a different place to move it to.");
       const reason = [input.ref, input.reason]
         .map((x) => x.trim())
         .filter(Boolean)
         .join(" · ");
       if (writeOff && !reason) return refuse("Say what happened.");
-      const line = { itemId: item.id, locationId: location, quantity: Math.round(quantity), reason };
+      const line = { itemId: item.id, locationId: location, quantity: Math.round(quantity), reason, ...(transfer && { toLocationId: input.to }) };
       return send(`${input.type} ${JSON.stringify(line)}`, async (requestId) => {
         if (writeOff) {
           await server.askWriteOff({ ...line, requestId });
           return "Sent for approval. Stock changes only if someone else approves it.";
         }
-        const result = await server.record({ ...line, requestId, kind: receiving ? "RECEIVE" : "USE" });
+        const result = await server.record({ ...line, requestId, kind: receiving ? "RECEIVE" : transfer ? "TRANSFER" : type.key === "ret" ? "RETURN" : "USE" });
         return result.alreadyRecorded ? "Already recorded." : "Recorded on the server.";
+      });
+    },
+    async saveCountDraft(kind: CountKind, loc: string, lines: CountLine[], blind: boolean, draftId?: string) {
+      if (kind !== "stock") return refuse("Not available on the server yet.");
+      return sendCount(loc, lines, { blind, draftId }, false);
+    },
+    async submitCount(loc: string, lines: CountLine[], options: CountOptions = {}) {
+      return sendCount(loc, lines, options, true);
+    },
+    async discardDraft(draftId: string) {
+      return send(`discard ${draftId}`, async () => {
+        await server.discardCount(draftId);
+        return "Draft discarded.";
+      });
+    },
+    async reverseMove(moveId: string, reason: string) {
+      if (!reason.trim()) return refuse("Say what was wrong with the entry.");
+      return send(`reverse ${moveId} ${reason}`, async (requestId) => {
+        await server.reverse(requestId, moveId, reason.trim());
+        return "Reversal sent for approval. Stock stays unchanged until someone else approves.";
       });
     },
     async decide(_kind: "m" | "r" | "a", id: string, approve: boolean, note = "") {
       if (!approve && !note.trim()) return refuse("Say why you're rejecting it.");
       return send(`decide ${id} ${approve}`, async () => {
         await server.decide(id, approve, note);
-        return approve ? "Approved: written off." : "Rejected. Stock is unchanged.";
+        return approve ? "Approved and posted." : "Rejected. Stock is unchanged.";
       });
     },
     signIn() {},

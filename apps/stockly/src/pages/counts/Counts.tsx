@@ -175,8 +175,8 @@ export function Counts() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => {
-                        if (run(a.discardDraft(d.id)) && sheet.draft?.id === d.id) refresh();
+                      onClick={async () => {
+                        if (run(await a.discardDraft(d.id)) && sheet.draft?.id === d.id) refresh();
                       }}
                     >
                       Discard

@@ -79,6 +79,29 @@ export interface ItemFields {
   home: string;
 }
 
+export interface ServerCount {
+  id: string;
+  number: string;
+  locationId: string;
+  status: "DRAFT" | "SUBMITTED";
+  blind: boolean;
+  partial: boolean;
+  createdBy: string;
+  createdByName: string | null;
+  savedAt: string;
+  lines: { itemId: string; expected: number; counted: number | null }[];
+}
+
+export interface CountSheet {
+  requestId: string;
+  draftId: string | null;
+  locationId: string;
+  blind: boolean;
+  partial: boolean;
+  submit: boolean;
+  lines: ServerCount["lines"];
+}
+
 export interface ServerWorkspace {
   organisation: string;
   /** How the organisation has set Stockly up. Empty if it hasn't. */
@@ -104,9 +127,14 @@ export interface ServerWorkspace {
     at: string;
     actorId: string | null;
     actorName: string | null;
+    /** Shared by the two halves of a transfer; on a reversal, the entry it cancels. */
+    referenceId?: string | null;
   }[];
   waiting: WriteOff[];
   mine: WriteOff[];
+  counts?: ServerCount[];
+  /** The newest audit records, for those who may read them. */
+  audit?: { occurredAt: string; actorId: string | null; actorName: string | null; action: string; summary: string | null }[];
 }
 
 export interface WriteOff {
@@ -120,6 +148,11 @@ export interface WriteOff {
   requestedAt: string;
   mine: boolean;
   decisionNote: string | null;
+  /** Set when this asks for a reversal rather than a write-off. */
+  reverses?: string | null;
+  toLocationId?: string | null;
+  /** The stock count a difference came from. */
+  reference?: string | null;
 }
 
 export interface Organisation {
@@ -175,12 +208,18 @@ export const server = {
   giveAccess: (access: Access) => call<{ given: boolean }>("staff/access", access),
   endEmployment: (profileId: string, reason: string) => call<{ ended: boolean }>("staff/end", { profileId, reason }),
   suspend: (profileId: string, suspended: boolean) => call<{ suspended: boolean }>("staff/suspend", { profileId, suspended }),
+  changeStaff: (userId: string, change: Pick<Access, "roleKey" | "departmentId" | "storeIds">) =>
+    call<{ changed: boolean }>("staff/change", { userId, ...change }),
   sendLink: (email: string) => call<{ sent: boolean }>("staff/resend", { email }),
   setPassword: (token: string, organisation: string, password: string) => call<{ set: boolean }>("password", { token, organisation, password }),
   addItem: (item: ItemFields & { sku: string }) => call<{ saved: boolean }>("items", item),
   changeItem: (item: ItemFields & { id: string }) => call<{ saved: boolean }>("item-update", item),
   setUp: (setup: WorkspaceSetup) => call<{ setUp: boolean }>("workspace-setup", setup),
-  record: (line: Line & { kind: "USE" | "RECEIVE" }) => call<{ onHand: number; alreadyRecorded: boolean }>("movements", line),
+  count: (sheet: CountSheet) => call<{ saved: boolean }>("counts", sheet),
+  discardCount: (id: string) => call<{ discarded: boolean }>("counts/discard", { id }),
+  reverse: (requestId: string, movementId: string, reason: string) => call<{ waiting: boolean }>("reversals", { requestId, movementId, reason }),
+  record: (line: Line & { kind: "USE" | "RECEIVE" | "TRANSFER" | "RETURN"; toLocationId?: string }) =>
+    call<{ onHand: number; alreadyRecorded: boolean }>("movements", line),
   askWriteOff: (line: Line) => call<{ waiting: boolean }>("write-offs", line),
   decide: (id: string, approve: boolean, note: string) => call<{ decided: boolean }>("decisions", { id, approve, note }),
 };

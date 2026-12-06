@@ -481,8 +481,8 @@ export function pageAccess(s: WorkspaceState, user: User): Record<Page, boolean>
       reusables: false,
       checklists: false,
       assets: false,
-      counts: false,
-      reports: false,
+      counts: can("count.submit") || approver,
+      reports: approver || can("catalogue.manage"),
       settings: can("settings.manage"),
     };
   return {
@@ -535,7 +535,12 @@ export function standingMoves(s: WorkspaceState): Move[] {
  * right by counting again, and recipe and kit entries only make sense together.
  */
 export function mayReverse(s: WorkspaceState, user: User, move: Move): boolean {
-  if (s.cfg.remote || move.status !== "posted" || [ADJUST_TYPE, RECIPE_TYPE, KIT_USE_TYPE, KIT_MAKE_TYPE, REVERSAL_TYPE].some((t) => t.key === move.type))
+  // An opening balance is the screen's own line for older history, not an entry that can be undone.
+  if (
+    move.id.startsWith("opening-") ||
+    move.status !== "posted" ||
+    [ADJUST_TYPE, RECIPE_TYPE, KIT_USE_TYPE, KIT_MAKE_TYPE, REVERSAL_TYPE].some((t) => t.key === move.type)
+  )
     return false;
   if (reversalOf(s, move.id)) return false;
   const item = itemById(s, move.item);

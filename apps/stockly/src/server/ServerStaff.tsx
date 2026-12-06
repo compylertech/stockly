@@ -15,6 +15,7 @@ export function ServerStaff() {
   const [adding, setAdding] = useState(false);
   const [giving, setGiving] = useState<Existing | null>(null);
   const [ending, setEnding] = useState<Staff["people"][number] | null>(null);
+  const [changing, setChanging] = useState<Staff["people"][number] | null>(null);
   const [suspending, setSuspending] = useState<Staff["people"][number] | null>(null);
   const { rows, pager } = usePaged(staff?.people ?? [], "main");
   const without = usePaged(staff?.others ?? [], "panel");
@@ -71,6 +72,11 @@ export function ServerStaff() {
                 <Pill tone="neutral" dot={false}>
                   {staff!.roles.find((r) => r.key === p.roleKey)?.label ?? p.roleKey}
                 </Pill>
+                {p.userId !== me.id && (
+                  <Button size="sm" variant="ghost" aria-label={`Change ${p.name}'s role and stores`} onClick={() => setChanging(p)}>
+                    Change
+                  </Button>
+                )}
                 {p.userId !== me.id && (
                   <Button
                     size="sm"
@@ -152,6 +158,18 @@ export function ServerStaff() {
           onGiven={() => {
             setGiving(null);
             toast(`${giving.name} now has access.`);
+            void load();
+          }}
+        />
+      )}
+      {changing && staff && (
+        <ChangeStaff
+          person={changing}
+          roles={staff.roles}
+          onClose={() => setChanging(null)}
+          onChanged={() => {
+            setChanging(null);
+            toast(`${changing.name} updated.`);
             void load();
           }}
         />
@@ -290,6 +308,63 @@ function GiveAccess({ person, roles, onClose, onGiven }: { person: Existing; rol
           </Button>
           <Button type="submit" disabled={busy}>
             {busy ? "Saving…" : "Give access"}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function ChangeStaff({
+  person,
+  roles,
+  onClose,
+  onChanged,
+}: {
+  person: Staff["people"][number];
+  roles: Staff["roles"];
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const [form, setForm] = useState({ roleKey: person.roleKey, departmentId: person.departmentId, storeIds: person.storeIds });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const set = (patch: Partial<typeof form>) => {
+    setForm((f) => ({ ...f, ...patch }));
+    setError("");
+  };
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Change ${person.name}`}
+      description="Stores apply at once. A new role signs them out, and they sign back in with it."
+    >
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setBusy(true);
+          server
+            .changeStaff(person.userId, form)
+            .then(onChanged)
+            .catch((failure: ServerError) => {
+              setError(failure.message);
+              setBusy(false);
+            });
+        }}
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <RoleAndDepartment roles={roles} roleKey={form.roleKey} departmentId={form.departmentId} onChange={set} />
+        </div>
+        <Stores chosen={form.storeIds} onChange={(storeIds) => set({ storeIds })} />
+        <FormError>{error}</FormError>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={busy}>
+            {busy ? "Saving…" : "Save changes"}
           </Button>
         </div>
       </form>

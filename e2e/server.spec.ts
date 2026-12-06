@@ -364,6 +364,7 @@ test("an administrator ends employment, rehires, and gives an existing account a
     if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
     if (path === "sign-in") return reply(200, me);
     if (body) sent.push({ path, ...body });
+    if (path === "staff/change") return reply(200, { changed: true });
     if (path === "staff/suspend") return (working.employmentStatus = body!.suspended ? "SUSPENDED" : "ACTIVE"), reply(200, { suspended: body!.suspended });
     if (path === "staff/end") return (employed = false), reply(200, { ended: true });
     if (path === "staff/access") return (employed = true), reply(200, { given: true });
@@ -391,6 +392,14 @@ test("an administrator ends employment, rehires, and gives an existing account a
   await signIn(page);
   await pages(page).getByRole("link", { name: "Staff" }).click();
   const dialog = page.getByRole("dialog");
+
+  await page.getByRole("button", { name: "Change Kofi Test's role and stores" }).click();
+  await expect(dialog.getByLabel("Main Store")).toBeChecked();
+  await dialog.getByLabel("Main Store").uncheck();
+  await dialog.getByLabel("Department").selectOption("");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({ path: "staff/change", userId: "u2", roleKey: "store", departmentId: null, storeIds: [] });
 
   await page.getByRole("button", { name: "Suspend Kofi Test" }).click();
   await expect(dialog).toContainText("role and stores are kept");
@@ -431,4 +440,144 @@ test("an administrator ends employment, rehires, and gives an existing account a
   await dialog.getByRole("button", { name: "Send invitation" }).click();
   await dialog.getByRole("button", { name: "Give that account access instead" }).click();
   await expect(dialog).toContainText("Give ama@example.invalid access");
+});
+
+test("a transfer shows as one line and can be sent back, once someone approves", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  const waiting: object[] = [];
+  const at = new Date().toISOString();
+  const half = { itemId: "i", quantity: 3000, reason: "Transfer: for the bar", at, actorId: "u2", actorName: "Yaw Boateng", referenceId: "t1" };
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const permissions = ["INVENTORY_RECORD_TRANSFER", "INVENTORY_RECORD_RETURN", "HR_DEPARTMENT_ACCESS_ALL"];
+    const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Test", roles: ["STOCKLY_STORE"], permissions, departmentName: null };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (body) sent.push({ path, ...body });
+    if (path === "movements") return reply(200, { onHand: 1, alreadyRecorded: false });
+    if (path === "reversals") {
+      waiting.push({
+        id: "a1",
+        itemId: "i",
+        locationId: "bar",
+        toLocationId: "main",
+        reverses: "m-out",
+        quantity: 3000,
+        reason: "Reversal: wrong store",
+        status: "PENDING",
+        requestedBy: "Kofi Test",
+        requestedAt: at,
+        mine: true,
+        decisionNote: null,
+      });
+      return reply(200, { waiting: true });
+    }
+    return reply(200, {
+      organisation: "elysium",
+      settings: { name: "Elysium Test", short: "ET", template: "hospitality" },
+      me,
+      departments: [{ id: "d1", name: "Kitchen" }],
+      locations: [
+        { id: "main", name: "Main Store" },
+        { id: "bar", name: "Bar Store" },
+      ],
+      stocks: [
+        { itemId: "i", locationId: "main", onHand: 7000 },
+        { itemId: "i", locationId: "bar", onHand: 3000 },
+      ],
+      items: [{ id: "i", sku: "KIT-RICE", name: "Rice", department: "Kitchen", metadata: { unit: "kg", factor: 1000, home: "main" } }],
+      movements: [
+        { ...half, id: "m-in", locationId: "bar", type: "INBOUND" },
+        { ...half, id: "m-out", locationId: "main", type: "OUTBOUND" },
+      ],
+      waiting: [],
+      mine: waiting,
+    });
+  });
+  await page.goto("/#/server");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Stock" }).click();
+  await page.getByRole("tab", { name: /Movement ledger/ }).click();
+  const line = page.getByRole("row", { name: /Transfer/ });
+  await expect(line).toHaveCount(1);
+  await expect(line).toContainText("Main Store → Bar Store");
+
+  await page.getByRole("button", { name: "Record movement", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("What happened").selectOption("transfer");
+  await dialog.getByLabel(/^From/).selectOption("main");
+  await dialog.getByLabel(/^To/).selectOption("main");
+  await dialog.getByLabel(/Measured quantity/).fill("2");
+  await dialog.getByRole("button", { name: "Post movement" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Choose a different place to move it to.");
+  await dialog.getByLabel(/^To/).selectOption("bar");
+  await dialog.getByRole("button", { name: "Post movement" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({ path: "movements", kind: "TRANSFER", locationId: "main", toLocationId: "bar", quantity: 2000 });
+
+  await line.getByRole("button", { name: /^Reverse/ }).click();
+  await dialog.getByLabel("What was wrong").fill("wrong store");
+  await dialog.getByRole("button", { name: "Send for approval" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({ path: "reversals", movementId: "m-out", reason: "wrong store" });
+  await expect(page.getByRole("row", { name: /Reversal waiting/ })).toBeVisible();
+});
+
+test("counts a store: a draft, then a submission whose difference waits for approval", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  const counts: Record<string, any>[] = [];
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const permissions = ["INVENTORY_COUNT_SUBMIT", "HR_DEPARTMENT_ACCESS_ALL"];
+    const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Test", roles: ["STOCKLY_STORE"], permissions, departmentName: null };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (body) sent.push({ path, ...body });
+    if (path === "counts") {
+      counts.length = 0;
+      counts.push({
+        id: body!.submit ? "c2" : "c1",
+        number: "SC-0001",
+        locationId: body!.locationId,
+        status: body!.submit ? "SUBMITTED" : "DRAFT",
+        blind: body!.blind,
+        partial: body!.partial,
+        createdBy: "u1",
+        createdByName: "Kofi Test",
+        savedAt: new Date().toISOString(),
+        lines: body!.lines,
+      });
+      return reply(200, { saved: true });
+    }
+    return reply(200, {
+      organisation: "elysium",
+      settings: { name: "Elysium Test", short: "ET", template: "hospitality" },
+      me,
+      departments: [{ id: "d1", name: "Kitchen" }],
+      locations: [{ id: "main", name: "Main Store" }],
+      stocks: [{ itemId: "i", locationId: "main", onHand: 7000 }],
+      items: [{ id: "i", sku: "KIT-RICE", name: "Rice", department: "Kitchen", metadata: { unit: "kg", factor: 1000, home: "main" } }],
+      movements: [],
+      waiting: [],
+      mine: [],
+      counts,
+    });
+  });
+  await page.goto("/#/server");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Stock counts" }).click();
+  await page.getByLabel("Rice counted").fill("6.5");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ path: "counts", submit: false, locationId: "main", lines: [{ itemId: "i", expected: 7000, counted: 6500 }] });
+  await page.getByLabel("Rice counted").fill("6.5");
+  await page.getByRole("button", { name: "Submit count" }).click();
+  await expect(page.getByText("1 difference sent for review")).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ submit: true, lines: [{ counted: 6500 }] });
+  expect(sent.at(-1)!.requestId).not.toBe(sent[0].requestId);
+  await expect(page.getByRole("row", { name: /SC-0001/ })).toBeVisible();
 });

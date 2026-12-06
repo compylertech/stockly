@@ -35,6 +35,15 @@ const CHANGE_REFUSALS = [
   "ALREADY_HAS_ACCESS",
   "EMPLOYMENT_ENDED",
   "ACCOUNT_NOT_FOUND",
+  "OWN_ACCOUNT",
+  "NO_ACCESS",
+  "ALREADY_REVERSED",
+  "NOT_REVERSIBLE",
+  "SAME_STORE",
+  "STOCK_CHANGED",
+  "COUNT_WAITING",
+  "COUNT_INCOMPLETE",
+  "DRAFT_NOT_FOUND",
 ];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** What the page may be told about a refused sign-in. Anything else stays on the server. */
@@ -242,13 +251,15 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     // First on its own: if access needs renewing, it happens once here rather than in parallel.
     const me = await asUser(req, res, "/api/v1/workflows/auth/me");
     const held = new Set<string>(me.permissions ?? []);
-    const [settings, snapshot, waiting, mine] = await Promise.all([
+    const [settings, snapshot, waiting, mine, counts, audit] = await Promise.all([
       asUser(req, res, "/api/v1/workflows/workspace/stockly"),
       allowed(req, res, "/api/v1/workflows/stock/snapshot", { departments: [], locations: [], stocks: [], items: [], movements: [] }),
       held.has("APPROVAL_REQUEST_READ") ? allowed(req, res, "/api/v1/workflows/stock/write-offs/waiting", []) : [],
-      held.has("INVENTORY_WRITEOFF_REQUEST") ? allowed(req, res, "/api/v1/workflows/stock/write-offs/mine", []) : [],
+      allowed(req, res, "/api/v1/workflows/stock/write-offs/mine", []),
+      allowed(req, res, "/api/v1/workflows/stock/counts", []),
+      held.has("AUDIT_EVENT_READ") ? allowed(req, res, "/api/v1/audit?size=200", { content: [] }) : { content: [] },
     ]);
-    return { organisation: sessionOf(req).tenant, settings, me, ...snapshot, waiting, mine };
+    return { organisation: sessionOf(req).tenant, settings, me, ...snapshot, waiting, mine, counts, audit: audit?.content ?? [] };
   }
 
   /** Setting the organisation's workspace up, once. The core API checks who may and what each role can be given. */
@@ -307,6 +318,16 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     const change = { employmentStatus: "TERMINATED", terminationDate: new Date(now()).toISOString().slice(0, 10), terminationReason: reason.trim() || null };
     await asUser(req, res, "/api/v1/hr/employment-profiles/" + profileId, change, "PUT");
     return { ended: true };
+  }
+
+  /** Someone's role, department and stores from now on. */
+  async function changeStaff(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { userId, roleKey, departmentId = null, storeIds } = (await body(req)) ?? {};
+    if (!UUID.test(userId) || !text(roleKey, 30) || (departmentId !== null && !UUID.test(departmentId))) throw unreadable();
+    if (!Array.isArray(storeIds) || !storeIds.every((id) => UUID.test(id))) throw unreadable();
+    await asUser(req, res, `${STAFF}/${userId}`, { roleKey, departmentId, storeIds });
+    return { changed: true };
   }
 
   /** Suspending someone, or lifting it. Their role and stores stay; the core API keeps them out meanwhile. */
@@ -404,15 +425,49 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return { decided: true };
   }
 
+  /** A count of one store, kept as a draft or submitted. The core API compares it with its own figures. */
+  async function count(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { requestId, draftId = null, locationId, blind, partial, submit, lines } = (await body(req, 65_536)) ?? {};
+    const figure = (n: unknown) => Number.isInteger(n) && Math.abs(n as number) <= 100_000_000;
+    if (!UUID.test(requestId) || !UUID.test(locationId) || (draftId !== null && !UUID.test(draftId))) throw unreadable();
+    if (![blind, partial, submit].every((flag) => typeof flag === "boolean") || !Array.isArray(lines) || !lines.length || lines.length > 500)
+      throw unreadable();
+    if (!lines.every((l) => l && UUID.test(l.itemId) && figure(l.expected) && (l.counted === null || (figure(l.counted) && l.counted >= 0))))
+      throw unreadable();
+    const named = lines.map(({ itemId, expected, counted }) => ({ itemId, expected, counted }));
+    await asUser(req, res, "/api/v1/workflows/stock/counts", { requestId, draftId, locationId, blind, partial, submit, lines: named });
+    return { saved: true };
+  }
+
+  async function discardCount(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { id } = (await body(req)) ?? {};
+    if (!UUID.test(id)) throw unreadable();
+    await asUser(req, res, "/api/v1/workflows/stock/counts/" + id, {}, "DELETE");
+    return { discarded: true };
+  }
+
+  /** Asking for a wrong entry to be cancelled. Nothing changes until someone else approves. */
+  async function reverse(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { requestId, movementId, reason } = (await body(req)) ?? {};
+    if (!UUID.test(requestId) || !UUID.test(movementId) || !text(reason, 180)) throw unreadable();
+    await asUser(req, res, "/api/v1/workflows/stock/reversals", { requestId, movementId, reason });
+    return { waiting: true };
+  }
+
   /** Stock used or received. The core API decides whether this person may, and records it once per request id. */
   async function record(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
     const sent = (await body(req)) ?? {};
     const { kind } = sent;
     const { requestId, itemId, locationId, quantity, reason } = stockLine(sent);
-    if (kind !== "USE" && kind !== "RECEIVE") throw new Refusal(400, "BAD_REQUEST", "Choose used or received.");
+    if (!["USE", "RECEIVE", "TRANSFER", "RETURN"].includes(kind)) throw new Refusal(400, "BAD_REQUEST", "Choose what happened.");
+    if (kind === "TRANSFER" && !UUID.test(sent.toLocationId)) throw unreadable();
+    const destination = kind === "TRANSFER" ? { toLocationId: sent.toLocationId } : {};
     // Only the named fields go on; anything else in the request is dropped.
-    const result = await asUser(req, res, "/api/v1/workflows/stock/record", { requestId, itemId, locationId, kind, quantity, reason });
+    const result = await asUser(req, res, "/api/v1/workflows/stock/record", { requestId, itemId, locationId, kind, quantity, reason, ...destination });
     return { onHand: result.onHand, alreadyRecorded: result.alreadyRecorded };
   }
 
@@ -429,10 +484,14 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "POST /api/bff/staff/access": giveAccess,
     "POST /api/bff/staff/end": endEmployment,
     "POST /api/bff/staff/suspend": suspend,
+    "POST /api/bff/staff/change": changeStaff,
     "POST /api/bff/password": setPassword,
     "POST /api/bff/items": addItem,
     "POST /api/bff/item-update": changeItem,
     "POST /api/bff/movements": record,
+    "POST /api/bff/reversals": reverse,
+    "POST /api/bff/counts": count,
+    "POST /api/bff/counts/discard": discardCount,
     "POST /api/bff/write-offs": writeOff,
     "POST /api/bff/decisions": decide,
   };

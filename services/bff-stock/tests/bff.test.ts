@@ -41,6 +41,7 @@ const core: typeof fetch = async (input, init) => {
     recorded.push(sent);
     return sent.name === "Taken" ? fail(400, "ALREADY_SET_UP") : new Response(null, { status: 204 });
   }
+  if (path.includes("/stockly/staff/1111")) return recorded.push(sent), new Response(null, { status: 204 });
   if (path.endsWith("/stockly/staff/access")) return recorded.push(sent), ok({ userId: "u2" });
   if (path.includes("/employment-profiles/")) return recorded.push({ method: init?.method, ...sent }), ok({});
   if (path.endsWith("/stockly/staff")) {
@@ -54,6 +55,12 @@ const core: typeof fetch = async (input, init) => {
   if (path.endsWith("/write-offs/mine") || path.endsWith("/write-offs/waiting")) return ok([{ id: "a1" }]);
   if (path.endsWith("/approve")) return recorded.push(sent), fail(400, "OWN_REQUEST");
   if (path.endsWith("/reject")) return recorded.push(sent), ok({});
+  if (path.includes("/stock/counts")) {
+    if (init?.method === "GET") return ok([{ id: "c1" }]);
+    recorded.push({ method: init?.method, ...sent });
+    return ok({ countId: "c1" });
+  }
+  if (path.endsWith("/stock/reversals")) return recorded.push(sent), ok({ approvalId: "a2" });
   if (path.endsWith("/stock/record")) {
     recorded.push(sent);
     return sent.quantity > 3 ? fail(400, "INSUFFICIENT_STOCK") : ok({ movementId: "m1", onHand: 3 - sent.quantity, alreadyRecorded: false });
@@ -148,6 +155,7 @@ describe("a session", () => {
     const workspace = await (await fetch(base + "/api/bff/workspace", { headers: { cookie: jar } })).json();
     expect(workspace).toMatchObject({ me: { name: "Esi" }, items: [{ sku: "R" }], waiting: [], mine: [{ id: "a1" }] });
     expect(calls.map((c) => c.path)).not.toContain("/api/v1/workflows/stock/write-offs/waiting");
+    expect(calls.map((c) => c.path)).not.toContain("/api/v1/audit");
     expect(calls.at(-1)).toMatchObject({ token: "A1", tenant: "hotel" });
   });
 
@@ -248,6 +256,55 @@ describe("a session", () => {
       expect(recorded.at(-1)).toEqual({ method: "PUT", employmentStatus });
     }
     expect((await post("/api/bff/staff/suspend", { profileId: uuid, suspended: "yes" }, { cookie: jar })).status).toBe(400);
+  });
+
+  it("changes someone's role and stores, sending only those", async () => {
+    const jar = cookieOf(await signIn());
+    const change = { userId: uuid, roleKey: "store", departmentId: null, storeIds: [uuid] };
+    expect((await post("/api/bff/staff/change", { ...change, roleIds: ["x"] }, { cookie: jar })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ roleKey: "store", departmentId: null, storeIds: [uuid] });
+    expect((await post("/api/bff/staff/change", { ...change, userId: "../users" }, { cookie: jar })).status).toBe(400);
+    expect((await post("/api/bff/staff/change", { ...change, storeIds: "all" }, { cookie: jar })).status).toBe(400);
+  });
+
+  it("passes a transfer's destination only for a transfer, and asks for a reversal", async () => {
+    const jar = cookieOf(await signIn());
+    const line = { requestId: uuid, itemId: uuid, locationId: uuid, quantity: 1, reason: "" };
+    await post("/api/bff/movements", { ...line, kind: "TRANSFER", toLocationId: uuid }, { cookie: jar });
+    expect(recorded.at(-1)).toMatchObject({ kind: "TRANSFER", toLocationId: uuid });
+    await post("/api/bff/movements", { ...line, kind: "RETURN", toLocationId: uuid }, { cookie: jar });
+    expect(recorded.at(-1)).not.toHaveProperty("toLocationId");
+    expect((await post("/api/bff/movements", { ...line, kind: "TRANSFER" }, { cookie: jar })).status).toBe(400);
+
+    const asked = { requestId: uuid, movementId: uuid, reason: "typed twice" };
+    expect((await post("/api/bff/reversals", { ...asked, status: "APPROVED" }, { cookie: jar })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual(asked);
+    expect((await post("/api/bff/reversals", { ...asked, reason: " " }, { cookie: jar })).status).toBe(400);
+  });
+
+  it("saves, submits and discards a count with only its own fields", async () => {
+    const jar = cookieOf(await signIn());
+    const sheet = {
+      requestId: uuid,
+      draftId: null,
+      locationId: uuid,
+      blind: true,
+      partial: false,
+      submit: true,
+      lines: [{ itemId: uuid, expected: 5, counted: 4 }],
+    };
+    expect((await post("/api/bff/counts", { ...sheet, createdBy: "x" }, { cookie: jar })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", ...sheet });
+    for (const bad of [
+      { lines: [] },
+      { lines: [{ itemId: uuid, expected: 1, counted: -1 }] },
+      { lines: [{ itemId: "x", expected: 1, counted: 1 }] },
+      { submit: "yes" },
+    ])
+      expect((await post("/api/bff/counts", { ...sheet, ...bad }, { cookie: jar })).status).toBe(400);
+    expect((await post("/api/bff/counts/discard", { id: uuid }, { cookie: jar })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ method: "DELETE" });
+    expect((await post("/api/bff/counts/discard", { id: "../x" }, { cookie: jar })).status).toBe(400);
   });
 
   it("records stock as the signed-in person, passing on only the named fields", async () => {

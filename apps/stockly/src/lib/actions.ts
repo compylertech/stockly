@@ -98,7 +98,7 @@ const LIST_NAMES: Record<ListKey, string> = {
   assetCategories: "equipment categories",
 };
 
-interface CountOptions {
+export interface CountOptions {
   blind?: boolean;
   draftId?: string;
   partial?: boolean;

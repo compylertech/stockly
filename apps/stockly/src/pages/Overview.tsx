@@ -80,8 +80,7 @@ export function Overview() {
         tone={openIssues ? "danger" : checked === spaces.length ? "success" : undefined}
       />
     ),
-    // The server has no reports yet, so its approvers see the value here.
-    (access.reports || (s.cfg.remote && access.approvals)) && (
+    access.reports && (
       <StatCard key="sv" label="Stock value" value={money(stockValue(s))} sub={`At unit cost · ${s.items.length} item${s.items.length === 1 ? "" : "s"}`} />
     ),
     access.assets && <StatCard key="as" label="Faulty equipment" value={faulty} sub="Not working or damaged" tone={faulty ? "danger" : "success"} />,

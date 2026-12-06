@@ -1,17 +1,26 @@
 // What the server holds, shaped as a Stockly workspace so the ordinary screens can show it.
 import { TEMPLATES, buildWorkspace } from "../templates";
-import { isWriteOffType, type Item, type Move, type MoveType, type Permission, type Role, type WorkspaceState } from "../lib/domain";
+import { REVERSAL_TYPE, isWriteOffType, type Count, type Item, type Move, type MoveType, type Permission, type Role, type WorkspaceState } from "../lib/domain";
 import { type ServerWorkspace, type WriteOff } from "./api";
 
+// How the server marks what made a movement when it wasn't plain use or receipt.
 const WRITE_OFF = "Write-off: ";
+const REVERSAL = "Reversal: ";
+const TRANSFER = "Transfer";
+const RETURN = "Return to supplier";
+const COUNT = "Count adjustment";
+const unmarked = (reason: string, mark: string) => reason.slice(mark.length).replace(/^:\s*/, "");
 
-/** The one type of each kind the server can carry out: delivery in, use, and write-off. */
-function serverTypes(types: MoveType[]): { receive: MoveType; use: MoveType; writeOff: MoveType } {
-  return {
+/** The one type of each kind the server can carry out. */
+function serverTypes(types: MoveType[]) {
+  const found = {
     receive: types.find((t) => t.to && !t.from)!,
     use: types.find((t) => t.key === "issue" || t.key === "use")!,
     writeOff: types.find(isWriteOffType)!,
+    transfer: types.find((t) => t.key === "transfer")!,
+    ret: types.find((t) => t.key === "ret")!,
   };
+  return found;
 }
 
 /**
@@ -21,6 +30,9 @@ function serverTypes(types: MoveType[]): { receive: MoveType; use: MoveType; wri
 const SCREEN_PERMISSIONS: [Permission, string[]][] = [
   ["stock.use", ["INVENTORY_RECORD_USE"]],
   ["stock.receive", ["INVENTORY_RECORD_RECEIPT"]],
+  ["stock.transfer", ["INVENTORY_RECORD_TRANSFER"]],
+  ["stock.return", ["INVENTORY_RECORD_RETURN"]],
+  ["count.submit", ["INVENTORY_COUNT_SUBMIT"]],
   ["stock.all_depts", ["HR_DEPARTMENT_ACCESS_ALL"]],
   ["approval.decide", ["APPROVAL_REQUEST_DECIDE"]],
   ["catalogue.manage", ["INVENTORY_ITEM_WRITE", "INVENTORY_ITEM_UPDATE"]],
@@ -91,30 +103,60 @@ export function serverState(data: ServerWorkspace): ServerState {
     ...fields,
   });
 
-  const moves: Move[] = data.movements
-    .filter((m) => known.has(m.itemId))
-    .map((m) => {
-      const out = m.type === "OUTBOUND";
-      let reason = m.reason ?? "";
-      let type = (out ? types.use : types.receive).key;
-      if (reason.startsWith(WRITE_OFF)) [type, reason] = [types.writeOff.key, reason.slice(WRITE_OFF.length)];
-      else if (reason.startsWith("Count adjustment")) type = "adjust";
-      if (m.actorId) people.set(m.actorId, m.actorName ?? "Unknown");
-      return move(m.id, {
+  // A transfer, and its reversal, are two halves on the server and one line here.
+  const lines = new Map<string, Move>();
+  for (const m of data.movements) {
+    if (!known.has(m.itemId)) continue;
+    const out = m.type === "OUTBOUND";
+    const recorded = m.reason ?? "";
+    const side = out ? { from: m.locationId } : { to: m.locationId };
+    let type = (out ? types.use : types.receive).key;
+    let reason = recorded;
+    let reverses: string | undefined;
+    let pair = "";
+    let ref = "";
+    if (recorded.startsWith(REVERSAL) && m.referenceId) {
+      [type, reason, reverses, pair] = [REVERSAL_TYPE.key, unmarked(recorded, REVERSAL), m.referenceId, "reversal " + m.referenceId];
+    } else if (recorded.startsWith(TRANSFER) && m.referenceId) {
+      [type, reason, pair] = [types.transfer.key, unmarked(recorded, TRANSFER), "transfer " + m.referenceId];
+    } else if (recorded.startsWith(WRITE_OFF)) [type, reason] = [types.writeOff.key, unmarked(recorded, WRITE_OFF)];
+    else if (recorded.startsWith(RETURN) && out) [type, reason] = [types.ret.key, unmarked(recorded, RETURN)];
+    else if (recorded.startsWith(COUNT)) {
+      type = "adjust";
+      [, ref = "", reason = ""] = unmarked(recorded, COUNT).match(/^(SC-\d+)?\s*(.*)$/) ?? [];
+    }
+    if (m.actorId) people.set(m.actorId, m.actorName ?? "Unknown");
+
+    const other = pair ? lines.get(pair) : undefined;
+    if (other) {
+      Object.assign(other, side);
+      // The removal's id is the one the server knows a transfer by.
+      if (out) other.id = m.id;
+      continue;
+    }
+    lines.set(
+      pair || m.id,
+      move(m.id, {
         ts: Date.parse(m.at),
         item: m.itemId,
         type,
         qty: amount(m.itemId, m.quantity),
         actor: m.actorId ?? "system",
         reason,
-        ...(out ? { from: m.locationId } : { to: m.locationId }),
-      });
-    });
+        ref,
+        reverses,
+        ...side,
+      }),
+    );
+  }
+  const moves = [...lines.values()];
 
   // The server sends only recent history. Whatever came before is one opening line, so balances match the server's.
   const earliest = moves.reduce((min, m) => Math.min(min, m.ts), Date.now());
   for (const stock of data.stocks.filter((s) => known.has(s.itemId))) {
-    const listed = moves.filter((m) => m.item === stock.itemId && (m.from || m.to) === stock.locationId).reduce((sum, m) => sum + (m.to ? m.qty : -m.qty), 0);
+    const listed = moves
+      .filter((m) => m.item === stock.itemId)
+      .reduce((sum, m) => sum + (m.to === stock.locationId ? m.qty : 0) - (m.from === stock.locationId ? m.qty : 0), 0);
     const before = Math.round((amount(stock.itemId, stock.onHand) - listed) * 1000) / 1000;
     if (before)
       moves.push(
@@ -133,20 +175,55 @@ export function serverState(data: ServerWorkspace): ServerState {
   const asked = (w: WriteOff, status: Move["status"]): Move => {
     const actor = w.mine ? me.userId : "asked-" + w.requestedBy;
     if (!w.mine) people.set(actor, w.requestedBy);
+    const why = w.reverses ? unmarked(w.reason, REVERSAL) : w.reference ? unmarked(w.reason, COUNT).replace(/^SC-\d+\s*/, "") : w.reason;
     return move(w.id, {
       ts: Date.parse(w.requestedAt),
       item: w.itemId,
-      type: types.writeOff.key,
+      type: w.reverses ? REVERSAL_TYPE.key : w.reference ? "adjust" : types.writeOff.key,
+      ref: w.reference ?? "",
       qty: amount(w.itemId, w.quantity),
-      from: w.locationId,
+      from: w.locationId ?? "",
+      to: w.toLocationId ?? "",
+      reverses: w.reverses ?? undefined,
       actor,
-      reason: w.decisionNote ? `${w.reason} — reply: ${w.decisionNote}` : w.reason,
+      reason: w.decisionNote ? `${why} — reply: ${w.decisionNote}` : why,
       status,
     });
   };
   const waiting = new Map<string, Move>();
   for (const w of [...data.waiting, ...data.mine]) if (w.status === "PENDING" && known.has(w.itemId)) waiting.set(w.id, asked(w, "pending"));
   const rejected = data.mine.filter((w) => w.status === "REJECTED" && known.has(w.itemId)).map((w) => asked(w, "rejected"));
+
+  const counts: Count[] = (data.counts ?? []).map((c) => {
+    if (c.createdByName) people.set(c.createdBy, c.createdByName);
+    return {
+      id: c.id,
+      no: c.status === "DRAFT" ? "Draft" : c.number,
+      ts: Date.parse(c.savedAt),
+      actor: c.createdBy,
+      kind: "stock",
+      loc: c.locationId,
+      blind: c.blind,
+      partial: c.partial,
+      status: c.status === "DRAFT" ? "Draft" : "Submitted",
+      lines: c.lines
+        .filter((l) => known.has(l.itemId))
+        .map((l) => ({
+          item: l.itemId,
+          batch: "",
+          exp: amount(l.itemId, l.expected),
+          // A line not yet counted in a draft is "not a number", as in the demo.
+          cnt: l.counted === null ? NaN : amount(l.itemId, l.counted),
+        })),
+    };
+  });
+
+  const audit = (data.audit ?? []).map((entry) => {
+    const actor = entry.actorId ?? "system";
+    // A name already known from the ledger is friendlier than the sign-in address the audit keeps.
+    if (entry.actorId && !people.has(actor)) people.set(actor, entry.actorName ?? "Unknown");
+    return { ts: Date.parse(entry.occurredAt), actor, action: entry.action, detail: entry.summary ?? "" };
+  });
 
   const history = [...moves, ...waiting.values(), ...rejected].sort((a, b) => a.ts - b.ts);
   history.forEach((m, i) => (m.no = i + 1));
@@ -165,8 +242,11 @@ export function serverState(data: ServerWorkspace): ServerState {
       roles: [role],
       modules: { reusables: false, checklists: false, assets: false, recipes: false },
       spaces: [],
-      // The server records receipts, use and write-offs. What the person may do comes first, so the form opens on it.
-      moveTypes: Object.values(types).sort((x, y) => Number(role.perms.includes(y.perm)) - Number(role.perms.includes(x.perm))),
+      // What the person may do comes first, so the form opens on it. The server doesn't enforce approval limits yet,
+      // so only a write-off is shown as needing approval.
+      moveTypes: Object.values(types)
+        .map((t) => (isWriteOffType(t) ? t : { ...t, approval: undefined }))
+        .sort((x, y) => Number(role.perms.includes(y.perm)) - Number(role.perms.includes(x.perm))),
     },
     users: [...people].map(([id, name]) => ({
       id,
@@ -183,8 +263,8 @@ export function serverState(data: ServerWorkspace): ServerState {
     revents: [],
     insp: [],
     inc: [],
-    counts: [],
-    audit: [],
+    counts,
+    audit,
   };
   return { state, factors, departmentIds: Object.fromEntries(data.departments.map((d) => [d.name, d.id])) };
 }

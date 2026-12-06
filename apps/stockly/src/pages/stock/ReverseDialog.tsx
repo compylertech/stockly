@@ -8,6 +8,7 @@ export function ReverseDialog({ move, onClose }: { move: Move; onClose: () => vo
   const { s, a, toast } = useWs();
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const item = itemById(s, move.item)!;
   const counted = countedSince(s, move);
   const path = `${locationName(s, move.from)} → ${move.space ? spaceName(s, move.space) : locationName(s, move.to)}`;
@@ -21,9 +22,13 @@ export function ReverseDialog({ move, onClose }: { move: Move; onClose: () => vo
     >
       <form
         className="space-y-4"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          const result = a.reverseMove(move.id, reason);
+          if (busy) return;
+          setBusy(true);
+          // The demo answers at once; the server's answer is waited for.
+          const result = await a.reverseMove(move.id, reason);
+          setBusy(false);
           if (!result.ok) return setError(result.msg);
           toast(result.msg);
           onClose();
@@ -56,7 +61,9 @@ export function ReverseDialog({ move, onClose }: { move: Move; onClose: () => vo
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit">Send for approval</Button>
+          <Button type="submit" disabled={busy}>
+            Send for approval
+          </Button>
         </div>
       </form>
     </Dialog>

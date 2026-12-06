@@ -52,11 +52,12 @@ export function StockSheet({ scope, draft, onDone }: { scope: string; draft?: Co
   return (
     <form
       className="space-y-4"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         const result = lines(true);
         if (typeof result === "string") return setError(result);
-        if (run(a.submitCount(loc, result, { blind, draftId: draft?.id, partial: result.length < all.length }))) {
+        // The demo answers at once; the server's answer is waited for.
+        if (run(await a.submitCount(loc, result, { blind, draftId: draft?.id, partial: result.length < all.length }))) {
           setValues({});
           onDone();
         }
@@ -182,9 +183,9 @@ export function StockSheet({ scope, draft, onDone }: { scope: string; draft?: Co
       <FormError>{error}</FormError>
       <SheetFooter
         disabled={!maySubmit || !shown.length}
-        onDraft={() => {
+        onDraft={async () => {
           const result = lines(false);
-          if (typeof result !== "string" && run(a.saveCountDraft("stock", loc, result, blind, draft?.id))) onDone();
+          if (typeof result !== "string" && run(await a.saveCountDraft("stock", loc, result, blind, draft?.id))) onDone();
         }}
       />
     </form>
