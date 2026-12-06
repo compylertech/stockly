@@ -316,8 +316,48 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     }
   }
 
+  /**
+   * A stretch of history, when a screen asks for one: `from` and `to` as ISO instants and `limit` movements at most. Anything else in
+   * the address is ignored, so what reaches the core is only what was checked here.
+   */
+  function historyWindow(req: IncomingMessage) {
+    const query = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
+    const instant = (name: string) => {
+      const value = query.get(name);
+      if (value === null) return null;
+      if (!/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(value) || Number.isNaN(Date.parse(value))) throw unreadable();
+      return new Date(value).toISOString();
+    };
+    const from = instant("from");
+    const to = instant("to");
+    const limitText = query.get("limit");
+    const limit = limitText === null ? null : Number(limitText);
+    if (limit !== null && !(Number.isInteger(limit) && limit >= 1 && limit <= 50_000)) throw unreadable();
+    if (from && to && Date.parse(to) <= Date.parse(from)) throw new Refusal(400, "BAD_RANGE", "The end of the range must come after its start.");
+    return { from, to, limit };
+  }
+
+  const AUDIT_PAGE = 200;
+  const AUDIT_MOST = 5_000;
+
+  /** The audit trail newest first: the newest page, or every page of a stretch of time up to a ceiling. */
+  async function auditTrail(req: IncomingMessage, res: ServerResponse, window: { from: string | null; to: string | null }) {
+    const range = (window.from ? `&from=${encodeURIComponent(window.from)}` : "") + (window.to ? `&to=${encodeURIComponent(window.to)}` : "");
+    const entries: any[] = [];
+    let total = 0;
+    for (let page = 0; entries.length < AUDIT_MOST; page++) {
+      const reply = await allowed(req, res, `/api/v1/audit?size=${AUDIT_PAGE}&page=${page}${range}`, { content: [], totalElements: 0 });
+      entries.push(...(reply?.content ?? []));
+      total = reply?.totalElements ?? entries.length;
+      // Without a range, the newest page is all a screen opens with.
+      if (!range || (reply?.content?.length ?? 0) < AUDIT_PAGE || entries.length >= total) break;
+    }
+    return { entries: entries.slice(0, AUDIT_MOST), total };
+  }
+
   /** Everything the screens open on: who the person is, their stores' records and the write-off requests they may see. */
   async function workspace(req: IncomingMessage, res: ServerResponse) {
+    const window = historyWindow(req);
     // First on its own: if access needs renewing, it happens once here rather than in parallel.
     const me = await asUser(req, res, "/api/v1/workflows/auth/me");
     const held = new Set<string>(me.permissions ?? []);
@@ -328,11 +368,24 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     const noLinen = { states: [], types: [], items: [], events: [] };
     const [settings, snapshot, waiting, mine, counts, audit, recipes, rooms, equipment, linen] = await Promise.all([
       asUser(req, res, "/api/v1/workflows/workspace/stockly"),
-      allowed(req, res, "/api/v1/workflows/stock/snapshot", { departments: [], locations: [], stocks: [], items: [], movements: [] }),
+      allowed(
+        req,
+        res,
+        "/api/v1/workflows/stock/snapshot" +
+          [
+            window.from && `from=${encodeURIComponent(window.from)}`,
+            window.to && `to=${encodeURIComponent(window.to)}`,
+            window.limit && `limit=${window.limit}`,
+          ]
+            .filter(Boolean)
+            .join("&")
+            .replace(/^(.)/, "?$1"),
+        { departments: [], locations: [], stocks: [], items: [], movements: [] },
+      ),
       held.has("APPROVAL_REQUEST_READ") ? allowed(req, res, "/api/v1/workflows/stock/write-offs/waiting", []) : [],
       allowed(req, res, "/api/v1/workflows/stock/write-offs/mine", []),
       allowed(req, res, "/api/v1/workflows/stock/counts", []),
-      held.has("AUDIT_EVENT_READ") ? allowed(req, res, "/api/v1/audit?size=200", { content: [] }) : { content: [] },
+      held.has("AUDIT_EVENT_READ") ? auditTrail(req, res, window) : { entries: [], total: 0 },
       allowed(req, res, "/api/v1/workflows/stock/recipes", []),
       roomRights ? allowed(req, res, "/api/v1/workflows/rooms", noRooms) : noRooms,
       hasAny("STOCKLY_EQUIPMENT_MANAGE", "APPROVAL_REQUEST_READ") ? allowed(req, res, "/api/v1/workflows/equipment", noEquipment) : noEquipment,
@@ -346,7 +399,8 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       waiting,
       mine,
       counts,
-      audit: audit?.content ?? [],
+      audit: audit?.entries ?? [],
+      auditTotal: audit?.total ?? 0,
       recipes,
       rooms,
       equipment,

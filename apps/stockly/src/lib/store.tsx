@@ -5,7 +5,7 @@ import { externalChange, lastWorkspace, loadIndex, loadState, rememberWorkspace,
 import { newWorkspace, resetToSample, type NewWorkspace } from "./workspace";
 import { type WorkspaceRef } from "../templates";
 import { serverActions } from "../server/actions";
-import { server } from "../server/api";
+import { server, type HistoryWindow } from "../server/api";
 import { needsSetUp, serverState, type ServerState } from "../server/workspace";
 
 /** Set while this tab is signed in to the server, so a reload goes back there. */
@@ -47,6 +47,13 @@ interface Store {
   restoring: boolean;
   /** Open the signed-in person's workspace from the server, unless they first need to set it up. */
   connectServer(): Promise<"open" | "setup">;
+  /** How much of the server's history is loaded, against how much there is in the stretch asked for. Null in a demo. */
+  history: ServerState["history"] | null;
+  historyLoading: boolean;
+  /** Load a stretch of history (the movements and audit entries between two instants), or the newest by default with null. */
+  loadHistory(window: HistoryWindow | null): Promise<void>;
+  /** Load older movements: the window's limit grows, up to the most one read can carry. */
+  loadMoreHistory(): Promise<void>;
   toast(text: string, tone?: ToastTone): void;
 }
 
@@ -172,8 +179,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const latest = useRef(remote);
   latest.current = remote;
 
+  // The stretch of history the screens asked for. It is kept across refreshes, so recording a movement doesn't undo it.
+  const window_ = useRef<HistoryWindow>({});
+  const [historyLoading, setHistoryLoading] = useState(false);
+
   const connectServer = useCallback(async () => {
-    const data = await server.workspace();
+    const data = await server.workspace(window_.current);
     if (needsSetUp(data)) return "setup" as const;
     const next = serverState(data);
     setFormat(next.state.cfg);
@@ -183,8 +194,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return "open" as const;
   }, []);
 
+  const loadHistory = useCallback(
+    async (next: HistoryWindow | null) => {
+      const same = JSON.stringify(window_.current) === JSON.stringify(next ?? {});
+      if (same) return;
+      window_.current = next ?? {};
+      setHistoryLoading(true);
+      try {
+        await connectServer();
+      } finally {
+        setHistoryLoading(false);
+      }
+    },
+    [connectServer],
+  );
+
+  const loadMoreHistory = useCallback(async () => {
+    const limit = Math.min((window_.current.limit ?? 2000) + 2000, 50_000);
+    await loadHistory({ ...window_.current, limit });
+  }, [loadHistory]);
+
   const disconnect = useCallback(() => {
     latest.current = null;
+    window_.current = {};
     setRemote(null);
     setFlag(false);
     if (current.current) setFormat(current.current.cfg);
@@ -222,6 +254,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         restoring,
         departmentIds: remote?.departmentIds ?? {},
         connectServer,
+        history: remote?.history ?? null,
+        historyLoading,
+        loadHistory,
+        loadMoreHistory,
         toast,
       }}
     >

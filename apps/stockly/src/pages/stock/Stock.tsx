@@ -24,7 +24,7 @@ import {
   type Move,
 } from "../../lib/domain";
 import { moveSign, stockRows } from "../../lib/inventory";
-import { useWs } from "../../lib/store";
+import { useStore, useWs } from "../../lib/store";
 import { AppLayout } from "../../layouts/AppLayout";
 import { ItemDialog } from "./ItemDialog";
 import { ReverseDialog } from "./ReverseDialog";
@@ -36,6 +36,8 @@ const STATUS: Record<Status, [string, Tone]> = { posted: ["Posted", "success"], 
 
 export function Stock() {
   const { s, me, can, role, L } = useWs();
+  const { history, historyLoading, loadMoreHistory } = useStore();
+  const older = history ? history.movementsTotal - history.movements : 0;
   const [params, setParams] = useSearchParams();
   const asked = params.get("tab") as Tab;
   const tab: Tab = TABS.includes(asked) ? asked : "onhand";
@@ -376,6 +378,18 @@ export function Stock() {
             </div>
             {tab === "onhand" && <Pager {...onHandPage.pager} noun="items" />}
             {tab === "ledger" && <Pager {...ledgerPage.pager} noun="movements" />}
+            {tab === "ledger" && history && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-3 text-sm">
+                <span role="status" className="text-muted-foreground">
+                  Showing the newest {history.movements.toLocaleString()} of {history.movementsTotal.toLocaleString()} movements.
+                </span>
+                {older > 0 && (
+                  <Button size="sm" variant="outline" disabled={historyLoading} onClick={() => void loadMoreHistory()}>
+                    {historyLoading ? "Loading…" : `Show ${Math.min(older, 2000).toLocaleString()} older`}
+                  </Button>
+                )}
+              </div>
+            )}
             {tab === "catalogue" && <Pager {...cataloguePage.pager} noun="items" />}
             {empty && (
               <Empty title={s.items.length ? "Nothing matches" : "No items yet"}>

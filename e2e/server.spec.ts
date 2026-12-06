@@ -1154,3 +1154,78 @@ test("sets what a movement asks for, and shows the rules the server holds", asyn
   expect(Object.keys(sent[0]).sort()).toEqual(["receive", "return", "transfer", "use"]);
   expect(sent[0].transfer.approval).toBeNull();
 });
+
+test("the ledger shows how much of the history is loaded, loads older movements, and a report loads its own period", async ({ page }) => {
+  const asked: string[] = [];
+  const at = (day: number) => new Date(Date.UTC(2026, 11, day, 9)).toISOString();
+  const all = Array.from({ length: 5 }, (_, i) => ({
+    id: `m${i}`,
+    itemId: "i",
+    locationId: "main",
+    type: "OUTBOUND",
+    quantity: 100,
+    reason: `Lunch ${i + 1}`,
+    at: at(5 - i),
+    actorId: "u1",
+    actorName: "Esi Owusu",
+    referenceId: null,
+  }));
+  await page.route("**/api/bff/**", (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const me = {
+      userId: "u1",
+      email: "e@example.invalid",
+      name: "Esi Owusu",
+      roles: ["STOCKLY_SUP"],
+      permissions: ["INVENTORY_RECORD_USE", "HR_DEPARTMENT_ACCESS_ALL", "APPROVAL_REQUEST_DECIDE", "AUDIT_EVENT_READ"],
+      departmentName: null,
+    };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (path === "workspace") {
+      asked.push(url.search);
+      // The first read carries the newest two of five; asking for a limit of 4000 (a 2,000 step on 2,000) carries everything; a range carries only its own.
+      const limit = Number(url.searchParams.get("limit") ?? 2);
+      const ranged = url.searchParams.has("from");
+      const movements = ranged ? all.slice(0, 3) : limit > 2000 ? all : all.slice(0, 2);
+      return reply(200, {
+        organisation: "elysium",
+        settings: { name: "Elysium Test", short: "ET", template: "hospitality" },
+        me,
+        departments: [{ id: "d1", name: "Kitchen" }],
+        locations: [{ id: "main", name: "Kitchen Store" }],
+        stocks: [{ itemId: "i", locationId: "main", onHand: 7000 }],
+        items: [{ id: "i", sku: "KIT-RICE", name: "Rice", department: "Kitchen", metadata: { unit: "kg", factor: 1000, home: "main" } }],
+        movements,
+        movementsTotal: ranged ? 40 : 5,
+        waiting: [],
+        mine: [],
+        audit: [],
+        auditTotal: 0,
+      });
+    }
+    return reply(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/server");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Stock", exact: true }).click();
+  await page.getByRole("tab", { name: /Movement ledger/ }).click();
+  await expect(page.getByText("Showing the newest 2 of 5 movements.")).toBeVisible();
+  await expect(page.getByRole("row", { name: /Lunch 3/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Show 3 older" }).click();
+  await expect(page.getByText("Showing the newest 5 of 5 movements.")).toBeVisible();
+  await expect(page.getByRole("row", { name: /Lunch 5/ })).toHaveCount(1);
+  expect(asked.at(-1)).toBe("?limit=4000");
+  await expect(page.getByRole("button", { name: /older/ })).toHaveCount(0);
+
+  // A report asks for its own period, and says so when the period holds more than came back.
+  await pages(page)
+    .getByRole("link", { name: /Reports/ })
+    .click();
+  await expect(page.getByText(/This period has 40 movements and the figures below cover the newest 3/)).toBeVisible();
+  const ranged = asked.find((q) => q.includes("from="))!;
+  expect(ranged).toMatch(/from=\d{4}-\d{2}-\d{2}T.*&to=\d{4}-\d{2}-\d{2}T.*&limit=50000/);
+});

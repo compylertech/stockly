@@ -250,3 +250,11 @@ A sale keeps the tax as it was worked out when it was made (name, rate and amoun
 A refund can cover part of a sale: choose how many of each line to pay back (everything not yet refunded is the default), and the screen shows what it comes to. It is approved like any refund, and the sale stays open to further refunds until every line is back, when it becomes Refunded. Only one request can wait for a sale at a time, and each refund is checked again when it is approved, against what has been refunded since.
 
 The tax goes back in proportion to what is refunded, and whoever refunds the last of a line takes whatever is left of what was paid for it and of its tax, so the refunds of a line always add up exactly to what was collected. A sale with something refunded cannot be voided: refund the rest instead. The tax report counts the tax each refund took back. Shift cash allows for each refund in the shift it is paid out in.
+
+## Long histories (ledger and reports)
+
+A workspace opens on the newest 2,000 stock movements and the newest 200 audit entries. Nothing older is dropped silently:
+
+- **Ledger.** The Movement ledger says how many of the movements in all it is showing ("the newest 2,000 of 14,310") and has **Show older**, which loads 2,000 more at a time, up to 50,000.
+- **Reports.** A report loads the movements and audit entries of its own period, and of the period before it for the comparison, whatever their number, up to 50,000 movements and 5,000 audit entries a read. If a period holds more than that, the screen says so and the figures cover the newest; choose a shorter period for exact ones. Leaving Reports puts the workspace back to its newest 2,000, so every refresh after that is light.
+- **How.** `GET /api/bff/workspace` takes `from`, `to` (ISO instants) and `limit`; the core's stock snapshot and audit endpoints take the same, bound as parameters. The figures themselves are still worked out in the browser, but from complete data for the period; moving the sums to the server is possible later if a period ever outgrows one read. Current stock balances never depended on the movements, and are not affected.

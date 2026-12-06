@@ -86,6 +86,8 @@ export interface ServerState {
   factors: Record<string, number>;
   /** Department ids by name: the screens know departments by name. */
   departmentIds: Record<string, string>;
+  /** How much of the history came with it, against how much there is: a screen says so when it shows part. */
+  history: { movements: number; movementsTotal: number; audit: number; auditTotal: number };
 }
 
 /** Whether this person is the one to set the workspace up: nobody has yet, and they may do each part of it. */
@@ -493,5 +495,16 @@ export function serverState(data: ServerWorkspace): ServerState {
     counts: [...counts, ...assetCounts, ...linenCounts],
     audit,
   };
-  return { state, factors, departmentIds: Object.fromEntries(data.departments.map((d) => [d.name, d.id])) };
+  const auditShown = (data.audit ?? []).length;
+  return {
+    state,
+    factors,
+    departmentIds: Object.fromEntries(data.departments.map((d) => [d.name, d.id])),
+    history: {
+      movements: data.movements.length,
+      movementsTotal: Math.max(data.movementsTotal ?? 0, data.movements.length),
+      audit: auditShown,
+      auditTotal: Math.max(data.auditTotal ?? 0, auditShown),
+    },
+  };
 }

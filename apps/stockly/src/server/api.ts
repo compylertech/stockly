@@ -236,7 +236,18 @@ export interface ServerLinen {
   }[];
 }
 
+/** A stretch of history a screen needs. Nothing given means the newest 2,000 movements and 200 audit entries. */
+export interface HistoryWindow {
+  from?: number;
+  to?: number;
+  limit?: number;
+}
+
 export interface ServerWorkspace {
+  /** How many movements there are in all in the stretch asked for, however many came back. */
+  movementsTotal?: number;
+  /** How many audit entries there are in all in the stretch asked for. */
+  auditTotal?: number;
   organisation: string;
   /** How the organisation has set Stockly up. Empty if it hasn't. */
   settings: {
@@ -360,7 +371,17 @@ export const server = {
   /** Someone with accounts in several organisations is first asked which. */
   signIn: (email: string, password: string, organisation?: string) => call<Me | { choose: Organisation[] }>("sign-in", { email, password, organisation }),
   signOut: () => call<{ signedOut: boolean }>("sign-out", {}),
-  workspace: () => call<ServerWorkspace>("workspace"),
+  /** The workspace, with the movements and audit entries of a stretch of history when one is asked for (instants in ms; `limit` movements at most). */
+  workspace: (window: HistoryWindow = {}) => {
+    const query = [
+      window.from !== undefined && `from=${new Date(window.from).toISOString()}`,
+      window.to !== undefined && `to=${new Date(window.to).toISOString()}`,
+      window.limit !== undefined && `limit=${window.limit}`,
+    ]
+      .filter(Boolean)
+      .join("&");
+    return call<ServerWorkspace>("workspace" + (query ? "?" + query : ""));
+  },
   staff: () => call<Staff>("staff"),
   roles: () => call<RoleView[]>("roles"),
   addRole: (label: string, copyFrom: string | null) => call<{ done: boolean }>("roles/add", { label, copyFrom }),

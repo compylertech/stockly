@@ -9,17 +9,18 @@ import { open, seal } from "../src/session.ts";
 const secret = "test-secret-test-secret-test-secret";
 let server: Server;
 let base: string;
-let calls: { path: string; token?: string; tenant?: string }[];
+let calls: { path: string; search: string; token?: string; tenant?: string }[];
 let accessGood: string;
 let recorded: Record<string, unknown>[];
 let clock: number;
 
 const core: typeof fetch = async (input, init) => {
   const path = new URL(String(input)).pathname;
+  const search = new URL(String(input)).search;
   const headers = init?.headers as Record<string, string>;
   const token = headers.authorization?.slice(7);
   const sent = init?.body ? JSON.parse(String(init.body)) : {};
-  calls.push({ path, token, tenant: headers["x-tenant-id"] });
+  calls.push({ path, search, token, tenant: headers["x-tenant-id"] });
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
   const ok = (data: unknown) => json(200, { success: true, data });
   const fail = (status: number, code: string) => json(status, { success: false, error: { code, message: "internal detail" } });
@@ -28,8 +29,8 @@ const core: typeof fetch = async (input, init) => {
     return ok({ tenants: codes.map((tenantCode) => ({ tenantCode, tenantName: tenantCode.toUpperCase(), tenantId: "t", firstName: "X" })) });
   }
   if (path.endsWith("/auth/login"))
-    return sent.password === "right"
-      ? ok({ accessToken: "A1", refreshToken: "R1", expiresIn: 3600 })
+    return sent.password === "right" || sent.password === "auditor"
+      ? ok({ accessToken: sent.password === "auditor" ? "A9" : "A1", refreshToken: "R1", expiresIn: 3600 })
       : fail(401, sent.password === "locked" ? "ACCOUNT_LOCKED" : "BAD_CREDENTIALS");
   if (path.endsWith("/credentials/reset-password")) return recorded.push(sent), sent.resetToken === "good" ? ok(null) : fail(400, "INVALID_TOKEN");
   if (path.endsWith("/auth/refresh"))
@@ -49,8 +50,16 @@ const core: typeof fetch = async (input, init) => {
     return sent.email === "taken@example.invalid" ? fail(400, "EMAIL_IN_USE") : ok({ userId: "u2" });
   }
   if (path.includes("/inventory/items")) return recorded.push({ method: init?.method, ...sent }), ok({ id: "i" });
-  if (path.endsWith("/auth/me")) return ok({ name: "Esi", permissions: ["INVENTORY_WRITEOFF_REQUEST"] });
-  if (path.endsWith("/stock/snapshot")) return token === "A1" ? ok({ items: [{ sku: "R" }], movements: [] }) : fail(403, "ACCESS_DENIED");
+  if (path.endsWith("/auth/me"))
+    return ok({ name: "Esi", permissions: token === "A9" ? ["INVENTORY_WRITEOFF_REQUEST", "AUDIT_EVENT_READ"] : ["INVENTORY_WRITEOFF_REQUEST"] });
+  if (path.endsWith("/stock/snapshot"))
+    return token === "A1" || token === "A9" ? ok({ items: [{ sku: "R" }], movements: [], movementsTotal: 7 }) : fail(403, "ACCESS_DENIED");
+  if (path === "/api/v1/audit") {
+    // 450 entries in the range, served 200 at a time.
+    const page = Number(new URLSearchParams(search).get("page") ?? 0);
+    const left = Math.max(0, Math.min(200, 450 - page * 200));
+    return json(200, { content: Array.from({ length: left }, (_, i) => ({ id: `e${page}-${i}` })), totalElements: 450 });
+  }
   if (path.endsWith("/stock/write-offs")) return recorded.push(sent), ok({ approvalId: "a1" });
   if (path.endsWith("/write-offs/mine") || path.endsWith("/write-offs/waiting")) return ok([{ id: "a1" }]);
   if (path.endsWith("/approve")) return recorded.push(sent), fail(400, "OWN_REQUEST");
@@ -207,6 +216,38 @@ describe("a session", () => {
     expect(calls.map((c) => c.path)).not.toContain("/api/v1/workflows/stock/write-offs/waiting");
     expect(calls.map((c) => c.path)).not.toContain("/api/v1/audit");
     expect(calls.at(-1)).toMatchObject({ token: "A1", tenant: "hotel" });
+  });
+
+  it("asks the core for a stretch of history, and reads the audit trail through it page by page", async () => {
+    // Someone who may read the audit trail.
+    accessGood = "A9";
+    const jar = cookieOf(await signIn("auditor"));
+    const get = (query: string) => fetch(base + "/api/bff/workspace" + query, { headers: { cookie: jar } });
+    const plain = await (await get("")).json();
+    expect(plain).toMatchObject({ movementsTotal: 7 });
+    expect(calls.filter((c) => c.path === "/api/v1/workflows/stock/snapshot").at(-1)!.search).toBe("");
+
+    const range = "?from=2026-11-01T00:00:00.000Z&to=2026-12-01T00:00:00.000Z&limit=5000&junk=1";
+    expect((await get(range)).status).toBe(200);
+    expect(calls.filter((c) => c.path === "/api/v1/workflows/stock/snapshot").at(-1)!.search).toBe(
+      "?from=2026-11-01T00%3A00%3A00.000Z&to=2026-12-01T00%3A00%3A00.000Z&limit=5000",
+    );
+    // The audit trail is read page by page through the same stretch, up to its total: 200 + 200 + 50.
+    const audit = calls.filter((c) => c.path === "/api/v1/audit").slice(-3);
+    expect(audit.map((c) => new URLSearchParams(c.search).get("page"))).toEqual(["0", "1", "2"]);
+    expect(audit[0].search).toContain("from=2026-11-01T00%3A00%3A00.000Z");
+    const body = await (await get(range)).json();
+    expect(body.audit).toHaveLength(450);
+    expect(body.auditTotal).toBe(450);
+    // Without a range, only the newest page is read.
+    calls.length = 0;
+    expect((await (await get("")).json()).audit).toHaveLength(200);
+    expect(calls.filter((c) => c.path === "/api/v1/audit")).toHaveLength(1);
+    for (const bad of ["?from=yesterday", "?limit=0", "?limit=50001", "?limit=abc", "?to=2026-12-01"]) {
+      expect((await get(bad)).status, bad).toBe(400);
+    }
+    const backwards = await get("?from=2026-12-01T00:00:00.000Z&to=2026-11-01T00:00:00.000Z");
+    expect([backwards.status, (await backwards.json()).code]).toEqual([400, "BAD_RANGE"]);
   });
 
   it("sets a workspace up once, passing on only the named fields", async () => {

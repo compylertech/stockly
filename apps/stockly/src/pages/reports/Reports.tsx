@@ -1,9 +1,9 @@
 import { Copy } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, Field, Input, Notice, Select, Tabs } from "../../components/ui";
 import { fd, isoDay, roleOf } from "../../lib/domain";
-import { buckets, dayKey, daysIn, peopleStats, periodRange, type PeriodChoice } from "../../lib/metrics";
-import { useWs } from "../../lib/store";
+import { buckets, dayKey, daysIn, peopleStats, periodRange, previous, type PeriodChoice } from "../../lib/metrics";
+import { useStore, useWs } from "../../lib/store";
 import { AppLayout } from "../../layouts/AppLayout";
 import { Audit } from "./Audit";
 import { toCsv, type Table } from "./csv";
@@ -35,6 +35,23 @@ export function Reports() {
   const [fallback, setFallback] = useState("");
 
   const range = periodRange(choice, from, to, Date.now(), tz);
+
+  // On the server, the reports are worked out from the movements of the period asked for (and the one before it, for the
+  // comparison), loaded for the purpose, not from whatever newest few thousand the screens opened with.
+  const { onServer, history, historyLoading, loadHistory } = useStore();
+  const [historyError, setHistoryError] = useState("");
+  useEffect(() => {
+    if (!onServer || !range) return;
+    setHistoryError("");
+    loadHistory({ from: previous(range).t0, to: range.t1, limit: 50_000 }).catch(() =>
+      setHistoryError("The history for this period couldn't be loaded. The figures below may be incomplete."),
+    );
+    // The range object is rebuilt each render; its ends are what matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onServer, range?.t0, range?.t1]);
+  // Back to the newest few thousand when leaving, so every refresh after this isn't carrying a whole year.
+  useEffect(() => () => void loadHistory(null).catch(() => {}), [loadHistory]);
+  const partial = !!history && history.movements < history.movementsTotal;
   const filters = useMemo<Filters | null>(() => {
     if (!range) return null;
     const everyone = peopleStats(s, range);
@@ -93,6 +110,18 @@ export function Reports() {
   return (
     <AppLayout title="Reports & audit" eyebrow="Management reporting">
       <div className="space-y-6">
+        {onServer && historyLoading && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Loading this period's history…
+          </p>
+        )}
+        {historyError && <Notice tone="warning">{historyError}</Notice>}
+        {onServer && !historyLoading && partial && (
+          <Notice tone="warning">
+            This period has {history!.movementsTotal.toLocaleString()} movements and the figures below cover the newest {history!.movements.toLocaleString()}.
+            Choose a shorter period for exact figures.
+          </Notice>
+        )}
         <div className="card-elevated-sm flex flex-wrap items-end gap-4 p-5">
           <div className="w-full sm:w-44">
             <Field label="Period" htmlFor="report-period">
