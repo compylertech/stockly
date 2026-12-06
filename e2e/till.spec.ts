@@ -446,3 +446,72 @@ test("a manager chooses the tax group and reads the tax collected, and a receipt
   await expect(row).toContainText("31.80");
   expect(sent.at(-1)).toEqual({ report: "?from=2026-12-01&to=2026-12-31" });
 });
+
+test("refunds part of a sale: chooses how many of each, sees what it comes to, and cannot void it afterwards", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  const line = (id: string, name: string, count: number, unit: number, refunded = 0) => ({ id, name, count, unitPrice: unit, total: count * unit, refunded });
+  const fresh = {
+    id: "o1",
+    number: "R20261206-00001",
+    total: 135,
+    paid: 135,
+    change: 0,
+    soldAt: new Date().toISOString(),
+    cashier: "Kofi Cashier",
+    lines: [line("i1", "Jollof rice", 2, 45), line("i2", "Club beer", 3, 15)],
+    payments: [{ method: "CASH", amount: 135 }],
+    alreadyRecorded: false,
+    status: "COMPLETED",
+  };
+  let sale: Record<string, any> = fresh;
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: ["POS_SELL"] };
+    if (path === "me") return json(200, me);
+    if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
+    if (path === "pos/menu") return json(200, []);
+    if (path === "pos/sales") return json(200, [sale]);
+    if (path === "pos/undo/mine") return json(200, []);
+    if (path === "pos/undo") return sent.push(body), json(200, { asked: true });
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  await page.getByRole("tab", { name: "Sales" }).click();
+  await page.getByRole("button", { name: /R20261206-00001/ }).click();
+  await page.getByRole("button", { name: "Void or refund" }).click();
+  await page.getByLabel(/Refund/).check();
+
+  // Everything by default; the total follows the counts.
+  await expect(page.getByLabel("Refund total")).toHaveText(/135\.00/);
+  await page.getByRole("button", { name: "Fewer Jollof rice to refund" }).click();
+  await page.getByRole("button", { name: "Fewer Club beer to refund" }).click();
+  await page.getByRole("button", { name: "Fewer Club beer to refund" }).click();
+  await expect(page.getByLabel("Refund total")).toHaveText(/60\.00/);
+  await expect(page.getByRole("button", { name: "More Jollof rice to refund" })).toBeEnabled();
+  await page.getByLabel("Why?").fill("Cold food");
+  await page.getByRole("button", { name: "Ask for approval" }).click();
+  await expect(page.getByText("Asked for approval to take back R20261206-00001.")).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({
+    kind: "REFUND",
+    orderId: "o1",
+    lines: [
+      { itemId: "i1", count: 1 },
+      { itemId: "i2", count: 1 },
+    ],
+  });
+
+  // After part of it went back: what was refunded shows, a void is off the table, and only what is left can be refunded.
+  sale = { ...fresh, refunded: 60, lines: [line("i1", "Jollof rice", 2, 45, 1), line("i2", "Club beer", 3, 15, 1)] };
+  await page.reload();
+  await page.getByRole("tab", { name: "Sales" }).click();
+  await expect(page.getByText("Part refunded")).toBeVisible();
+  await page.getByRole("button", { name: /R20261206-00001/ }).click();
+  await expect(page.getByText("1 refunded").first()).toBeVisible();
+  await page.getByRole("button", { name: "Void or refund" }).click();
+  await expect(page.getByLabel(/Void/)).toBeDisabled();
+  await page.getByLabel(/Refund/).check();
+  await expect(page.getByLabel("Refund total")).toHaveText(/75\.00/);
+  await expect(page.getByRole("button", { name: "More Club beer to refund" })).toBeDisabled();
+});

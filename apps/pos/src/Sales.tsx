@@ -41,7 +41,7 @@ export function Sales({ everyone, queued, canDecide }: { everyone: boolean; queu
         <ReceiptView receipt={open} />
         {open.undone && <p className="mx-auto max-w-sm rounded-lg bg-secondary px-3 py-2 text-center text-sm">{open.undone}</p>}
         <div className="flex justify-center gap-2">
-          {open.status === "COMPLETED" && (
+          {open.status === "COMPLETED" && (open.lines.some((l) => (l.refunded ?? 0) < l.count) || !open.lines.length) && (
             <button type="button" onClick={() => setUndoing(open)} className="h-10 rounded-md border border-border px-4 text-sm">
               Void or refund
             </button>
@@ -101,6 +101,7 @@ export function Sales({ everyone, queued, canDecide }: { everyone: boolean; queu
                 </span>
                 <span>
                   {s.status && s.status !== "COMPLETED" && <b className="mr-2 text-xs">{s.status === "CANCELLED" ? "Voided" : "Refunded"}</b>}
+                  {s.status === "COMPLETED" && (s.refunded ?? 0) > 0 && <b className="mr-2 text-xs">Part refunded</b>}
                   {money(s.total)}
                 </span>
               </button>

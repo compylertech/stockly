@@ -39,6 +39,10 @@ const CHANGE_REFUSALS = [
   "ALREADY_ASKED",
   "NOT_A_SALE",
   "ALREADY_UNDONE",
+  "PART_REFUNDED",
+  "NOT_ON_SALE",
+  "LINE_TWICE",
+  "TOO_MANY",
   "NO_SHIFT",
   "TILL_EXISTS",
   "TILL_NOT_FOUND",
@@ -583,11 +587,29 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   /** Asks to void or refund a sale. Nothing changes until someone else approves. */
   async function undo(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
-    const { requestId, orderId, kind, reason, method = null } = (await body(req)) ?? {};
+    const { requestId, orderId, kind, reason, method = null, lines = null } = (await body(req)) ?? {};
     if (!UUID.test(requestId) || !UUID.test(orderId) || !["VOID", "REFUND"].includes(kind)) throw unreadable();
     if (typeof reason !== "string" || reason.trim().length < 3 || reason.length > 200) throw unreadable();
     if (!(method === null || ["CASH", "CARD", "MOBILE_MONEY"].includes(method))) throw unreadable();
-    await asUser(req, res, POS + "/undo", { requestId, orderId, kind, reason: reason.trim(), ...(kind === "REFUND" && { method }) });
+    // Only a refund can cover part of a sale: which lines, and how many of each.
+    if (
+      lines !== null &&
+      !(
+        kind === "REFUND" &&
+        Array.isArray(lines) &&
+        lines.length <= 50 &&
+        lines.every((l: any) => l && UUID.test(l.itemId) && Number.isInteger(l.count) && l.count >= 1 && l.count <= 1000)
+      )
+    )
+      throw unreadable();
+    await asUser(req, res, POS + "/undo", {
+      requestId,
+      orderId,
+      kind,
+      reason: reason.trim(),
+      ...(kind === "REFUND" && { method }),
+      ...(lines && lines.length && { lines: lines.map((l: any) => ({ itemId: l.itemId, count: l.count })) }),
+    });
     return { asked: true };
   }
   async function setTax(req: IncomingMessage, res: ServerResponse) {

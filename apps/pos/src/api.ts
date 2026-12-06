@@ -33,7 +33,7 @@ export interface Receipt {
   change: number;
   soldAt: string;
   cashier: string;
-  lines: { name: string; count: number; unitPrice: number; total: number }[];
+  lines: { id?: string; name: string; count: number; unitPrice: number; total: number; refunded?: number }[];
   payments: { method: string; amount: number }[];
   alreadyRecorded: boolean;
   localNumber?: string | null;
@@ -45,6 +45,8 @@ export interface Receipt {
   net?: number;
   tax?: number;
   taxes?: { name: string; rate: number; amount: number }[];
+  /** Money paid back so far, when part or all of the sale was refunded. */
+  refunded?: number;
 }
 export interface TaxGroup {
   code: string;
@@ -75,6 +77,8 @@ export interface Undo {
   requestedBy: string;
   mine: boolean;
   decisionNote: string | null;
+  /** What a refund covers, for part of a sale. */
+  detail?: string | null;
 }
 
 export interface Till {
@@ -145,7 +149,8 @@ export const pos = {
   openShift: (tillId: string, openingFloat: number) => call<{ shift: Shift }>("pos/shift/open", { tillId, openingFloat }),
   closeShift: (id: string, countedCash: number, note: string | null) => call<{ shift: Shift }>("pos/shift/close", { id, countedCash, note }),
   shifts: () => call<Shift[]>("pos/shifts"),
-  undo: (body: { requestId: string; orderId: string; kind: "VOID" | "REFUND"; reason: string; method?: string }) => call<{ asked: boolean }>("pos/undo", body),
+  undo: (body: { requestId: string; orderId: string; kind: "VOID" | "REFUND"; reason: string; method?: string; lines?: { itemId: string; count: number }[] }) =>
+    call<{ asked: boolean }>("pos/undo", body),
   waitingUndo: () => call<Undo[]>("pos/undo/waiting"),
   myUndo: () => call<Undo[]>("pos/undo/mine"),
   decide: (id: string, approve: boolean, note: string) => call<{ decided: boolean }>("pos/decide", { id, approve, note }),

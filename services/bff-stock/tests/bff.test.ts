@@ -536,6 +536,13 @@ describe("a session", () => {
     expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/pos/undo", requestId: id, orderId: id, kind: "VOID", reason: "Wrong dish" });
     expect((await send({ requestId: id, orderId: id, kind: "REFUND", reason: "Cold food", method: "CARD" })).status).toBe(200);
     expect(recorded.at(-1)).toMatchObject({ kind: "REFUND", method: "CARD" });
+    // A refund can cover part of a sale; a void cannot.
+    const part = { requestId: id, orderId: id, kind: "REFUND", reason: "Cold food", method: "CASH", lines: [{ itemId: id, count: 1, junk: 1 }] };
+    expect((await send(part)).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ kind: "REFUND", lines: [{ itemId: id, count: 1 }] });
+    expect((await send({ ...part, kind: "VOID" })).status).toBe(400);
+    expect((await send({ ...part, lines: [{ itemId: id, count: 0 }] })).status).toBe(400);
+    expect((await send({ ...part, lines: [{ itemId: "x", count: 1 }] })).status).toBe(400);
     const again = await send({ requestId: id, orderId: id, kind: "VOID", reason: "taken" });
     expect([again.status, (await again.json()).code]).toEqual([409, "ALREADY_ASKED"]);
     for (const bad of [

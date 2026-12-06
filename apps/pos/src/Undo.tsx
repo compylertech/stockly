@@ -7,6 +7,19 @@ export function AskUndo({ receipt, onDone, onCancel }: { receipt: Receipt; onDon
   const [kind, setKind] = useState<"VOID" | "REFUND">("VOID");
   const [method, setMethod] = useState("CASH");
   const [reason, setReason] = useState("");
+  // How many of each line to pay back: by default everything that has not gone back yet.
+  const left = (l: Receipt["lines"][number]) => l.count - (l.refunded ?? 0);
+  const [counts, setCounts] = useState<Record<string, number>>(() =>
+    Object.fromEntries(receipt.lines.map((l) => [l.id ?? l.name, l.count - (l.refunded ?? 0)])),
+  );
+  const partly = (receipt.refunded ?? 0) > 0;
+  const chosen = receipt.lines.filter((l) => (counts[l.id ?? l.name] ?? 0) > 0);
+  const amount = receipt.lines.reduce((sum, l) => {
+    const n = counts[l.id ?? l.name] ?? 0;
+    // The last of a line takes what is left of what was paid for it, as the server does.
+    return sum + (n === 0 ? 0 : n === left(l) ? l.total - l.unitPrice * (l.refunded ?? 0) : l.unitPrice * n);
+  }, 0);
+  const everything = receipt.lines.every((l) => (counts[l.id ?? l.name] ?? 0) === left(l)) && !partly;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // One id per attempt, so a second press after a lost answer is the same request.
@@ -20,7 +33,13 @@ export function AskUndo({ receipt, onDone, onCancel }: { receipt: Receipt; onDon
         setBusy(true);
         setError("");
         try {
-          await pos.undo({ requestId: attempt, orderId: receipt.id, kind, reason: reason.trim(), ...(kind === "REFUND" && { method }) });
+          await pos.undo({
+            requestId: attempt,
+            orderId: receipt.id,
+            kind,
+            reason: reason.trim(),
+            ...(kind === "REFUND" && { method, ...(!everything && { lines: chosen.map((l) => ({ itemId: l.id!, count: counts[l.id ?? l.name] })) }) }),
+          });
           onDone();
         } catch (err) {
           setError((err as PosError).message);
@@ -32,18 +51,63 @@ export function AskUndo({ receipt, onDone, onCancel }: { receipt: Receipt; onDon
       <h2 className="font-display text-xl">Take back {receipt.number}</h2>
       <fieldset className="space-y-2 text-sm">
         <label className="flex items-start gap-2">
-          <input type="radio" name="kind" checked={kind === "VOID"} onChange={() => setKind("VOID")} className="mt-1" />
+          <input type="radio" name="kind" checked={kind === "VOID"} disabled={partly} onChange={() => setKind("VOID")} className="mt-1" />
           <span>
-            <b>Void</b> — it should never have been rung up. Only while that shift is still open. The ingredients go back into stock.
+            <b>Void</b> — it should never have been rung up. Only while that shift is still open, and only if nothing has been refunded. The ingredients go back
+            into stock.
           </span>
         </label>
         <label className="flex items-start gap-2">
           <input type="radio" name="kind" checked={kind === "REFUND"} onChange={() => setKind("REFUND")} className="mt-1" />
           <span>
-            <b>Refund</b> — pay {money(receipt.total)} back. The food was made, so stock is not put back.
+            <b>Refund</b> — pay money back, all of it or only some. The food was made, so stock is not put back.
           </span>
         </label>
       </fieldset>
+      {kind === "REFUND" && (
+        <ul aria-label="What to refund" className="divide-y divide-border rounded-lg border border-border text-sm">
+          {receipt.lines.map((l) => {
+            const key = l.id ?? l.name;
+            const remaining = left(l);
+            return (
+              <li key={key} className="flex items-center gap-2 px-3 py-2">
+                <span className="min-w-0 flex-1">
+                  {l.name}
+                  <span className="block text-xs text-muted-foreground">
+                    {money(l.unitPrice)} each{(l.refunded ?? 0) > 0 ? ` · ${l.refunded} already refunded` : ""}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Fewer ${l.name} to refund`}
+                  disabled={(counts[key] ?? 0) <= 0}
+                  onClick={() => setCounts({ ...counts, [key]: (counts[key] ?? 0) - 1 })}
+                  className="h-8 w-8 rounded-md border border-border disabled:opacity-40"
+                >
+                  −
+                </button>
+                <span aria-label={`${l.name} to refund`} className="w-6 text-center">
+                  {counts[key] ?? 0}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`More ${l.name} to refund`}
+                  disabled={(counts[key] ?? 0) >= remaining}
+                  onClick={() => setCounts({ ...counts, [key]: (counts[key] ?? 0) + 1 })}
+                  className="h-8 w-8 rounded-md border border-border disabled:opacity-40"
+                >
+                  +
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {kind === "REFUND" && (
+        <p aria-label="Refund total" className="text-sm font-medium">
+          Pay back {money(amount)}
+        </p>
+      )}
       {kind === "REFUND" && (
         <label className="block text-sm font-medium">
           Pay back by
@@ -76,7 +140,7 @@ export function AskUndo({ receipt, onDone, onCancel }: { receipt: Receipt; onDon
         </button>
         <button
           type="submit"
-          disabled={busy || reason.trim().length < 3}
+          disabled={busy || reason.trim().length < 3 || (kind === "REFUND" && chosen.length === 0)}
           className="h-11 flex-1 rounded-md bg-primary text-sm font-medium text-primary-foreground disabled:opacity-50"
         >
           Ask for approval
@@ -127,6 +191,7 @@ export function Approvals({ canDecide, onChanged }: { canDecide: boolean; onChan
             <li key={u.id} className="space-y-2 py-3">
               <div>
                 <b>{show(u)}</b>
+                {u.detail && <div className="text-xs">{u.detail}</div>}
                 <div className="text-xs text-muted-foreground">
                   {u.requestedBy}: “{u.reason}”
                 </div>

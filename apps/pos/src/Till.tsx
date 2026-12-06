@@ -317,6 +317,7 @@ export function ReceiptView({ receipt, onDone, note }: { receipt: Receipt; onDon
           <li key={l.name} className="flex justify-between py-1.5">
             <span>
               {l.count} × {l.name}
+              {(l.refunded ?? 0) > 0 && <span className="block text-xs text-muted-foreground">{l.refunded} refunded</span>}
             </span>
             <span>{money(l.total)}</span>
           </li>
@@ -349,6 +350,12 @@ export function ReceiptView({ receipt, onDone, note }: { receipt: Receipt; onDon
             <dd>{money(p.amount)}</dd>
           </div>
         ))}
+        {!!receipt.refunded && (
+          <div className="flex justify-between text-muted-foreground">
+            <dt>Refunded</dt>
+            <dd>−{money(receipt.refunded)}</dd>
+          </div>
+        )}
         <div className="flex justify-between">
           <dt>Change</dt>
           <dd>{money(receipt.change)}</dd>
