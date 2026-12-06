@@ -48,8 +48,7 @@ export function Counts() {
   const stockRoles = can("count.submit") || can("approval.decide");
   const kinds: [CountKind, string][] = [
     ...(stockRoles ? [["stock", L.consumables] as [CountKind, string]] : []),
-    // Counting linen isn't on the server yet.
-    ...(s.cfg.modules.reusables && stockRoles && !s.cfg.remote ? [["reusable", L.reusableNav] as [CountKind, string]] : []),
+    ...(s.cfg.modules.reusables && stockRoles ? [["reusable", L.reusableNav] as [CountKind, string]] : []),
     ...(s.cfg.modules.assets && (stockRoles || can("asset.manage")) ? [["asset", L.assetsNav] as [CountKind, string]] : []),
   ];
   const coverage = countCoverage(s).filter((c) => kinds.some(([k]) => k === c.kind));

@@ -383,6 +383,19 @@ export function serverState(data: ServerWorkspace): ServerState {
     writeOff: x.writeOff || undefined,
   }));
 
+  const linenCounts: Count[] = (linen.counts ?? []).map((c) => ({
+    id: c.id,
+    no: c.status === "DRAFT" ? "Draft" : "LC-" + String(c.number).padStart(4, "0"),
+    ts: Date.parse(c.savedAt),
+    actor: named(c.createdBy, c.createdByName),
+    kind: "reusable",
+    loc: c.state,
+    blind: c.blind,
+    status: c.status === "DRAFT" ? "Draft" : "Submitted",
+    // A line not yet counted in a draft is "not a number", as in the demo.
+    lines: c.lines.map((l) => ({ item: l.itemId, batch: "", exp: l.expected, cnt: l.counted === null ? NaN : l.counted })),
+  }));
+
   const departmentName = (id: string | null) => data.departments.find((d) => d.id === id)?.name ?? "";
   const recipes: Recipe[] = (data.recipes ?? []).map((r) => ({
     id: r.id,
@@ -450,7 +463,7 @@ export function serverState(data: ServerWorkspace): ServerState {
     revents,
     insp,
     inc,
-    counts: [...counts, ...assetCounts],
+    counts: [...counts, ...assetCounts, ...linenCounts],
     audit,
   };
   return { state, factors, departmentIds: Object.fromEntries(data.departments.map((d) => [d.name, d.id])) };

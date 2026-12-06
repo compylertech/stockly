@@ -198,6 +198,17 @@ export interface ServerLinen {
   states: { key: string; home: boolean; writeOff: boolean }[];
   types: { id: string; name: string }[];
   items: { id: string; typeId: string; size: string }[];
+  counts?: {
+    id: string;
+    number: number;
+    state: string;
+    status: "DRAFT" | "SUBMITTED";
+    blind: boolean;
+    createdBy: string;
+    createdByName: string | null;
+    savedAt: string;
+    lines: { itemId: string; expected: number; counted: number | null }[];
+  }[];
   events: {
     id: string;
     number: number;

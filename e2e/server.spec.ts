@@ -839,7 +839,11 @@ test("moves linen between states, and a write-off waits for approval", async ({ 
     .getByRole("link", { name: /linen|pallets|returnable/i })
     .click();
   await expect(page.getByRole("row", { name: /Standard Move/ })).toContainText("20");
-  await page.getByRole("row", { name: /Standard Move/ }).getByRole("button", { name: /^Move/ }).first().click();
+  await page
+    .getByRole("row", { name: /Standard Move/ })
+    .getByRole("button", { name: /^Move/ })
+    .first()
+    .click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel(/^To/).selectOption("In rooms");
   await dialog
@@ -849,4 +853,49 @@ test("moves linen between states, and a write-off waits for approval", async ({ 
   await dialog.getByRole("button", { name: /^(Move|Save|Record)/ }).click();
   await expect(dialog).toBeHidden();
   expect(sent.at(-1)).toMatchObject({ path: "linen/move", itemId: "i1", from: "Clean store", to: "In rooms", quantity: 5 });
+});
+
+test("counts a linen state: a shortage is sent for approval, with the figure the counter saw", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  const now = new Date().toISOString();
+  const linen = {
+    states: [
+      { key: "Clean store", home: true, writeOff: false },
+      { key: "Dirty", home: false, writeOff: false },
+      { key: "Lost (written off)", home: false, writeOff: true },
+    ],
+    types: [{ id: "t1", name: "Bath towel" }],
+    items: [{ id: "i1", typeId: "t1", size: "Standard" }],
+    counts: [],
+    events: [
+      {
+        id: "e1",
+        number: 1,
+        itemId: "i1",
+        quantity: 20,
+        from: null,
+        to: "Dirty",
+        reference: "",
+        reason: "Verified opening count",
+        status: "posted",
+        createdBy: "u1",
+        createdByName: "Kofi Test",
+        createdAt: now,
+        approvalId: null,
+        decisionNote: null,
+        approverName: null,
+      },
+    ],
+  };
+  await standInWith(page, { linen }, ["INVENTORY_COUNT_SUBMIT", "STOCKLY_LINEN_MOVE"], sent);
+  await page.goto("/#/server");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Stock counts" }).click();
+  await page.getByRole("tab", { name: /linen/i }).click();
+  await page.getByLabel("Where you're counting").selectOption("Dirty");
+  await page.getByLabel(/Bath towel.*counted/).fill("18");
+  await page.getByRole("button", { name: "Submit count" }).click();
+  await expect(page.getByText(/1 difference sent for review/)).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ path: "linen/count", state: "Dirty", submit: true, lines: [{ itemId: "i1", expected: 20, counted: 18 }] });
+  expect(sent.at(-1)!.requestId).toBeTruthy();
 });

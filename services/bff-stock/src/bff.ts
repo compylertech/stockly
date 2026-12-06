@@ -490,7 +490,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
    * may do it.
    */
   const changeAt =
-    (base: string, method: "POST" | "PUT" = "POST") =>
+    (base: string, method: "POST" | "PUT" | "DELETE" = "POST") =>
     (read: (sent: any) => { path: string; send: unknown } | null) =>
     async (req: IncomingMessage, res: ServerResponse) => {
       requireOwnPage(req);
@@ -503,6 +503,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   const equipment = changeAt("/api/v1/workflows/equipment");
   const linen = changeAt("/api/v1/workflows/linen");
   const linenRename = changeAt("/api/v1/workflows/linen", "PUT");
+  const linenDelete = changeAt("/api/v1/workflows/linen", "DELETE");
   const equipmentEdit = changeAt("/api/v1/workflows/equipment", "PUT");
   const optionalText = (value: unknown, max: number) => value === undefined || value === null || (typeof value === "string" && value.length <= max);
 
@@ -612,6 +613,16 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "POST /api/bff/linen/receive": linen(({ requestId, itemId, quantity }) =>
       UUID.test(requestId) && UUID.test(itemId) && whole(quantity) && quantity > 0 ? { path: "/receipts", send: { requestId, itemId, quantity } } : null,
     ),
+    "POST /api/bff/linen/count": linen(({ requestId, draftId = null, state, blind, submit, lines }) => {
+      if (!UUID.test(requestId) || !optionalId(draftId) || !text(state, 60) || typeof blind !== "boolean" || typeof submit !== "boolean" || !list(lines, 200))
+        return null;
+      if (!lines.every((l) => l && UUID.test(l.itemId) && whole(l.expected) && (l.counted === null || whole(l.counted)))) return null;
+      return {
+        path: "/counts",
+        send: { requestId, draftId, state, blind, submit, lines: lines.map(({ itemId, expected, counted }) => ({ itemId, expected, counted })) },
+      };
+    }),
+    "POST /api/bff/linen/count-discard": linenDelete(({ id }) => (UUID.test(id) ? { path: `/counts/${id}`, send: {} } : null)),
     "POST /api/bff/linen/move": linen(({ requestId, itemId, from, to, quantity, reference = "", reason = "" }) =>
       UUID.test(requestId) &&
       UUID.test(itemId) &&

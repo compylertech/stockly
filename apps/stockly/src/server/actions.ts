@@ -100,6 +100,26 @@ export function serverActions(hooks: Hooks): Actions {
     });
   }
 
+  /** Counting one linen state: a shortage becomes a write-off waiting for approval, an extra becomes found stock. */
+  function sendLinenCount(state: string, lines: CountLine[], options: CountOptions, submit: boolean) {
+    if (lines.some((l) => Number.isFinite(l.cnt) && (l.cnt < 0 || l.cnt % 1))) return refuse("Count whole pieces, zero or more.");
+    const sheet = {
+      draftId: options.draftId ?? null,
+      state,
+      blind: !!options.blind,
+      submit,
+      lines: lines.map((l) => ({ itemId: l.item, expected: l.exp, counted: Number.isFinite(l.cnt) ? l.cnt : null })),
+    };
+    return send(`linen-count ${JSON.stringify(sheet)}`, async (requestId) => {
+      await server.linen("count", { ...sheet, requestId });
+      if (!submit) return "Draft saved. Pick it up from Drafts to finish the count.";
+      const differences = sheet.lines.filter((l) => l.counted !== l.expected).length;
+      return differences
+        ? `Count saved. ${differences} difference${differences > 1 ? "s" : ""} sent for review: shortages as write-offs, extras as found stock.`
+        : "Count saved. Everything matches.";
+    });
+  }
+
   const assetId = (code: string) => hooks.current().state.assets.find((a) => a.code === code)?.id;
   const optional = (text?: string) => (text && text.trim() ? text.trim() : "");
   function equipment(action: string, change: object, done: string) {
@@ -326,15 +346,21 @@ export function serverActions(hooks: Hooks): Actions {
       });
     },
     async saveCountDraft(kind: CountKind, loc: string, lines: CountLine[], blind: boolean, draftId?: string) {
+      if (kind === "reusable") return sendLinenCount(loc, lines, { blind, draftId }, false);
       if (kind !== "stock") return refuse("Drafts of this kind aren't kept yet. Submit the count when it's complete.");
       return sendCount(loc, lines, { blind, draftId }, false);
     },
     async submitCount(loc: string, lines: CountLine[], options: CountOptions = {}) {
       return sendCount(loc, lines, options, true);
     },
+    async submitReusableCount(state: string, lines: CountLine[], options: CountOptions = {}) {
+      return sendLinenCount(state, lines, options, true);
+    },
     async discardDraft(draftId: string) {
+      const kind = hooks.current().state.counts.find((c) => c.id === draftId)?.kind;
       return send(`discard ${draftId}`, async () => {
-        await server.discardCount(draftId);
+        if (kind === "reusable") await server.linen("count-discard", { id: draftId });
+        else await server.discardCount(draftId);
         return "Draft discarded.";
       });
     },

@@ -33,11 +33,12 @@ export function ReusableSheet({ scope, draft, onDone }: { scope: string; draft?:
   return (
     <form
       className="space-y-4"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         const result = lines(true);
         if (typeof result === "string") return setError(result);
-        const outcome = a.submitReusableCount(state, result, { blind, draftId: draft?.id });
+        // The demo answers at once; the server's answer is waited for.
+        const outcome = await a.submitReusableCount(state, result, { blind, draftId: draft?.id });
         if (!outcome.ok) return setError(outcome.msg);
         run(outcome);
         setValues({});
@@ -120,9 +121,9 @@ export function ReusableSheet({ scope, draft, onDone }: { scope: string; draft?:
       <FormError>{error}</FormError>
       <SheetFooter
         disabled={!maySubmit}
-        onDraft={() => {
+        onDraft={async () => {
           const result = lines(false);
-          if (typeof result !== "string" && run(a.saveCountDraft("reusable", state, result, blind, draft?.id))) onDone();
+          if (typeof result !== "string" && run(await a.saveCountDraft("reusable", state, result, blind, draft?.id))) onDone();
         }}
       />
     </form>

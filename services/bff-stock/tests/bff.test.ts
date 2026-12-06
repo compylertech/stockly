@@ -380,6 +380,15 @@ describe("a session", () => {
     expect((await send("linen/rename", { typeId: uuid, name: "Sheets" })).status).toBe(200);
     expect(recorded.at(-1)).toMatchObject({ method: "PUT" });
     expect((await send("linen/type", { name: "Towel", sizes: [] })).status).toBe(400);
+
+    const sheet = { requestId: uuid, draftId: null, state: "Dirty", blind: false, submit: true, lines: [{ itemId: uuid, expected: 20, counted: 18 }] };
+    expect((await send("linen/count", { ...sheet, createdBy: "x" })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/linen/counts", ...sheet });
+    expect((await send("linen/count", { ...sheet, lines: [{ itemId: uuid, expected: 20, counted: -1 }] })).status).toBe(400);
+    expect((await send("linen/count", { ...sheet, submit: "yes" })).status).toBe(400);
+    expect((await send("linen/count-discard", { id: uuid })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ method: "DELETE", url: `/api/v1/workflows/linen/counts/${uuid}` });
+    expect((await send("linen/count-discard", { id: "../x" })).status).toBe(400);
   });
 
   it("records stock as the signed-in person, passing on only the named fields", async () => {
