@@ -46,9 +46,9 @@ export function General() {
   return (
     <form
       className="space-y-8"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        run(a.updateProfile(form));
+        run(await a.updateProfile(form));
       }}
     >
       <fieldset disabled={readOnly} className="grid gap-4 sm:grid-cols-[1fr_120px]">

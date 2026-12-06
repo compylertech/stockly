@@ -93,7 +93,7 @@ function Sidebar({ drawerOpen, onCloseDrawer }: { drawerOpen: boolean; onCloseDr
     // On the server the only setting so far is who works here.
     .map((g) => ({
       ...g,
-      items: g.items.filter((item) => access[item.page]).map((i) => (s.cfg.remote && i.page === "settings" ? { ...i, label: "Staff" } : i)),
+      items: g.items.filter((item) => access[item.page]),
     }))
     .filter((g) => g.items.length);
   // Collapsing only applies to the desktop rail, never the drawer.

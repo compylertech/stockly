@@ -17,7 +17,33 @@ type Tab = (typeof TABS)[number];
 
 export function Settings() {
   const { s } = useWs();
-  return s.cfg.remote ? <ServerStaff /> : <DemoSettings />;
+  return s.cfg.remote ? <ServerSettings /> : <DemoSettings />;
+}
+
+// What can be changed on the server so far: how the workspace looks and is named, and who works in it.
+function ServerSettings() {
+  const { s } = useWs();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "team" ? "team" : "general";
+  return (
+    <AppLayout title="Workspace settings" eyebrow={s.cfg.name}>
+      <div className="card-elevated">
+        <div className="px-4 pt-3 sm:px-6">
+          <Tabs
+            value={tab}
+            onChange={(next) => setParams({ tab: next }, { replace: true })}
+            items={[
+              ["general", "General"],
+              ["team", "Staff"],
+            ]}
+          />
+        </div>
+        <div role="tabpanel" className="p-4 sm:p-6">
+          {tab === "general" ? <General /> : <ServerStaff bare />}
+        </div>
+      </div>
+    </AppLayout>
+  );
 }
 
 function DemoSettings() {

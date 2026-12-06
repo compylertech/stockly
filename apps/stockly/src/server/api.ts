@@ -237,6 +237,10 @@ export interface ServerWorkspace {
     template?: string;
     currency?: string;
     timezone?: string;
+    tagline?: string;
+    locale?: string;
+    labels?: Record<string, string>;
+    modules?: Record<string, boolean>;
     /** Kept once someone changes them; until then the template's. */
     checklistTemplates?: { key: string; name?: string | null; lines: { n: string; e: number }[] }[];
     checklistTypes?: string[];
@@ -356,6 +360,7 @@ export const server = {
   setUp: (setup: WorkspaceSetup) => call<{ setUp: boolean }>("workspace-setup", setup),
   equipment: (action: string, change: unknown) => call<{ done: boolean }>("equipment/" + action, change),
   linen: (action: string, change: unknown) => call<{ done: boolean }>("linen/" + action, change),
+  settings: (action: string, change: unknown) => call<{ done: boolean }>("settings/" + action, change),
   room: (action: string, change: unknown) => call<{ done: boolean }>("rooms/" + action, change),
   saveRecipe: (recipe: RecipeFields) => call<{ saved: boolean }>("recipes", recipe),
   activateRecipe: (id: string, active: boolean) => call<{ active: boolean }>("recipes/active", { id, active }),

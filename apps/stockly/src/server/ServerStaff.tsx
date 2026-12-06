@@ -1,13 +1,13 @@
 // Who works in this organisation. HR decides who may use Stockly: adding someone onboards them there, and ending
 // their employment takes their access away.
 import { Plus } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, type ComponentType, type ReactNode, useCallback, useEffect, useState } from "react";
 import { Avatar, Button, Checkbox, Dialog, Field, FormError, Input, Notice, Pager, Pill, Section, Select, usePaged } from "../components/ui";
 import { AppLayout } from "../layouts/AppLayout";
 import { useStore, useWs } from "../lib/store";
 import { server, type Access, type Invitation, type ServerError, type Staff } from "./api";
 
-export function ServerStaff() {
+export function ServerStaff({ bare = false }: { bare?: boolean }) {
   const { s, me, toast } = useWs();
   const { departmentIds } = useStore();
   const [staff, setStaff] = useState<Staff | null>(null);
@@ -37,8 +37,10 @@ export function ServerStaff() {
       .map((l) => l.name)
       .join(", ");
 
+  const Frame: ComponentType<{ title?: string; eyebrow?: string; children: ReactNode }> = bare ? Fragment : (AppLayout as never);
+  const frame = bare ? {} : { title: "Staff", eyebrow: s.cfg.name };
   return (
-    <AppLayout title="Staff" eyebrow={s.cfg.name}>
+    <Frame {...frame}>
       <div className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <p className="max-w-xl text-sm text-muted-foreground">
@@ -196,7 +198,7 @@ export function ServerStaff() {
           }}
         />
       )}
-    </AppLayout>
+    </Frame>
   );
 }
 

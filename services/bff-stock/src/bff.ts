@@ -507,7 +507,24 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   const equipmentEdit = changeAt("/api/v1/workflows/equipment", "PUT");
   const optionalText = (value: unknown, max: number) => value === undefined || value === null || (typeof value === "string" && value.length <= max);
 
+  const settingsChange = changeAt("/api/v1/workflows/workspace/stockly", "PUT");
+  const strings = (value: unknown, maxKeys: number, valid: (v: unknown) => boolean) =>
+    !!value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length <= maxKeys && Object.values(value).every(valid);
+
   const roomRoutes = {
+    "POST /api/bff/settings/profile": settingsChange(({ name, short, tagline, currency, timezone, locale, labels, modules }) =>
+      text(name, 120) &&
+      text(short, 3) &&
+      typeof tagline === "string" &&
+      tagline.length <= 200 &&
+      text(currency, 8) &&
+      text(timezone, 60) &&
+      text(locale, 20) &&
+      strings(labels, 30, (v) => text(v, 60)) &&
+      strings(modules, 10, (v) => typeof v === "boolean")
+        ? { path: "/profile", send: { name, short, tagline, currency, timezone, locale, labels, modules } }
+        : null,
+    ),
     "POST /api/bff/rooms/space": change(({ id = null, name, kind, template }) =>
       optionalId(id) && text(name, 150) && text(kind, 60) && text(template, 80) ? { path: "/spaces", send: { id, name, kind, template } } : null,
     ),

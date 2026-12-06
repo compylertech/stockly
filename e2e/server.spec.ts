@@ -292,7 +292,8 @@ test("an administrator adds staff through HR and adds a catalogue item", async (
   await page.goto("/#/server");
   await signIn(page);
 
-  await pages(page).getByRole("link", { name: "Staff" }).click();
+  await pages(page).getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Staff" }).click();
   await expect(page.getByRole("listitem", { name: "Old Hand" })).toContainText("No HR record");
   await page.getByRole("button", { name: "Add staff" }).click();
   const dialog = page.getByRole("dialog");
@@ -390,7 +391,8 @@ test("an administrator ends employment, rehires, and gives an existing account a
   });
   await page.goto("/#/server");
   await signIn(page);
-  await pages(page).getByRole("link", { name: "Staff" }).click();
+  await pages(page).getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Staff" }).click();
   const dialog = page.getByRole("dialog");
 
   await page.getByRole("button", { name: "Change Kofi Test's role and stores" }).click();
@@ -898,4 +900,62 @@ test("counts a linen state: a shortage is sent for approval, with the figure the
   await expect(page.getByText(/1 difference sent for review/)).toBeVisible();
   expect(sent.at(-1)).toMatchObject({ path: "linen/count", state: "Dirty", submit: true, lines: [{ itemId: "i1", expected: 20, counted: 18 }] });
   expect(sent.at(-1)!.requestId).toBeTruthy();
+});
+
+test("changes the workspace name, money and wording, and what the server returns shows afterwards", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  let settings: Record<string, any> = { name: "Elysium Test", short: "ET", template: "hospitality" };
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const me = {
+      userId: "u1",
+      email: "a@example.invalid",
+      name: "Ama Admin",
+      roles: ["STOCKLY_ADMIN"],
+      permissions: ["AUTH_USER_WRITE", "HR_EMPLOYMENT_WRITE", "INVENTORY_LOCATION_ADMIN"],
+      departmentName: null,
+    };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (path === "sign-out") return reply(200, { signedOut: true });
+    if (path === "staff") return reply(200, { roles: [], people: [], others: [] });
+    if (path === "settings/profile") {
+      sent.push(body!);
+      settings = { ...settings, ...body, short: body!.short };
+      return reply(200, { done: true });
+    }
+    return reply(200, {
+      organisation: "elysium",
+      settings,
+      me,
+      departments: [],
+      locations: [],
+      stocks: [],
+      items: [],
+      movements: [],
+      waiting: [],
+      mine: [],
+    });
+  });
+  await page.goto("/#/server");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("tab", { name: "General" })).toBeVisible();
+  await page.getByLabel("Organisation name").fill("  ");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("The organisation needs a name.")).toBeVisible();
+  expect(sent).toHaveLength(0);
+
+  await page.getByLabel("Organisation name").fill("Elysium Hotel");
+  await page.getByLabel("Short code").fill("eh");
+  await page.getByLabel("Currency").selectOption("USD");
+  await page.getByLabel("Stock ledger (menu)").fill("Bar and kitchen stock");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ name: "Elysium Hotel", short: "EH", currency: "USD" });
+  expect(sent[0].labels.consumables).toBe("Bar and kitchen stock");
+  await expect(page.getByRole("heading", { name: "Elysium Hotel" }).or(page.getByText("Elysium Hotel").first())).toBeVisible();
 });

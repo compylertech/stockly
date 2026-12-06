@@ -60,6 +60,7 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...sent });
     return new Response(null, { status: 204 });
   }
+  if (path.endsWith("/workspace/stockly/profile")) return recorded.push({ method: init?.method, url: path, ...sent }), new Response(null, { status: 204 });
   if (path.includes("/workflows/rooms")) {
     if (init?.method === "GET") return ok({ spaces: [], inspections: [], issues: [], managers: [] });
     recorded.push({ url: path, ...sent });
@@ -350,6 +351,28 @@ describe("a session", () => {
     expect((await send("supply", { requestId: uuid, spaceId: uuid, lines: [{ itemId: uuid, quantity: 0 }] })).status).toBe(400);
     expect((await send("archive", { id: "../x", archived: true })).status).toBe(400);
     expect((await post("/api/bff/rooms/space", { name: "x", kind: "y", template: "z" }, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
+  });
+
+  it("passes on a settings change with only its own fields, and refuses anything unreadable", async () => {
+    const jar = cookieOf(await signIn());
+    const send = (body: unknown) => post("/api/bff/settings/profile", body, { cookie: jar });
+    const profile = {
+      name: "Elysium",
+      short: "EH",
+      tagline: "",
+      currency: "GHS",
+      timezone: "Africa/Accra",
+      locale: "en-GB",
+      labels: { space: "Room" },
+      modules: { assets: false },
+    };
+    expect((await send({ ...profile, extra: "x" })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "PUT", url: "/api/v1/workflows/workspace/stockly/profile", ...profile });
+    expect((await send({ ...profile, name: "" })).status).toBe(400);
+    expect((await send({ ...profile, short: "ABCD" })).status).toBe(400);
+    expect((await send({ ...profile, labels: { space: 5 } })).status).toBe(400);
+    expect((await send({ ...profile, modules: { assets: "yes" } })).status).toBe(400);
+    expect((await post("/api/bff/settings/profile", profile, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
   });
 
   it("passes on equipment and linen changes with only their own fields", async () => {

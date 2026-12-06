@@ -25,6 +25,15 @@ interface Hooks {
   ended(): void;
 }
 
+const pick = (c: { name: string; short: string; tagline: string; currency: string; timezone: string; locale: string }) => ({
+  name: c.name,
+  short: c.short,
+  tagline: c.tagline,
+  currency: c.currency,
+  timezone: c.timezone,
+  locale: c.locale,
+});
+
 export function serverActions(hooks: Hooks): Actions {
   // One request id per distinct submission, kept until it succeeds: pressing the button again after a lost reply
   // cannot record it twice.
@@ -209,6 +218,16 @@ export function serverActions(hooks: Hooks): Actions {
       const others = cfg.checklistTemplates.filter((t) => t.key !== key);
       const change = { checklistTemplates: [...others, { key, name, lines }], checklistTypes: cfg.checklistTypes };
       return { ...(await room("checklists", change, `Template “${name}” saved.`)), key };
+    },
+    async updateProfile(patch: Record<string, any>) {
+      if (patch.name !== undefined && !String(patch.name).trim()) return refuse("The organisation needs a name.");
+      const { cfg } = hooks.current().state;
+      const next = { ...pick(cfg), ...patch, labels: { ...cfg.labels, ...patch.labels }, modules: { ...cfg.modules, ...patch.modules } };
+      const change = { ...next, name: String(next.name).trim(), short: String(next.short).trim().toUpperCase() };
+      return send(`profile ${JSON.stringify(change)}`, async () => {
+        await server.settings("profile", change);
+        return "Settings saved.";
+      });
     },
     async submitChecklist(spaceId: string, type: string, lines: InspectionLine[]) {
       const sent = lines.map((l) => ({ name: l.n, expected: l.e, found: l.f, working: l.w, installed: l.i, intact: l.intact !== false, note: l.note }));
