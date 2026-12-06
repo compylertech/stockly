@@ -18,6 +18,8 @@ export interface MenuItem {
 export interface Line {
   recipeId: string;
   count: number;
+  /** Only for a sale made offline: what the customer was shown. */
+  price?: number;
 }
 export interface Payment {
   method: "CASH" | "CARD" | "MOBILE_MONEY";
@@ -34,6 +36,8 @@ export interface Receipt {
   lines: { name: string; count: number; unitPrice: number; total: number }[];
   payments: { method: string; amount: number }[];
   alreadyRecorded: boolean;
+  localNumber?: string | null;
+  offline?: boolean;
 }
 
 export class PosError extends Error {
@@ -45,7 +49,7 @@ export class PosError extends Error {
   }
 }
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
+async function call<T>(path: string, body?: unknown, patient = false): Promise<T> {
   let response: Response;
   try {
     response = await fetch("/api/bff/" + path, {
@@ -53,6 +57,8 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
       headers: body === undefined ? {} : { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "same-origin",
+      // A till with a bad connection must not wait forever to learn it is offline.
+      signal: patient ? undefined : AbortSignal.timeout(10_000),
     });
   } catch {
     throw new PosError("SERVER_UNAVAILABLE", "The server couldn't be reached. Try again shortly.");
@@ -68,6 +74,7 @@ export const pos = {
   signOut: () => call<{ signedOut: boolean }>("sign-out", {}),
   menu: () => call<MenuItem[]>("pos/menu"),
   sales: () => call<Receipt[]>("pos/sales"),
-  sell: (sale: { requestId: string; lines: Line[]; payments: Payment[] }) => call<Receipt>("pos/sales", sale),
+  sell: (sale: { requestId: string; lines: Line[]; payments: Payment[]; offline?: boolean; soldAt?: string; localReceipt?: string }) =>
+    call<Receipt>("pos/sales", sale),
   setPrice: (id: string, price: number) => call<{ done: boolean }>("pos/price", { id, price }),
 };

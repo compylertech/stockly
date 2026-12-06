@@ -470,6 +470,13 @@ describe("a session", () => {
     ]) {
       expect((await post("/api/bff/pos/sales", bad, { cookie: jar })).status).toBe(400);
     }
+    // An offline sale carries its time, its receipt number and the prices the till showed.
+    const later = { ...sale, offline: true, soldAt: "2026-12-06T09:30:00.000Z", localReceipt: "T-ABCD-0007", lines: [{ recipeId: id, count: 2, price: 45 }] };
+    expect((await post("/api/bff/pos/sales", { ...later, junk: 1 }, { cookie: jar })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/pos/sales", ...later });
+    expect((await post("/api/bff/pos/sales", { ...later, lines: [{ recipeId: id, count: 2 }] }, { cookie: jar })).status).toBe(400);
+    expect((await post("/api/bff/pos/sales", { ...later, soldAt: "yesterday" }, { cookie: jar })).status).toBe(400);
+    expect((await post("/api/bff/pos/sales", { ...later, offline: "yes" }, { cookie: jar })).status).toBe(400);
     expect((await post("/api/bff/pos/price", { id, price: 12.5 }, { cookie: jar })).status).toBe(200);
     expect(recorded.at(-1)).toEqual({ method: "PUT", url: "/api/v1/workflows/pos/prices/" + id, price: 12.5 });
     expect((await post("/api/bff/pos/price", { id: "nope", price: 1 }, { cookie: jar })).status).toBe(400);

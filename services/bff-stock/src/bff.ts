@@ -30,6 +30,8 @@ const CHANGE_REFUSALS = [
   "ALREADY_EXISTS",
   "ROLE_EXISTS",
   "NO_PRICE",
+  "PRICE_UNKNOWN",
+  "SALE_TIME",
   "NOT_ON_MENU",
   "PAYMENT_SHORT",
   "OVERPAID",
@@ -539,17 +541,25 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
 
   const POS = "/api/v1/workflows/pos";
   const money = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 10_000_000 && Math.round(v * 100) === v * 100;
-  /** A sale, as the till sends it. Prices are never taken from the till: the server's are used. */
+  /**
+   * A sale, as the till sends it. A price is passed on only for a sale made offline, where it is what the customer was
+   * shown; the server accepts it only if the dish has really had that price.
+   */
   async function sell(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
-    const { requestId, lines, payments } = (await body(req, 16_384)) ?? {};
-    if (!UUID.test(requestId) || !list(lines, 50) || !list(payments, 4)) throw unreadable();
+    const { requestId, lines, payments, offline = false, soldAt = null, localReceipt = null } = (await body(req, 16_384)) ?? {};
+    if (!UUID.test(requestId) || !list(lines, 50) || !list(payments, 4) || typeof offline !== "boolean") throw unreadable();
     if (!lines.every((l: any) => l && UUID.test(l.recipeId) && Number.isInteger(l.count) && l.count >= 1 && l.count <= 1000)) throw unreadable();
     if (!payments.every((p: any) => p && ["CASH", "CARD", "MOBILE_MONEY"].includes(p.method) && money(p.amount))) throw unreadable();
+    if (offline) {
+      if (typeof soldAt !== "string" || Number.isNaN(Date.parse(soldAt)) || !(localReceipt === null || text(localReceipt, 40))) throw unreadable();
+      if (!lines.every((l: any) => typeof l.price === "number" && Number.isFinite(l.price) && l.price >= 0 && l.price <= 10_000_000)) throw unreadable();
+    }
     return asUser(req, res, POS + "/sales", {
       requestId,
-      lines: lines.map((l: any) => ({ recipeId: l.recipeId, count: l.count })),
+      lines: lines.map((l: any) => ({ recipeId: l.recipeId, count: l.count, ...(offline && { price: l.price }) })),
       payments: payments.map((p: any) => ({ method: p.method, amount: p.amount })),
+      ...(offline && { offline: true, soldAt: new Date(soldAt).toISOString(), localReceipt }),
     });
   }
   async function setPrice(req: IncomingMessage, res: ServerResponse) {

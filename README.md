@@ -2,7 +2,7 @@
 
 Multi-organisation inventory and asset portal, and the first app in a small suite. Client-side only: state lives in the browser behind a store interface that a backend can replace.
 
-The suite is built with Module Federation: a **shell** loads each app at run time and an app switcher at the top right moves between them. **Stockly** is complete as a demo and runs against the server; **POS** is an online till (menu, cash/card/mobile money, receipts, price setting) with a separate offline trial.
+The suite is built with Module Federation: a **shell** loads each app at run time and an app switcher at the top right moves between them. **Stockly** is complete as a demo and runs against the server; **POS** is a till (menu, cash/card/mobile money, receipts, price setting) that keeps selling offline and sends its sales when the server is back; the older offline trial stays on the same screen.
 
 ## Run
 
@@ -211,3 +211,11 @@ Accessibility and layout:
 - The red used for text on status pills is darker than the PRD's, which falls just short of 4.5:1.
 - Green buttons are darker than the reference's so white text meets 4.5:1.
 - Needs attention on the Summary shows every item, five to a page.
+
+## Selling offline (POS)
+
+When the till can't reach the server, a sale is saved on the till (IndexedDB, written to disk before the receipt shows) under the till's own receipt number, with the prices the customer was shown. It is sent again every few seconds and when the connection returns, oldest first, with its own id, so a sale whose answer was lost is never made twice.
+
+The server takes the sale's time and the till's prices, but only a price the dish has really had (price changes keep the old price), and only a time within the last 14 days. A sale it refuses, for example for want of stock by then, is kept as "held for review" and shown on the Sales tab. After a reload with no connection the till carries on as whoever was last signed in, with the last menu it saw; the server checks every sale again, so this grants nothing. Signing out forgets the person, never the waiting sales.
+
+Not covered: stock is only taken when a sale is sent, so two tills can sell the last portion; the shell and POS must have been loaded once with a connection (the existing offline cache); there is no shift or cash count.

@@ -93,3 +93,81 @@ test("someone whose role may not sell is told so", async ({ page }) => {
   await page.goto("/#/pos");
   await expect(page.getByText(/your role isn't allowed to sell/)).toBeVisible();
 });
+
+test("keeps selling when the server can't be reached, survives a reload, and sends the sales when it can", async ({ page }) => {
+  const menu = [{ id: "d1", name: "Jollof rice", department: "Kitchen", price: 45 }];
+  const sent: Record<string, any>[] = [];
+  let down = false;
+  let refuse = false;
+  await page.route("**/api/bff/**", (route) => {
+    if (down) return route.abort("connectionrefused");
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: ["POS_SELL"] };
+    if (path === "me") return json(200, me);
+    if (path === "pos/menu") return json(200, menu);
+    if (path === "pos/sales" && route.request().method() === "GET") return json(200, []);
+    if (path === "pos/sales") {
+      const body = route.request().postDataJSON();
+      sent.push(body);
+      if (refuse) return json(409, { code: "INSUFFICIENT_STOCK", message: "Not enough Rice there" });
+      return json(200, {
+        id: "o" + sent.length,
+        number: "R20261206-0000" + sent.length,
+        total: 90,
+        paid: 100,
+        change: 10,
+        soldAt: body.soldAt,
+        cashier: "Kofi Cashier",
+        lines: [],
+        payments: [],
+        alreadyRecorded: false,
+      });
+    }
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  await expect(page.getByRole("button", { name: "Add Jollof rice" })).toBeVisible();
+
+  // The server goes away. The sale is made anyway, under the till's own number.
+  down = true;
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  await page.getByRole("button", { name: "More Jollof rice" }).click();
+  await page.getByLabel(/Cash received/).fill("100");
+  await page.getByRole("button", { name: /Complete sale/ }).click();
+  const receipt = page.getByRole("article", { name: /Receipt / });
+  await expect(receipt).toBeVisible();
+  await expect(receipt.getByText(/Saved on this till/)).toBeVisible();
+  await expect(receipt.getByText("2 × Jollof rice")).toBeVisible();
+  await expect(page.getByText(/1 sale to send/)).toBeVisible();
+  expect(sent).toHaveLength(0);
+
+  // A reload with the server still away: the till knows who is signed in and what the menu was.
+  await page.reload();
+  await expect(page.getByText(/Offline\. This is the menu and prices as they were/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add Jollof rice" })).toBeVisible();
+  await expect(page.getByText(/1 sale to send/)).toBeVisible();
+  await page.getByRole("tab", { name: "Sales" }).click();
+  await expect(page.getByRole("list", { name: "Sales waiting" })).toContainText("2 × Jollof rice");
+
+  // The server is back: the sale goes, once, with its time and the price the customer was shown.
+  down = false;
+  await expect(page.getByText(/0 sales to send/)).toBeVisible({ timeout: 15_000 });
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ offline: true, lines: [{ recipeId: "d1", count: 2, price: 45 }], payments: [{ method: "CASH", amount: 100 }] });
+  expect(sent[0].localReceipt).toMatch(/^[A-Z0-9]{4}-0001$/);
+  expect(Date.now() - Date.parse(sent[0].soldAt)).toBeLessThan(120_000);
+  await expect(page.getByRole("list", { name: "Sales waiting" })).toHaveCount(0);
+
+  // A sale the server won't take (no stock by the time it arrives) is kept and shown for a person to look at.
+  down = true;
+  await page.getByRole("tab", { name: "Till" }).click();
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  await page.getByRole("button", { name: /Complete sale/ }).click();
+  await page.getByRole("button", { name: "New sale" }).click();
+  refuse = true;
+  down = false;
+  await expect(page.getByText(/1 held for review/)).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("tab", { name: "Sales" }).click();
+  await expect(page.getByRole("list", { name: "Sales waiting" })).toContainText("Not enough Rice there");
+});

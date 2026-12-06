@@ -5,22 +5,32 @@ import type { RemoteProps } from "@stockly/contracts";
 import { AppSwitcher } from "@stockly/ui";
 import { PosError, pos, type Me } from "./api";
 import { OfflineTrial } from "./OfflineTrial";
+import { forget, recall, remember } from "./lib/queue";
 import { Sales } from "./Sales";
 import { SignIn } from "./SignIn";
 import { Till } from "./Till";
+import { useTillQueue } from "./useTillQueue";
 import "./styles.css";
 
 export default function PosApp({ suite }: RemoteProps) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [tab, setTab] = useState<"till" | "sales">("till");
   const [error, setError] = useState("");
+  const queue = useTillQueue();
 
   useEffect(() => {
     document.title = "POS · Stockly";
     pos
       .me()
-      .then(setMe)
-      .catch((e: PosError) => (e.code === "SIGNED_OUT" ? setMe(null) : (setError(e.message), setMe(null))));
+      .then((who) => (setMe(who), void remember("me", who)))
+      .catch(async (e: PosError) => {
+        if (e.code === "SIGNED_OUT") return setMe(null);
+        // The server can't be reached: carry on as whoever was signed in last. The server checks every sale again.
+        const known = e.code === "SERVER_UNAVAILABLE" ? await recall<Me>("me") : undefined;
+        if (known) return setMe(known.value);
+        setError(e.message);
+        setMe(null);
+      });
   }, []);
 
   const allowed = me?.permissions.includes("POS_SELL") || me?.permissions.includes("POS_MANAGE");
@@ -30,7 +40,11 @@ export default function PosApp({ suite }: RemoteProps) {
         <h1 className="font-display text-lg text-foreground">POS</h1>
         <div className="flex items-center gap-3">
           {me && (
-            <button type="button" className="text-sm text-muted-foreground hover:underline" onClick={() => pos.signOut().finally(() => setMe(null))}>
+            <button
+              type="button"
+              className="text-sm text-muted-foreground hover:underline"
+              onClick={() => pos.signOut().finally(() => (void forget("me"), setMe(null)))}
+            >
               Sign out
             </button>
           )}
@@ -46,7 +60,7 @@ export default function PosApp({ suite }: RemoteProps) {
         {me === undefined ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : me === null ? (
-          <SignIn onSignedIn={setMe} />
+          <SignIn onSignedIn={(who) => (setMe(who), void remember("me", who))} />
         ) : !allowed ? (
           <p className="card-elevated mx-auto max-w-md p-6 text-sm">
             {me.name}, your role isn't allowed to sell. Ask an administrator to give it “Sell at the till” in Stockly's settings.
@@ -67,7 +81,15 @@ export default function PosApp({ suite }: RemoteProps) {
                 </button>
               ))}
             </div>
-            {tab === "till" ? <Till me={me} /> : <Sales everyone={me.permissions.includes("POS_MANAGE")} />}
+            <p
+              role="status"
+              className={`rounded-lg border px-3 py-2 text-sm ${queue.online ? "border-border" : "border-[#FEDF89] bg-[#FFFAEB] text-[#93370D]"}`}
+            >
+              <b>{queue.online ? "Connected" : "Offline"}</b> · {queue.waiting} sale{queue.waiting === 1 ? "" : "s"} to send
+              {queue.held > 0 && ` · ${queue.held} held for review`}
+              {queue.link === "signed-out" && queue.waiting > 0 && " · sign in again to send them"}
+            </p>
+            {tab === "till" ? <Till me={me} queue={queue} /> : <Sales everyone={me.permissions.includes("POS_MANAGE")} queued={queue.sales} />}
           </div>
         )}
         <OfflineTrial />

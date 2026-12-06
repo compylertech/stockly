@@ -1,6 +1,8 @@
 import { Minus, Plus, Printer } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PosError, pos, type MenuItem, type Me, type Payment, type Receipt } from "./api";
+import { recall, recordTillSale, remember } from "./lib/queue";
+import type { useTillQueue } from "./useTillQueue";
 
 const money = (n: number) => new Intl.NumberFormat("en-GH", { style: "currency", currency: "GHS" }).format(n);
 const METHODS: [Payment["method"], string][] = [
@@ -10,7 +12,7 @@ const METHODS: [Payment["method"], string][] = [
 ];
 const newId = () => crypto.randomUUID();
 
-export function Till({ me }: { me: Me }) {
+export function Till({ me, queue }: { me: Me; queue: ReturnType<typeof useTillQueue> }) {
   const [menu, setMenu] = useState<MenuItem[] | null>(null);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [method, setMethod] = useState<Payment["method"]>("CASH");
@@ -18,6 +20,9 @@ export function Till({ me }: { me: Me }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [note, setNote] = useState("");
+  // Set when the menu is the one remembered from the last time the server answered.
+  const [staleAt, setStaleAt] = useState<number | null>(null);
   // One id per sale attempt: if the answer is lost and the cashier presses again, the sale is not made twice.
   const [attempt, setAttempt] = useState(newId);
   const manager = me.permissions.includes("POS_MANAGE");
@@ -26,8 +31,12 @@ export function Till({ me }: { me: Me }) {
     () =>
       pos
         .menu()
-        .then(setMenu)
-        .catch((e: PosError) => setError(e.message)),
+        .then((items) => (setMenu(items), setStaleAt(null), void remember("menu", items)))
+        .catch(async (e: PosError) => {
+          const known = e.code === "SERVER_UNAVAILABLE" ? await recall<MenuItem[]>("menu") : undefined;
+          if (known) setMenu(known.value), setStaleAt(known.at);
+          else setError(e.message);
+        }),
     [],
   );
   useEffect(() => void load(), [load]);
@@ -53,28 +62,81 @@ export function Till({ me }: { me: Me }) {
     });
   };
 
+  const finish = (done: Receipt, saidSo = "") => {
+    setReceipt(done);
+    setNote(saidSo);
+    setCart({});
+    setGiven("");
+    setAttempt(newId());
+  };
+
+  /** No connection: the sale goes on disk, under the till's own number, and is sent when the server can be reached. */
+  const keepHere = async (payments: Payment[]) => {
+    const saved = await recordTillSale({
+      id: attempt,
+      lines: lines.map((l) => ({ recipeId: l.item.id, name: l.item.name, count: l.count, price: l.item.price ?? 0 })),
+      payments,
+      total,
+    });
+    finish(
+      {
+        id: saved.id,
+        number: saved.localNo,
+        total,
+        paid: payments.reduce((sum, p) => sum + p.amount, 0),
+        change,
+        soldAt: new Date(saved.soldAt).toISOString(),
+        cashier: me.name,
+        lines: lines.map((l) => ({ name: l.item.name, count: l.count, unitPrice: l.item.price ?? 0, total: (l.item.price ?? 0) * l.count })),
+        payments,
+        alreadyRecorded: false,
+      },
+      "Saved on this till. It will be sent to the server when the connection is back, and given its official receipt number then.",
+    );
+    void queue.refresh().then(() => queue.syncNow());
+  };
+
   const complete = async () => {
     setBusy(true);
     setError("");
+    const payments: Payment[] = [{ method, amount: method === "CASH" ? tendered : total }];
     try {
-      const amount = method === "CASH" ? tendered : total;
-      const done = await pos.sell({ requestId: attempt, lines: lines.map((l) => ({ recipeId: l.item.id, count: l.count })), payments: [{ method, amount }] });
-      setReceipt(done);
-      setCart({});
-      setGiven("");
-      setAttempt(newId());
+      if (!navigator.onLine) return await keepHere(payments);
+      try {
+        finish(await pos.sell({ requestId: attempt, lines: lines.map((l) => ({ recipeId: l.item.id, count: l.count })), payments }));
+      } catch (e) {
+        // Only "couldn't reach the server" is kept for later. Any other answer is the server's, and the sale is not made.
+        if ((e as PosError).code !== "SERVER_UNAVAILABLE") throw e;
+        // The server may have taken it and the answer been lost: sending it again later, with the same id, is safe.
+        await keepHere(payments);
+      }
     } catch (e) {
-      setError((e as PosError).message);
+      setError(e instanceof PosError ? e.message : "The sale was NOT recorded: this browser couldn't save it.");
     } finally {
       setBusy(false);
     }
   };
 
-  if (receipt) return <ReceiptView receipt={receipt} onDone={() => (setReceipt(null), void load())} />;
+  if (receipt)
+    return (
+      <ReceiptView
+        receipt={receipt}
+        note={note}
+        onDone={() => {
+          setReceipt(null);
+          void load();
+        }}
+      />
+    );
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
       <section aria-label="Menu">
+        {staleAt && (
+          <p role="status" className="mb-3 rounded-lg border border-[#FEDF89] bg-[#FFFAEB] px-3 py-2 text-sm text-[#93370D]">
+            Offline. This is the menu and prices as they were at {new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "short" }).format(staleAt)}.
+          </p>
+        )}
         {menu && !menu.length && (
           <p className="text-sm text-muted-foreground">Nothing is on the menu yet. A dish appears here once an approver has activated its recipe in Stockly.</p>
         )}
@@ -231,7 +293,7 @@ function SetPrice({ item, onSaved }: { item: MenuItem; onSaved: () => void }) {
   );
 }
 
-export function ReceiptView({ receipt, onDone }: { receipt: Receipt; onDone?: () => void }) {
+export function ReceiptView({ receipt, onDone, note }: { receipt: Receipt; onDone?: () => void; note?: string }) {
   const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(receipt.soldAt));
   return (
     <article aria-label={`Receipt ${receipt.number}`} className="card-elevated mx-auto max-w-sm space-y-3 p-6 text-sm">
@@ -241,6 +303,12 @@ export function ReceiptView({ receipt, onDone }: { receipt: Receipt; onDone?: ()
           {when} · {receipt.cashier}
         </p>
         {receipt.alreadyRecorded && <p className="mt-1 text-xs text-muted-foreground">This sale had already been recorded.</p>}
+        {receipt.localNumber && <p className="mt-1 text-xs text-muted-foreground">Till number {receipt.localNumber}</p>}
+        {note && (
+          <p role="status" className="mt-2 rounded-lg border border-[#FEDF89] bg-[#FFFAEB] px-3 py-2 text-xs text-[#93370D]">
+            {note}
+          </p>
+        )}
       </header>
       <ul className="divide-y divide-border">
         {receipt.lines.map((l) => (
