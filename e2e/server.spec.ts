@@ -1099,3 +1099,58 @@ test("changes what a role may do, adds one, and removes it again", async ({ page
   expect(sent.at(-1)).toMatchObject({ path: "roles/remove", body: { key: "night" } });
   await expect(page.getByLabel("Night auditor: Report issues")).toHaveCount(0);
 });
+
+test("sets what a movement asks for, and shows the rules the server holds", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  let moveRules: Record<string, any> = { use: { label: "Kitchen use", reason: false, approval: null } };
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const me = {
+      userId: "u1",
+      email: "a@example.invalid",
+      name: "Ama Admin",
+      roles: ["STOCKLY_BOSS"],
+      permissions: ["AUTH_USER_WRITE", "HR_EMPLOYMENT_WRITE", "INVENTORY_LOCATION_ADMIN", "INVENTORY_RECORD_USE"],
+      departmentName: null,
+    };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (path === "staff") return reply(200, { roles: [], people: [], others: [] });
+    if (path === "settings/rules") {
+      sent.push(body!.rules);
+      moveRules = { ...moveRules, ...body!.rules };
+      return reply(200, { done: true });
+    }
+    return reply(200, {
+      organisation: "elysium",
+      settings: { name: "Elysium Test", short: "ET", template: "hospitality", moveRules },
+      me,
+      departments: [],
+      locations: [],
+      stocks: [],
+      items: [],
+      movements: [],
+      waiting: [],
+      mine: [],
+    });
+  });
+  await page.goto("/#/server");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Movement rules" }).click();
+  await expect(page.getByLabel("Kitchen use label")).toBeVisible();
+
+  const row = page.getByRole("row", { name: /Kitchen use/ });
+  await row.getByRole("checkbox").check();
+  await row.getByLabel("Kitchen use approval").selectOption("above");
+  await row.getByLabel("Kitchen use approval limit").fill("5");
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Rule saved.")).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(sent[0].use).toEqual({ label: "Kitchen use", reason: true, approval: { above: 5 } });
+  // Every kind goes with it, so none is dropped.
+  expect(Object.keys(sent[0]).sort()).toEqual(["receive", "return", "transfer", "use"]);
+  expect(sent[0].transfer.approval).toBeNull();
+});

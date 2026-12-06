@@ -101,8 +101,10 @@ function Rule({ type, readOnly }: { type: MoveType; readOnly: boolean }) {
         {!readOnly && changed && (
           <Button
             size="sm"
-            onClick={() =>
-              run(a.updateMoveType(type.key, { label, reason, approval: mode === "none" ? null : mode === "always" ? "always" : { above: Number(limit) } }))
+            onClick={async () =>
+              run(
+                await a.updateMoveType(type.key, { label, reason, approval: mode === "none" ? null : mode === "always" ? "always" : { above: Number(limit) } }),
+              )
             }
           >
             Save

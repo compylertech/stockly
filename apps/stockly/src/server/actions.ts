@@ -9,6 +9,7 @@ import {
   type Item,
   type Recipe,
   type InspectionLine,
+  type MoveType,
   type Space,
   type TemplateLine,
   type Asset,
@@ -202,6 +203,7 @@ export function serverActions(hooks: Hooks): Actions {
           return "Sent for approval. Stock changes only if someone else approves it.";
         }
         const result = await server.record({ ...line, requestId, kind: receiving ? "RECEIVE" : transfer ? "TRANSFER" : type.key === "ret" ? "RETURN" : "USE" });
+        if (result.waiting) return "Sent for approval. Stock changes only if someone else approves it.";
         return result.alreadyRecorded ? "Already recorded." : "Recorded on the server.";
       });
     },
@@ -241,6 +243,24 @@ export function serverActions(hooks: Hooks): Actions {
         await server.settings("profile", change);
         return "Settings saved.";
       });
+    },
+    async updateMoveType(key: string, patch: { label?: string; reason?: boolean; approval?: MoveType["approval"] | null }) {
+      const { cfg } = hooks.current().state;
+      const kindOf = (t: MoveType) => (t.to && !t.from ? "receive" : t.from && t.to ? "transfer" : t.key === "ret" ? "return" : "use");
+      const target = cfg.moveTypes.find((t) => t.key === key);
+      if (!target || isWriteOffType(target)) return refuse("That rule can't be changed.");
+      if (patch.approval && patch.approval !== "always" && !(patch.approval.above >= 1)) return refuse("The approval limit must be at least 1.");
+      if (patch.label !== undefined && !patch.label.trim()) return refuse("Give the movement a name.");
+      const rules: Record<string, unknown> = {};
+      for (const t of cfg.moveTypes.filter((t) => !isWriteOffType(t))) {
+        const own = t.key === key;
+        rules[kindOf(t)] = {
+          label: own ? (patch.label?.trim() ?? t.label) : t.label,
+          reason: own ? (patch.reason ?? !!t.reason) : !!t.reason,
+          approval: own ? (patch.approval === undefined ? (t.approval ?? null) : patch.approval) : (t.approval ?? null),
+        };
+      }
+      return send(`rules ${JSON.stringify(rules)}`, async () => (await server.settings("rules", { rules }), "Rule saved."));
     },
     async listAdd(list: ListKey, value: string) {
       const next = value.trim();

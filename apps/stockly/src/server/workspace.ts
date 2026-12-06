@@ -227,7 +227,17 @@ export function serverState(data: ServerWorkspace): ServerState {
     return move(w.id, {
       ts: Date.parse(w.requestedAt),
       item: w.itemId,
-      type: w.reverses ? REVERSAL_TYPE.key : w.reference ? "adjust" : types.writeOff.key,
+      type: w.reverses
+        ? REVERSAL_TYPE.key
+        : w.reference
+          ? "adjust"
+          : w.kind === "RECEIVE"
+            ? types.receive.key
+            : w.kind === "USE"
+              ? types.use.key
+              : w.kind === "RETURN"
+                ? types.ret.key
+                : types.writeOff.key,
       ref: w.reference ?? "",
       qty: amount(w.itemId, w.quantity),
       from: w.locationId ?? "",
@@ -450,10 +460,19 @@ export function serverState(data: ServerWorkspace): ServerState {
       spaces: rooms.spaces,
       checklistTemplates: settings.checklistTemplates?.map((t) => ({ ...t, name: t.name ?? undefined })) ?? base.cfg.checklistTemplates,
       checklistTypes: settings.checklistTypes ?? base.cfg.checklistTypes,
-      // What the person may do comes first, so the form opens on it. The server doesn't enforce approval limits yet,
-      // so only a write-off is shown as needing approval.
-      moveTypes: Object.values(types)
-        .map((t) => (isWriteOffType(t) ? t : { ...t, approval: undefined }))
+      // What the person may do comes first, so the form opens on it. The server enforces each rule; a write-off
+      // always waits for approval and needs its reason.
+      moveTypes: (Object.entries(types) as [keyof typeof types, MoveType][])
+        .map(([name, t]) => {
+          if (isWriteOffType(t)) return t;
+          const rule = name === "writeOff" ? undefined : settings.moveRules?.[name === "ret" ? "return" : name];
+          return {
+            ...t,
+            label: rule?.label || t.label,
+            reason: rule?.reason ?? t.reason,
+            approval: name === "transfer" ? undefined : (rule?.approval ?? undefined),
+          };
+        })
         .sort((x, y) => Number(role.perms.includes(y.perm)) - Number(role.perms.includes(x.perm))),
     },
     users: [...people].map(([id, name]) => ({

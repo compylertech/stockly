@@ -29,6 +29,9 @@ const CHANGE_REFUSALS = [
   "ALREADY_SET_UP",
   "ALREADY_EXISTS",
   "ROLE_EXISTS",
+  "TRANSFER_APPROVAL",
+  "INVALID_APPROVAL",
+  "UNKNOWN_MOVEMENT",
   "ROLE_IN_USE",
   "OWN_ADMIN_ROLE",
   "UNKNOWN_ABILITY",
@@ -528,7 +531,30 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   const roleRemove = changeAt(rolesAt, "DELETE");
   const roleKey = /^[a-z0-9-]{1,40}$/;
 
+  const KINDS = ["receive", "use", "transfer", "return"];
+  const ruleOk = (r: any) =>
+    !!r &&
+    typeof r === "object" &&
+    optionalText(r.label, 60) &&
+    typeof r.reason === "boolean" &&
+    (r.approval === null ||
+      r.approval === "always" ||
+      (!!r.approval && typeof r.approval === "object" && Number.isFinite(r.approval.above) && r.approval.above >= 1));
+
   const roomRoutes = {
+    "POST /api/bff/settings/rules": settingsChange(({ rules }) =>
+      rules && typeof rules === "object" && Object.keys(rules).length <= 4 && Object.entries(rules).every(([k, r]) => KINDS.includes(k) && ruleOk(r))
+        ? {
+            path: "/rules",
+            send: Object.fromEntries(
+              Object.entries(rules as Record<string, any>).map(([k, r]) => [
+                k,
+                { label: r.label ?? null, reason: r.reason, approval: r.approval && r.approval !== "always" ? { above: r.approval.above } : r.approval },
+              ]),
+            ),
+          }
+        : null,
+    ),
     "GET /api/bff/roles": (req: IncomingMessage, res: ServerResponse) => asUser(req, res, rolesAt),
     "POST /api/bff/roles/add": roleChange(({ label, copyFrom = null }) =>
       text(label, 60) && (copyFrom === null || (typeof copyFrom === "string" && roleKey.test(copyFrom))) ? { path: "", send: { label, copyFrom } } : null,
@@ -763,7 +789,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     const destination = kind === "TRANSFER" ? { toLocationId: sent.toLocationId } : {};
     // Only the named fields go on; anything else in the request is dropped.
     const result = await asUser(req, res, "/api/v1/workflows/stock/record", { requestId, itemId, locationId, kind, quantity, reason, ...destination });
-    return { onHand: result.onHand, alreadyRecorded: result.alreadyRecorded };
+    return { onHand: result.onHand, alreadyRecorded: result.alreadyRecorded, waiting: !!result.waiting };
   }
 
   const routes: Record<string, (req: IncomingMessage, res: ServerResponse) => Promise<unknown>> = {

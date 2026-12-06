@@ -60,6 +60,7 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...sent });
     return new Response(null, { status: 204 });
   }
+  if (path.endsWith("/workspace/stockly/rules")) return recorded.push({ method: init?.method, url: path, ...sent }), new Response(null, { status: 204 });
   if (path.includes("/workspace/stockly/roles")) {
     if (init?.method === "GET") return ok([{ key: "kitchen", label: "Kitchen", abilities: ["stock.use"], people: 1 }]);
     if (init?.method === "DELETE" && path.endsWith("/busy")) return fail(400, "ROLE_IN_USE");
@@ -421,6 +422,23 @@ describe("a session", () => {
     expect((await send("add", { label: "" })).status).toBe(400);
   });
 
+  it("passes on movement rules with only their own fields, and refuses what is unreadable", async () => {
+    const jar = cookieOf(await signIn());
+    const send = (rules: unknown) => post("/api/bff/settings/rules", { rules }, { cookie: jar });
+    const use = { label: "Kitchen use", reason: true, approval: { above: 5 }, extra: 1 };
+    expect((await send({ use, receive: { label: null, reason: false, approval: "always" } })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({
+      method: "PUT",
+      url: "/api/v1/workflows/workspace/stockly/rules",
+      use: { label: "Kitchen use", reason: true, approval: { above: 5 } },
+      receive: { label: null, reason: false, approval: "always" },
+    });
+    expect((await send({ writeOff: { reason: true, approval: null } })).status).toBe(400);
+    expect((await send({ use: { reason: "yes", approval: null } })).status).toBe(400);
+    expect((await send({ use: { reason: true, approval: { above: 0 } } })).status).toBe(400);
+    expect((await send({ use: { reason: true, approval: "sometimes" } })).status).toBe(400);
+  });
+
   it("passes on equipment and linen changes with only their own fields", async () => {
     const jar = cookieOf(await signIn());
     const send = (path: string, body: unknown) => post("/api/bff/" + path, body, { cookie: jar });
@@ -465,7 +483,7 @@ describe("a session", () => {
     const id = "11111111-2222-3333-4444-555555555555";
     const good = { requestId: id, itemId: id, locationId: id, kind: "USE", quantity: 1, reason: "lunch" };
     const done = await post("/api/bff/movements", { ...good, occurredAt: "2020-01-01", movementType: "ADJUSTMENT" }, { cookie: jar });
-    expect(await done.json()).toEqual({ onHand: 2, alreadyRecorded: false });
+    expect(await done.json()).toEqual({ onHand: 2, alreadyRecorded: false, waiting: false });
     expect(recorded).toEqual([good]);
 
     const refused = await post("/api/bff/movements", { ...good, quantity: 9 }, { cookie: jar });

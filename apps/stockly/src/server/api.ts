@@ -247,6 +247,10 @@ export interface ServerWorkspace {
     timezone?: string;
     tagline?: string;
     locale?: string;
+    /** What each kind of movement asks for. */
+    moveRules?: Partial<
+      Record<"receive" | "use" | "transfer" | "return", { label?: string | null; reason: boolean; approval: "always" | { above: number } | null }>
+    >;
     lists?: Record<"units" | "spaceKinds" | "assetCategories" | "assetPlaces" | "issueAreas", string[]>;
     labels?: Record<string, string>;
     modules?: Record<string, boolean>;
@@ -305,6 +309,8 @@ export interface WriteOff {
   toLocationId?: string | null;
   /** The stock count a difference came from. */
   reference?: string | null;
+  /** What was asked, for a movement: RECEIVE, USE, RETURN or WRITE_OFF. */
+  kind?: "RECEIVE" | "USE" | "RETURN" | "WRITE_OFF";
 }
 
 export interface Organisation {
@@ -382,7 +388,7 @@ export const server = {
   discardCount: (id: string) => call<{ discarded: boolean }>("counts/discard", { id }),
   reverse: (requestId: string, movementId: string, reason: string) => call<{ waiting: boolean }>("reversals", { requestId, movementId, reason }),
   record: (line: Line & { kind: "USE" | "RECEIVE" | "TRANSFER" | "RETURN"; toLocationId?: string }) =>
-    call<{ onHand: number; alreadyRecorded: boolean }>("movements", line),
+    call<{ onHand: number; alreadyRecorded: boolean; waiting: boolean }>("movements", line),
   askWriteOff: (line: Line) => call<{ waiting: boolean }>("write-offs", line),
   decide: (id: string, approve: boolean, note: string) => call<{ decided: boolean }>("decisions", { id, approve, note }),
 };

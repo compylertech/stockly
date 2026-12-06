@@ -26,7 +26,7 @@ function ServerSettings() {
   const { s } = useWs();
   const [params, setParams] = useSearchParams();
   const asked = params.get("tab");
-  const tab = asked === "team" || asked === "places" || asked === "roles" ? asked : "general";
+  const tab = asked === "team" || asked === "places" || asked === "roles" || asked === "rules" ? asked : "general";
   return (
     <AppLayout title="Workspace settings" eyebrow={s.cfg.name}>
       <div className="card-elevated">
@@ -37,13 +37,24 @@ function ServerSettings() {
             items={[
               ["general", "General"],
               ["places", "Places and lists"],
+              ["rules", "Movement rules"],
               ["roles", "Roles"],
               ["team", "Staff"],
             ]}
           />
         </div>
         <div role="tabpanel" className="p-4 sm:p-6">
-          {tab === "general" ? <General /> : tab === "places" ? <PlacesAndLists /> : tab === "roles" ? <ServerRoles /> : <ServerStaff bare />}
+          {tab === "general" ? (
+            <General />
+          ) : tab === "places" ? (
+            <PlacesAndLists />
+          ) : tab === "rules" ? (
+            <MovementRules />
+          ) : tab === "roles" ? (
+            <ServerRoles />
+          ) : (
+            <ServerStaff bare />
+          )}
         </div>
       </div>
     </AppLayout>
