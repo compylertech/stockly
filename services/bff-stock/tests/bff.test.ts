@@ -60,6 +60,12 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...sent });
     return new Response(null, { status: 204 });
   }
+  if (path.includes("/workflows/pos/tax")) {
+    if (init?.method === "GET")
+      return ok(path.includes("/report") ? { sales: 0, taxes: [] } : { group: "GH", groups: [{ code: "GH", name: "Ghana", taxes: [] }] });
+    recorded.push({ method: init?.method, url: path, ...sent });
+    return sent.group === "empty" ? fail(400, "TAX_GROUP_EMPTY") : new Response(null, { status: 204 });
+  }
   if (path.includes("/workflows/pos/undo")) {
     if (init?.method === "GET") return ok([{ id: "a1", number: "R1", kind: "VOID" }]);
     recorded.push({ method: init?.method, url: path, ...sent });
@@ -542,6 +548,24 @@ describe("a session", () => {
     }
     expect((await get("undo/waiting"))[0]).toMatchObject({ number: "R1" });
     expect((await get("undo/mine"))[0]).toMatchObject({ kind: "VOID" });
+  });
+
+  it("reads and sets the till's tax group and asks for a tax report with a valid range", async () => {
+    const jar = cookieOf(await signIn());
+    const get = (path: string) => fetch(base + "/api/bff/pos/" + path, { headers: { cookie: jar, origin: base } });
+    expect((await (await get("tax")).json()).group).toBe("GH");
+    expect((await post("/api/bff/pos/tax", { group: "GH-VAT", junk: 1 }, { cookie: jar })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "PUT", url: "/api/v1/workflows/pos/tax", group: "GH-VAT" });
+    expect((await post("/api/bff/pos/tax", { group: null }, { cookie: jar })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ group: null });
+    const empty = await post("/api/bff/pos/tax", { group: "empty" }, { cookie: jar });
+    expect([empty.status, (await empty.json()).code]).toEqual([409, "TAX_GROUP_EMPTY"]);
+    expect((await post("/api/bff/pos/tax", { group: 5 }, { cookie: jar })).status).toBe(400);
+    expect((await get("tax/report?from=2026-12-01&to=2026-12-31")).status).toBe(200);
+    expect((await get("tax/report?from=yesterday&to=2026-12-31")).status).toBe(400);
+    expect((await get("tax/report?from=2026-12-01")).status).toBe(400);
+    const backwards = await get("tax/report?from=2026-12-31&to=2026-12-01");
+    expect([backwards.status, (await backwards.json()).code]).toEqual([400, "BAD_RANGE"]);
   });
 
   it("passes on equipment and linen changes with only their own fields", async () => {

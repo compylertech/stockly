@@ -353,3 +353,96 @@ test("asks to void a sale, and an approver decides other people's requests but n
   expect(sent.at(-1)).toMatchObject({ path: "pos/undo", orderId: "o1", kind: "REFUND", method: "CARD", reason: "Cold food" });
   expect(sent.at(-1)!.requestId).toMatch(/^[0-9a-f-]{36}$/);
 });
+
+test("a manager chooses the tax group and reads the tax collected, and a receipt shows each tax", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  let group: string | null = null;
+  const taxed = {
+    id: "o1",
+    number: "R20261206-00001",
+    total: 121.9,
+    paid: 130,
+    change: 8.1,
+    soldAt: new Date().toISOString(),
+    cashier: "Kofi Manager",
+    lines: [{ name: "Jollof rice", count: 1, unitPrice: 121.9, total: 121.9 }],
+    payments: [{ method: "CASH", amount: 130 }],
+    alreadyRecorded: false,
+    status: "COMPLETED",
+    net: 100,
+    tax: 21.9,
+    taxes: [
+      { name: "NHIL", rate: 2.5, amount: 2.5 },
+      { name: "VAT", rate: 15, amount: 15.9 },
+    ],
+  };
+  await page.route("**/api/bff/**", (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Manager", permissions: ["POS_SELL", "POS_MANAGE"] };
+    if (path === "me") return json(200, me);
+    if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
+    if (path === "pos/menu") return json(200, [{ id: "d1", name: "Jollof rice", department: "Kitchen", price: 121.9 }]);
+    if (path === "pos/sales" && route.request().method() === "POST") return json(200, taxed);
+    if (path === "pos/sales") return json(200, []);
+    if (path === "pos/tax" && !body) {
+      return json(200, {
+        group,
+        groups: [
+          {
+            code: "GH",
+            name: "Ghana VAT and levies",
+            taxes: [
+              { name: "NHIL", rate: 2.5, compound: false },
+              { name: "VAT", rate: 15, compound: true },
+            ],
+          },
+        ],
+      });
+    }
+    if (path === "pos/tax") return sent.push(body), (group = body.group), json(200, { done: true });
+    if (path === "pos/tax/report") {
+      sent.push({ report: url.search });
+      return json(200, {
+        from: "2026-12-01",
+        to: "2026-12-31",
+        sales: 3,
+        gross: 365.7,
+        net: 300,
+        taxes: [
+          { name: "NHIL", rate: 2.5, collected: 7.5, refunded: 2.5, due: 5 },
+          { name: "VAT", rate: 15, collected: 47.7, refunded: 15.9, due: 31.8 },
+        ],
+      });
+    }
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  await page.getByLabel(/Cash received/).fill("130");
+  await page.getByRole("button", { name: /Complete sale/ }).click();
+  const receipt = page.getByRole("article", { name: /Receipt / });
+  await expect(receipt).toContainText("Price before tax");
+  await expect(receipt).toContainText("NHIL (2.5%)");
+  await expect(receipt).toContainText("VAT (15%)");
+  await expect(receipt).toContainText("Total, tax included");
+
+  await page.getByRole("button", { name: "New sale" }).click();
+  await page.getByRole("tab", { name: "Tax" }).click();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await page.getByLabel("Tax group").selectOption("GH");
+  await expect(page.getByText(/NHIL 2.5%, VAT 15% \(on top of the taxes before it\)/)).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved. New sales use it from now on.")).toBeVisible();
+  expect(sent.at(-1)).toEqual({ group: "GH" });
+
+  await page.getByLabel("From").fill("2026-12-01");
+  await page.getByLabel("To").fill("2026-12-31");
+  await page.getByRole("button", { name: "Show" }).click();
+  const row = page.getByRole("row", { name: /VAT/ });
+  await expect(row).toContainText("47.70");
+  await expect(row).toContainText("31.80");
+  expect(sent.at(-1)).toEqual({ report: "?from=2026-12-01&to=2026-12-31" });
+});

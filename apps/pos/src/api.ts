@@ -41,6 +41,27 @@ export interface Receipt {
   status?: "COMPLETED" | "CANCELLED" | "REFUNDED";
   /** Why a sale was taken back, once it has been. */
   undone?: string | null;
+  /** The price less its tax, the tax, and each tax; empty when the till charges none. */
+  net?: number;
+  tax?: number;
+  taxes?: { name: string; rate: number; amount: number }[];
+}
+export interface TaxGroup {
+  code: string;
+  name: string;
+  taxes: { name: string; rate: number; compound: boolean }[];
+}
+export interface TaxChoice {
+  group: string | null;
+  groups: TaxGroup[];
+}
+export interface TaxReport {
+  from: string;
+  to: string;
+  sales: number;
+  gross: number;
+  net: number;
+  taxes: { name: string; rate: number; collected: number; refunded: number; due: number }[];
 }
 export interface Undo {
   id: string;
@@ -128,5 +149,8 @@ export const pos = {
   waitingUndo: () => call<Undo[]>("pos/undo/waiting"),
   myUndo: () => call<Undo[]>("pos/undo/mine"),
   decide: (id: string, approve: boolean, note: string) => call<{ decided: boolean }>("pos/decide", { id, approve, note }),
+  taxChoice: () => call<TaxChoice>("pos/tax"),
+  setTax: (group: string | null) => call<{ done: boolean }>("pos/tax", { group }),
+  taxReport: (from: string, to: string) => call<TaxReport>(`pos/tax/report?from=${from}&to=${to}`),
   setPrice: (id: string, price: number) => call<{ done: boolean }>("pos/price", { id, price }),
 };

@@ -236,3 +236,11 @@ On a sale in the Sales tab, **Void or refund** asks for approval; nothing change
 - **Refund:** pays a finished sale back, by cash, card or mobile money. The food was made, so stock is not put back. The money comes out of the drawer of whoever asked, in the shift they have open when it is approved (approval is refused until they open one), so a refund of an old sale never changes a shift that was already counted.
 
 A sale can be taken back once, and only one request can wait for it. The shift summary shows refunds paid back and voided sales; expected cash includes both. Not covered: part refunds (a whole sale only) and putting refunded food back in stock.
+
+## Tax (POS)
+
+Prices at the till are what the customer pays, tax included. A manager picks a **tax group** on the POS Tax tab; its taxes (from the core system's tax module) are taken out of each price. With none chosen, prices are final and no tax shows.
+
+The taxes are worked out in the order of their priority. A tax marked compound is worked out on the price before tax plus the taxes before it, as Ghana's VAT on top of the levies is. Taking tax out of an inclusive price uses one divisor for the whole stack, not one per tax, and the parts always add back to the price to the pesewa (any rounding left goes to the last tax). Each line is split on its own total, so a receipt's lines add up to the sale.
+
+A sale keeps the tax as it was worked out when it was made (name, rate and amount on each line), so a later change of rate never moves an old sale. The Tax tab's report adds those up between two dates: collected, refunded (a refunded sale takes its tax back) and due; voided sales are left out. A sale made offline is taxed when it reaches the server, with the rates in force then. The receipt for an offline sale shows no tax until it has been sent.

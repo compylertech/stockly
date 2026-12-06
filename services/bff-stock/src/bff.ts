@@ -30,6 +30,9 @@ const CHANGE_REFUSALS = [
   "ALREADY_EXISTS",
   "ROLE_EXISTS",
   "NO_PRICE",
+  "TAX_GROUP_NOT_FOUND",
+  "TAX_GROUP_EMPTY",
+  "BAD_RANGE",
   "NOT_YOUR_SALE",
   "SHIFT_CLOSED",
   "METHOD_REQUIRED",
@@ -587,6 +590,25 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     await asUser(req, res, POS + "/undo", { requestId, orderId, kind, reason: reason.trim(), ...(kind === "REFUND" && { method }) });
     return { asked: true };
   }
+  async function setTax(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { group = null } = (await body(req)) ?? {};
+    if (!(group === null || (typeof group === "string" && group.length <= 50))) throw unreadable();
+    await asUser(req, res, POS + "/tax", { group }, "PUT");
+    return { done: true };
+  }
+  /** Taxes in the sales between two dates, for those who may see every sale. */
+  async function taxReport(req: IncomingMessage, res: ServerResponse) {
+    const query = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    const from = query.get("from") ?? "";
+    const to = query.get("to") ?? "";
+    if (!day.test(from) || !day.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) throw unreadable();
+    // The same range the core accepts, said here so a wrong one is a plain refusal and not a failed read.
+    if (Date.parse(to) < Date.parse(from) || Date.parse(to) - Date.parse(from) > 400 * 86_400_000)
+      throw new Refusal(400, "BAD_RANGE", "Choose a start date, and an end date no more than a year and a bit after it.");
+    return asUser(req, res, `${POS}/tax/report?from=${from}&to=${to}`);
+  }
   async function currentShift(req: IncomingMessage, res: ServerResponse) {
     const shift = await asUser(req, res, POS + "/shifts/current");
     return { shift: shift ?? null };
@@ -903,6 +925,9 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/pos/shift": currentShift,
     "POST /api/bff/pos/shift/open": openShift,
     "POST /api/bff/pos/shift/close": closeShift,
+    "GET /api/bff/pos/tax": (req, res) => asUser(req, res, POS + "/tax"),
+    "POST /api/bff/pos/tax": setTax,
+    "GET /api/bff/pos/tax/report": taxReport,
     "POST /api/bff/pos/undo": undo,
     "GET /api/bff/pos/undo/waiting": (req, res) => asUser(req, res, POS + "/undo/waiting"),
     "GET /api/bff/pos/undo/mine": (req, res) => asUser(req, res, POS + "/undo/mine"),

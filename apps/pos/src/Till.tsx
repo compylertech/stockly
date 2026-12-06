@@ -323,8 +323,24 @@ export function ReceiptView({ receipt, onDone, note }: { receipt: Receipt; onDon
         ))}
       </ul>
       <dl className="space-y-1 border-t border-border pt-2">
+        {!!receipt.taxes?.length && (
+          <>
+            <div className="flex justify-between text-muted-foreground">
+              <dt>Price before tax</dt>
+              <dd>{money(receipt.net ?? 0)}</dd>
+            </div>
+            {receipt.taxes.map((t) => (
+              <div key={t.name} className="flex justify-between text-muted-foreground">
+                <dt>
+                  {t.name} ({t.rate}%)
+                </dt>
+                <dd>{money(t.amount)}</dd>
+              </div>
+            ))}
+          </>
+        )}
         <div className="flex justify-between font-medium">
-          <dt>Total</dt>
+          <dt>{receipt.taxes?.length ? "Total, tax included" : "Total"}</dt>
           <dd>{money(receipt.total)}</dd>
         </div>
         {receipt.payments.map((p, i) => (
