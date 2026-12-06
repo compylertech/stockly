@@ -55,6 +55,11 @@ const core: typeof fetch = async (input, init) => {
   if (path.endsWith("/write-offs/mine") || path.endsWith("/write-offs/waiting")) return ok([{ id: "a1" }]);
   if (path.endsWith("/approve")) return recorded.push(sent), fail(400, "OWN_REQUEST");
   if (path.endsWith("/reject")) return recorded.push(sent), ok({});
+  if (path.includes("/stock/recipes")) {
+    if (init?.method === "GET") return ok([{ id: "r1" }]);
+    recorded.push({ method: init?.method, url: path, ...sent });
+    return ok({ recipeId: "r1" });
+  }
   if (path.includes("/stock/counts")) {
     if (init?.method === "GET") return ok([{ id: "c1" }]);
     recorded.push({ method: init?.method, ...sent });
@@ -305,6 +310,21 @@ describe("a session", () => {
     expect((await post("/api/bff/counts/discard", { id: uuid }, { cookie: jar })).status).toBe(200);
     expect(recorded.at(-1)).toMatchObject({ method: "DELETE" });
     expect((await post("/api/bff/counts/discard", { id: "../x" }, { cookie: jar })).status).toBe(400);
+  });
+
+  it("saves, activates and uses a recipe with only its own fields", async () => {
+    const jar = cookieOf(await signIn());
+    const recipe = { name: "Jollof", kind: "menu", departmentId: null, outputItemId: null, lines: [{ itemId: uuid, quantity: 80 }] };
+    await post("/api/bff/recipes", { ...recipe, active: true }, { cookie: jar });
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/stock/recipes", ...recipe });
+    await post("/api/bff/recipes", { ...recipe, id: uuid }, { cookie: jar });
+    expect(recorded.at(-1)).toMatchObject({ method: "PUT", url: `/api/v1/workflows/stock/recipes/${uuid}` });
+    expect((await post("/api/bff/recipes", { ...recipe, lines: [{ itemId: uuid, quantity: 0.5 }] }, { cookie: jar })).status).toBe(400);
+    expect((await post("/api/bff/recipes/active", { id: uuid, active: "yes" }, { cookie: jar })).status).toBe(400);
+    const sale = { requestId: uuid, count: 3, fromLocationId: null, toLocationId: null, reference: "POS-1" };
+    expect((await post("/api/bff/recipes/use", { id: uuid, ...sale }, { cookie: jar })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ ...sale, url: `/api/v1/workflows/stock/recipes/${uuid}/use` });
+    expect((await post("/api/bff/recipes/use", { id: "../x", ...sale }, { cookie: jar })).status).toBe(400);
   });
 
   it("records stock as the signed-in person, passing on only the named fields", async () => {

@@ -44,6 +44,14 @@ const CHANGE_REFUSALS = [
   "COUNT_WAITING",
   "COUNT_INCOMPLETE",
   "DRAFT_NOT_FOUND",
+  "RECIPE_EXISTS",
+  "RECIPE_LINES",
+  "RECIPE_OUTPUT",
+  "RECIPE_INACTIVE",
+  "RECIPE_NOT_FOUND",
+  "REFERENCE_REQUIRED",
+  "REFERENCE_USED",
+  "OWN_RECIPE",
 ];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** What the page may be told about a refused sign-in. Anything else stays on the server. */
@@ -251,15 +259,16 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     // First on its own: if access needs renewing, it happens once here rather than in parallel.
     const me = await asUser(req, res, "/api/v1/workflows/auth/me");
     const held = new Set<string>(me.permissions ?? []);
-    const [settings, snapshot, waiting, mine, counts, audit] = await Promise.all([
+    const [settings, snapshot, waiting, mine, counts, audit, recipes] = await Promise.all([
       asUser(req, res, "/api/v1/workflows/workspace/stockly"),
       allowed(req, res, "/api/v1/workflows/stock/snapshot", { departments: [], locations: [], stocks: [], items: [], movements: [] }),
       held.has("APPROVAL_REQUEST_READ") ? allowed(req, res, "/api/v1/workflows/stock/write-offs/waiting", []) : [],
       allowed(req, res, "/api/v1/workflows/stock/write-offs/mine", []),
       allowed(req, res, "/api/v1/workflows/stock/counts", []),
       held.has("AUDIT_EVENT_READ") ? allowed(req, res, "/api/v1/audit?size=200", { content: [] }) : { content: [] },
+      allowed(req, res, "/api/v1/workflows/stock/recipes", []),
     ]);
-    return { organisation: sessionOf(req).tenant, settings, me, ...snapshot, waiting, mine, counts, audit: audit?.content ?? [] };
+    return { organisation: sessionOf(req).tenant, settings, me, ...snapshot, waiting, mine, counts, audit: audit?.content ?? [], recipes };
   }
 
   /** Setting the organisation's workspace up, once. The core API checks who may and what each role can be given. */
@@ -425,6 +434,38 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return { decided: true };
   }
 
+  const RECIPES = "/api/v1/workflows/stock/recipes";
+
+  /** A new recipe or a change to one. The core API decides who may, and keeps it off until someone else activates it. */
+  async function saveRecipe(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { id = null, name, kind, departmentId = null, outputItemId = null, lines } = (await body(req, 16_384)) ?? {};
+    if (!text(name, 200) || !["menu", "kit"].includes(kind) || ![id, departmentId, outputItemId].every((v) => v === null || UUID.test(v))) throw unreadable();
+    const amount = (n: unknown) => Number.isInteger(n) && (n as number) > 0 && (n as number) <= 1_000_000;
+    if (!Array.isArray(lines) || !lines.length || lines.length > 50 || !lines.every((l) => l && UUID.test(l.itemId) && amount(l.quantity))) throw unreadable();
+    const recipe = { name, kind, departmentId, outputItemId, lines: lines.map(({ itemId, quantity }) => ({ itemId, quantity })) };
+    await asUser(req, res, id ? `${RECIPES}/${id}` : RECIPES, recipe, id ? "PUT" : "POST");
+    return { saved: true };
+  }
+
+  async function activateRecipe(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { id, active } = (await body(req)) ?? {};
+    if (!UUID.test(id) || typeof active !== "boolean") throw unreadable();
+    await asUser(req, res, `${RECIPES}/${id}/active?value=${active}`, {});
+    return { active };
+  }
+
+  /** Sales of a dish, or kits assembled. */
+  async function useRecipe(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { id, requestId, count, fromLocationId = null, toLocationId = null, reference = "" } = (await body(req)) ?? {};
+    if (!UUID.test(id) || !UUID.test(requestId) || !Number.isInteger(count) || count < 1 || count > 10_000) throw unreadable();
+    if (![fromLocationId, toLocationId].every((v) => v === null || UUID.test(v)) || typeof reference !== "string" || reference.length > 60) throw unreadable();
+    await asUser(req, res, `${RECIPES}/${id}/use`, { requestId, count, fromLocationId, toLocationId, reference });
+    return { recorded: true };
+  }
+
   /** A count of one store, kept as a draft or submitted. The core API compares it with its own figures. */
   async function count(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
@@ -491,6 +532,9 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "POST /api/bff/movements": record,
     "POST /api/bff/reversals": reverse,
     "POST /api/bff/counts": count,
+    "POST /api/bff/recipes": saveRecipe,
+    "POST /api/bff/recipes/active": activateRecipe,
+    "POST /api/bff/recipes/use": useRecipe,
     "POST /api/bff/counts/discard": discardCount,
     "POST /api/bff/write-offs": writeOff,
     "POST /api/bff/decisions": decide,

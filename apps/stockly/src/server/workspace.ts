@@ -1,6 +1,20 @@
 // What the server holds, shaped as a Stockly workspace so the ordinary screens can show it.
 import { TEMPLATES, buildWorkspace } from "../templates";
-import { REVERSAL_TYPE, isWriteOffType, type Count, type Item, type Move, type MoveType, type Permission, type Role, type WorkspaceState } from "../lib/domain";
+import {
+  KIT_MAKE_TYPE,
+  KIT_USE_TYPE,
+  RECIPE_TYPE,
+  REVERSAL_TYPE,
+  isWriteOffType,
+  type Count,
+  type Item,
+  type Recipe,
+  type Move,
+  type MoveType,
+  type Permission,
+  type Role,
+  type WorkspaceState,
+} from "../lib/domain";
 import { type ServerWorkspace, type WriteOff } from "./api";
 
 // How the server marks what made a movement when it wasn't plain use or receipt.
@@ -9,6 +23,12 @@ const REVERSAL = "Reversal: ";
 const TRANSFER = "Transfer";
 const RETURN = "Return to supplier";
 const COUNT = "Count adjustment";
+/** Each is followed by the reference, then " · " and what was made. */
+const MADE: [string, string][] = [
+  ["Recipe: ", RECIPE_TYPE.key],
+  ["Kit part: ", KIT_USE_TYPE.key],
+  ["Kit made: ", KIT_MAKE_TYPE.key],
+];
 const unmarked = (reason: string, mark: string) => reason.slice(mark.length).replace(/^:\s*/, "");
 
 /** The one type of each kind the server can carry out. */
@@ -115,7 +135,11 @@ export function serverState(data: ServerWorkspace): ServerState {
     let reverses: string | undefined;
     let pair = "";
     let ref = "";
-    if (recorded.startsWith(REVERSAL) && m.referenceId) {
+    const made = MADE.find(([mark]) => recorded.startsWith(mark));
+    if (made) {
+      const [first, ...rest] = recorded.slice(made[0].length).split(" · ");
+      [type, ref, reason] = [made[1], first, rest.join(" · ")];
+    } else if (recorded.startsWith(REVERSAL) && m.referenceId) {
       [type, reason, reverses, pair] = [REVERSAL_TYPE.key, unmarked(recorded, REVERSAL), m.referenceId, "reversal " + m.referenceId];
     } else if (recorded.startsWith(TRANSFER) && m.referenceId) {
       [type, reason, pair] = [types.transfer.key, unmarked(recorded, TRANSFER), "transfer " + m.referenceId];
@@ -218,6 +242,20 @@ export function serverState(data: ServerWorkspace): ServerState {
     };
   });
 
+  const departmentName = (id: string | null) => data.departments.find((d) => d.id === id)?.name ?? "";
+  const recipes: Recipe[] = (data.recipes ?? []).map((r) => ({
+    id: r.id,
+    name: r.name,
+    kind: r.kind,
+    dept: departmentName(r.departmentId),
+    output: r.outputItemId ?? undefined,
+    lines: r.lines.filter((l) => known.has(l.itemId)).map((l) => ({ item: l.itemId, qty: amount(l.itemId, l.quantity) })),
+    active: r.active,
+    editedBy: r.editedBy ?? undefined,
+    activatedBy: r.activatedBy ?? undefined,
+    activatedAt: r.activatedAt ? Date.parse(r.activatedAt) : undefined,
+  }));
+
   const audit = (data.audit ?? []).map((entry) => {
     const actor = entry.actorId ?? "system";
     // A name already known from the ledger is friendlier than the sign-in address the audit keeps.
@@ -240,7 +278,7 @@ export function serverState(data: ServerWorkspace): ServerState {
       departments: data.departments.map((d) => d.name),
       locations: data.locations,
       roles: [role],
-      modules: { reusables: false, checklists: false, assets: false, recipes: false },
+      modules: { reusables: false, checklists: false, assets: false, recipes: base.cfg.modules.recipes },
       spaces: [],
       // What the person may do comes first, so the form opens on it. The server doesn't enforce approval limits yet,
       // so only a write-off is shown as needing approval.
@@ -259,7 +297,7 @@ export function serverState(data: ServerWorkspace): ServerState {
     rtypes: [],
     ritems: [],
     assets: [],
-    recipes: [],
+    recipes,
     revents: [],
     insp: [],
     inc: [],

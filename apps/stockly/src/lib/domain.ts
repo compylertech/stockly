@@ -477,7 +477,9 @@ export function pageAccess(s: WorkspaceState, user: User): Record<Page, boolean>
       dashboard: true,
       stock: stockPerms.some(can) || approver,
       approvals: approver,
-      recipes: false,
+      recipes:
+        s.cfg.modules.recipes &&
+        (can("catalogue.manage") || approver || (can("stock.use") && (can("stock.all_depts") || s.recipes.some((r) => r.dept === user.dept)))),
       reusables: false,
       checklists: false,
       assets: false,

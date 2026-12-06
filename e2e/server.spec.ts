@@ -581,3 +581,72 @@ test("counts a store: a draft, then a submission whose difference waits for appr
   expect(sent.at(-1)!.requestId).not.toBe(sent[0].requestId);
   await expect(page.getByRole("row", { name: /SC-0001/ })).toBeVisible();
 });
+
+test("writes a recipe, has someone else activate it, and records a sale", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  const recipes: Record<string, any>[] = [];
+  let decides = false;
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const permissions = ["HR_DEPARTMENT_ACCESS_ALL", "INVENTORY_ITEM_WRITE", "INVENTORY_ITEM_UPDATE", "INVENTORY_RECORD_USE"];
+    if (decides) permissions.push("APPROVAL_REQUEST_DECIDE");
+    const me = { userId: decides ? "u2" : "u1", email: "k@example.invalid", name: "Kofi Test", roles: ["STOCKLY_SUP"], permissions, departmentName: null };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (path === "sign-out") return reply(200, { signedOut: true });
+    if (body) sent.push({ path, ...body });
+    if (path === "recipes") {
+      recipes.push({ ...body, id: "r1", active: false, editedBy: "u1", activatedBy: null, activatedAt: null });
+      return reply(200, { saved: true });
+    }
+    if (path === "recipes/active") return (recipes[0].active = body!.active), reply(200, { active: body!.active });
+    if (path === "recipes/use") return reply(200, { recorded: true });
+    return reply(200, {
+      organisation: "elysium",
+      settings: { name: "Elysium Test", short: "ET", template: "hospitality" },
+      me,
+      departments: [{ id: "d1", name: "Kitchen" }],
+      locations: [{ id: "main", name: "Kitchen Store" }],
+      stocks: [{ itemId: "i", locationId: "main", onHand: 7000 }],
+      items: [{ id: "i", sku: "KIT-RICE", name: "Rice", department: "Kitchen", metadata: { unit: "kg", factor: 1000, home: "main" } }],
+      movements: [],
+      waiting: [],
+      mine: [],
+      recipes,
+    });
+  });
+  await page.goto("/#/server");
+  await signIn(page);
+  await pages(page)
+    .getByRole("link", { name: /Recipes/ })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: /New recipe|Add recipe/ }).click();
+  await dialog.getByLabel("Name").fill("Plain rice");
+  await dialog.getByLabel("Component 1", { exact: true }).selectOption("i");
+  await dialog.getByLabel("Quantity 1", { exact: true }).fill("0.15");
+  await dialog.getByRole("button", { name: /Save/ }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({ path: "recipes", id: null, name: "Plain rice", kind: "menu", lines: [{ itemId: "i", quantity: 150 }] });
+
+  // Someone else, who may activate it.
+  decides = true;
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.goto("/#/server");
+  await signIn(page);
+  await pages(page)
+    .getByRole("link", { name: /Recipes/ })
+    .click();
+  await page.getByRole("button", { name: /Activate/ }).click();
+  await expect(page.getByText("Live. Sales through it now deduct stock.")).toBeVisible();
+  await page.getByRole("button", { name: "Record sale", exact: true }).click();
+  await dialog.getByLabel("Portions sold").fill("4");
+  await dialog.getByRole("button", { name: /^(Record|Deduct|Post)/ }).click();
+  await expect(dialog.getByRole("alert")).toContainText("sale reference");
+  await dialog.getByLabel("Sale reference").fill("POS-1");
+  await dialog.getByRole("button", { name: /^(Record|Deduct|Post)/ }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({ path: "recipes/use", id: "r1", count: 4, reference: "POS-1" });
+});

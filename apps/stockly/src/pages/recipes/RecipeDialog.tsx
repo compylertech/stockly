@@ -35,9 +35,9 @@ export function RecipeDialog({ kind, recipe, onClose }: { kind: Recipe["kind"]; 
     >
       <form
         className="space-y-5"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          const result = a.saveRecipe({ id: recipe?.id, kind, ...form, lines: lines.map((l) => ({ item: l.item, qty: Number(l.qty) })) });
+          const result = await a.saveRecipe({ id: recipe?.id, kind, ...form, lines: lines.map((l) => ({ item: l.item, qty: Number(l.qty) })) });
           if (!result.ok) return setError(result.msg);
           toast(result.msg);
           onClose();

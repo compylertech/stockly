@@ -51,7 +51,7 @@ export function Recipes() {
         </Button>
       )}
       {can("approval.decide") && (
-        <Button size="sm" variant="ghost" onClick={() => run(a.setRecipeActive(r.id, !r.active))}>
+        <Button size="sm" variant="ghost" onClick={async () => run(await a.setRecipeActive(r.id, !r.active))}>
           {r.active ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />} {r.active ? "Pause" : "Activate"}
         </Button>
       )}

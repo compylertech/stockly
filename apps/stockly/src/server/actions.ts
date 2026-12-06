@@ -1,6 +1,6 @@
 // The same actions the screens already call, carried out by the server. Anything the server can't do yet says so.
 import { type Actions, type CountOptions, type MoveInput, type Result } from "../lib/actions";
-import { isWriteOffType, itemById, moveType, type CountKind, type CountLine, type Item } from "../lib/domain";
+import { isWriteOffType, itemById, moveType, type CountKind, type CountLine, type Item, type Recipe } from "../lib/domain";
 import { ServerError, server, type ItemFields } from "./api";
 import { type ServerState } from "./workspace";
 
@@ -126,6 +126,45 @@ export function serverActions(hooks: Hooks): Actions {
         }
         const result = await server.record({ ...line, requestId, kind: receiving ? "RECEIVE" : transfer ? "TRANSFER" : type.key === "ret" ? "RETURN" : "USE" });
         return result.alreadyRecorded ? "Already recorded." : "Recorded on the server.";
+      });
+    },
+    async saveRecipe(input: Pick<Recipe, "name" | "kind" | "dept" | "output" | "lines"> & { id?: string }) {
+      const { factors, departmentIds } = hooks.current();
+      const name = input.name.trim();
+      const lines = input.lines.filter((l) => l.item);
+      if (!name) return refuse("Give it a name.");
+      if (!lines.length) return refuse("Add at least one component.");
+      if (input.kind === "kit" && !input.output) return refuse("Choose the catalogue item this kit produces.");
+      const small = lines.map((l) => ({ itemId: l.item, quantity: Math.round(l.qty * (factors[l.item] || 1)) }));
+      if (small.some((l) => !(l.quantity > 0))) return refuse("Each component needs a quantity above zero.");
+      const recipe = {
+        id: input.id ?? null,
+        name,
+        kind: input.kind,
+        departmentId: departmentIds[input.dept] ?? null,
+        outputItemId: input.kind === "kit" ? input.output! : null,
+        lines: small,
+      };
+      return send(`recipe ${JSON.stringify(recipe)}`, async () => {
+        await server.saveRecipe(recipe);
+        return `${name} saved. A reviewer activates it once it's been tested.`;
+      });
+    },
+    async setRecipeActive(id: string, active: boolean) {
+      return send(`activate ${id} ${active}`, async () => {
+        await server.activateRecipe(id, active);
+        return active ? "Live. Sales through it now deduct stock." : "Paused. It no longer deducts stock.";
+      });
+    },
+    async recordRecipe(id: string, count: number, from: string, ref: string, to?: string) {
+      const recipe = hooks.current().state.recipes.find((r) => r.id === id);
+      if (!recipe) return refuse("That recipe no longer exists.");
+      if (!(count > 0) || count % 1) return refuse("Enter a whole number.");
+      if (recipe.kind === "menu" && !ref.trim()) return refuse("Enter the sale reference so it can't be deducted twice.");
+      const use = { id, count, fromLocationId: from === "*" ? null : from, toLocationId: to ?? null, reference: ref.trim() };
+      return send(`use ${JSON.stringify(use)}`, async (requestId) => {
+        await server.useRecipe({ ...use, requestId });
+        return recipe.kind === "menu" ? `${count} × ${recipe.name} recorded.` : `${count} × ${recipe.name} assembled.`;
       });
     },
     async saveCountDraft(kind: CountKind, loc: string, lines: CountLine[], blind: boolean, draftId?: string) {

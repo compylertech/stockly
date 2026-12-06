@@ -102,6 +102,37 @@ export interface CountSheet {
   lines: ServerCount["lines"];
 }
 
+export interface ServerRecipe {
+  id: string;
+  name: string;
+  kind: "menu" | "kit";
+  departmentId: string | null;
+  outputItemId: string | null;
+  active: boolean;
+  editedBy: string | null;
+  activatedBy: string | null;
+  activatedAt: string | null;
+  lines: { itemId: string; quantity: number }[];
+}
+
+export interface RecipeFields {
+  id: string | null;
+  name: string;
+  kind: "menu" | "kit";
+  departmentId: string | null;
+  outputItemId: string | null;
+  lines: ServerRecipe["lines"];
+}
+
+export interface RecipeUse {
+  id: string;
+  requestId: string;
+  count: number;
+  fromLocationId: string | null;
+  toLocationId: string | null;
+  reference: string;
+}
+
 export interface ServerWorkspace {
   organisation: string;
   /** How the organisation has set Stockly up. Empty if it hasn't. */
@@ -133,6 +164,7 @@ export interface ServerWorkspace {
   waiting: WriteOff[];
   mine: WriteOff[];
   counts?: ServerCount[];
+  recipes?: ServerRecipe[];
   /** The newest audit records, for those who may read them. */
   audit?: { occurredAt: string; actorId: string | null; actorName: string | null; action: string; summary: string | null }[];
 }
@@ -215,6 +247,9 @@ export const server = {
   addItem: (item: ItemFields & { sku: string }) => call<{ saved: boolean }>("items", item),
   changeItem: (item: ItemFields & { id: string }) => call<{ saved: boolean }>("item-update", item),
   setUp: (setup: WorkspaceSetup) => call<{ setUp: boolean }>("workspace-setup", setup),
+  saveRecipe: (recipe: RecipeFields) => call<{ saved: boolean }>("recipes", recipe),
+  activateRecipe: (id: string, active: boolean) => call<{ active: boolean }>("recipes/active", { id, active }),
+  useRecipe: (use: RecipeUse) => call<{ recorded: boolean }>("recipes/use", use),
   count: (sheet: CountSheet) => call<{ saved: boolean }>("counts", sheet),
   discardCount: (id: string) => call<{ discarded: boolean }>("counts/discard", { id }),
   reverse: (requestId: string, movementId: string, reason: string) => call<{ waiting: boolean }>("reversals", { requestId, movementId, reason }),

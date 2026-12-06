@@ -15,6 +15,7 @@ export function UseRecipeDialog({ recipe, onClose }: { recipe: Recipe; onClose: 
     ref: "",
   });
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const set = (patch: Partial<typeof form>) => {
     setForm((f) => ({ ...f, ...patch }));
     setError("");
@@ -31,16 +32,25 @@ export function UseRecipeDialog({ recipe, onClose }: { recipe: Recipe; onClose: 
       onClose={onClose}
       title={menu ? `Record sales: ${recipe.name}` : `Assemble: ${recipe.name}`}
       description={
-        menu
-          ? "Ingredients are deducted soonest expiry first."
-          : `Components are taken soonest expiry first and the finished kits are received into the ${L.location.toLowerCase()} you choose.`
+        // The server keeps no batches yet: it takes from each item's own store first.
+        s.cfg.remote
+          ? menu
+            ? "Ingredients leave stock when you record the sale."
+            : `Components leave stock and the finished kits are received into the ${L.location.toLowerCase()} you choose.`
+          : menu
+            ? "Ingredients are deducted soonest expiry first."
+            : `Components are taken soonest expiry first and the finished kits are received into the ${L.location.toLowerCase()} you choose.`
       }
     >
       <form
         className="space-y-4"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          const result = a.recordRecipe(recipe.id, count, form.from, form.ref, menu ? undefined : form.to);
+          if (busy) return;
+          setBusy(true);
+          // The demo answers at once; the server's answer is waited for.
+          const result = await a.recordRecipe(recipe.id, count, form.from, form.ref, menu ? undefined : form.to);
+          setBusy(false);
           if (!result.ok) return setError(result.msg);
           toast(result.msg);
           onClose();
