@@ -24,6 +24,8 @@ export const PERMISSIONS = {
   "settings.manage": "Administer workspace, staff and roles",
   "checklist.view": "See space status and issues",
   "room.supply": "Supply spaces from stock (kits, amenities)",
+  "pos.sell": "Sell at the till",
+  "pos.manage": "Set till prices, see every sale",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;

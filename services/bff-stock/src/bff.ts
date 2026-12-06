@@ -29,6 +29,12 @@ const CHANGE_REFUSALS = [
   "ALREADY_SET_UP",
   "ALREADY_EXISTS",
   "ROLE_EXISTS",
+  "NO_PRICE",
+  "NOT_ON_MENU",
+  "PAYMENT_SHORT",
+  "OVERPAID",
+  "RECIPE_INACTIVE",
+  "REFERENCE_REQUIRED",
   "TRANSFER_APPROVAL",
   "INVALID_APPROVAL",
   "UNKNOWN_MOVEMENT",
@@ -531,6 +537,28 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   const roleRemove = changeAt(rolesAt, "DELETE");
   const roleKey = /^[a-z0-9-]{1,40}$/;
 
+  const POS = "/api/v1/workflows/pos";
+  const money = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 10_000_000 && Math.round(v * 100) === v * 100;
+  /** A sale, as the till sends it. Prices are never taken from the till: the server's are used. */
+  async function sell(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { requestId, lines, payments } = (await body(req, 16_384)) ?? {};
+    if (!UUID.test(requestId) || !list(lines, 50) || !list(payments, 4)) throw unreadable();
+    if (!lines.every((l: any) => l && UUID.test(l.recipeId) && Number.isInteger(l.count) && l.count >= 1 && l.count <= 1000)) throw unreadable();
+    if (!payments.every((p: any) => p && ["CASH", "CARD", "MOBILE_MONEY"].includes(p.method) && money(p.amount))) throw unreadable();
+    return asUser(req, res, POS + "/sales", {
+      requestId,
+      lines: lines.map((l: any) => ({ recipeId: l.recipeId, count: l.count })),
+      payments: payments.map((p: any) => ({ method: p.method, amount: p.amount })),
+    });
+  }
+  async function setPrice(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { id, price } = (await body(req)) ?? {};
+    if (!UUID.test(id) || typeof price !== "number" || !Number.isFinite(price) || price < 0 || price > 10_000_000) throw unreadable();
+    await asUser(req, res, `${POS}/prices/${id}`, { price }, "PUT");
+    return { done: true };
+  }
   const KINDS = ["receive", "use", "transfer", "return"];
   const ruleOk = (r: any) =>
     !!r &&
@@ -809,6 +837,10 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "POST /api/bff/password": setPassword,
     "POST /api/bff/items": addItem,
     "POST /api/bff/item-update": changeItem,
+    "GET /api/bff/pos/menu": (req, res) => asUser(req, res, POS + "/menu"),
+    "GET /api/bff/pos/sales": (req, res) => asUser(req, res, POS + "/sales"),
+    "POST /api/bff/pos/sales": sell,
+    "POST /api/bff/pos/price": setPrice,
     "POST /api/bff/movements": record,
     "POST /api/bff/reversals": reverse,
     "POST /api/bff/counts": count,

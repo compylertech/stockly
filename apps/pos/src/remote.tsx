@@ -1,38 +1,75 @@
-// A placeholder: it proves the shell can host a second app. Nothing is sold here yet.
-import { ShoppingCart } from "lucide-react";
-import { useEffect } from "react";
+// The till. Sales are made against the server: a dish's price is the catalogue's, and its ingredients leave stock in the
+// same step. Selling while offline is still only the trial in OfflineTrial.tsx, which is not part of this screen.
+import { useEffect, useState } from "react";
 import type { RemoteProps } from "@stockly/contracts";
 import { AppSwitcher } from "@stockly/ui";
+import { PosError, pos, type Me } from "./api";
 import { OfflineTrial } from "./OfflineTrial";
+import { Sales } from "./Sales";
+import { SignIn } from "./SignIn";
+import { Till } from "./Till";
 import "./styles.css";
 
-const PLANNED = ["Orders and payments", "Receipts and till close", "Selling while offline", "Import from the current hotel POS"];
-
 export default function PosApp({ suite }: RemoteProps) {
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [tab, setTab] = useState<"till" | "sales">("till");
+  const [error, setError] = useState("");
+
   useEffect(() => {
     document.title = "POS · Stockly";
+    pos
+      .me()
+      .then(setMe)
+      .catch((e: PosError) => (e.code === "SIGNED_OUT" ? setMe(null) : (setError(e.message), setMe(null))));
   }, []);
 
+  const allowed = me?.permissions.includes("POS_SELL") || me?.permissions.includes("POS_MANAGE");
   return (
     <div data-app="pos">
-      <header className="flex h-14 items-center justify-between border-b border-border bg-card px-4 sm:px-6">
+      <header className="flex h-14 items-center justify-between gap-3 border-b border-border bg-card px-4 sm:px-6">
         <h1 className="font-display text-lg text-foreground">POS</h1>
-        <AppSwitcher suite={suite} />
-      </header>
-      <main className="px-4 py-10 sm:px-6">
-        <div className="card-elevated mx-auto max-w-lg p-8">
-          <ShoppingCart className="h-8 w-8 text-primary" aria-hidden />
-          <h2 className="font-display mt-4 text-2xl">POS isn't built yet</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            This screen holds its place in the suite. No real sales can be recorded and no stock changes from here.
-          </p>
-          <h3 className="eyebrow mt-6">Planned</h3>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-            {PLANNED.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
+        <div className="flex items-center gap-3">
+          {me && (
+            <button type="button" className="text-sm text-muted-foreground hover:underline" onClick={() => pos.signOut().finally(() => setMe(null))}>
+              Sign out
+            </button>
+          )}
+          <AppSwitcher suite={suite} />
         </div>
+      </header>
+      <main className="px-4 py-6 sm:px-6">
+        {error && (
+          <p role="alert" className="mb-4 text-sm text-danger">
+            {error}
+          </p>
+        )}
+        {me === undefined ? (
+          <p className="text-sm text-muted-foreground">Loading…</p>
+        ) : me === null ? (
+          <SignIn onSignedIn={setMe} />
+        ) : !allowed ? (
+          <p className="card-elevated mx-auto max-w-md p-6 text-sm">
+            {me.name}, your role isn't allowed to sell. Ask an administrator to give it “Sell at the till” in Stockly's settings.
+          </p>
+        ) : (
+          <div className="space-y-4">
+            <div role="tablist" className="flex gap-1 border-b border-border">
+              {(["till", "sales"] as const).map((t) => (
+                <button
+                  key={t}
+                  role="tab"
+                  type="button"
+                  aria-selected={tab === t}
+                  onClick={() => setTab(t)}
+                  className={`px-4 py-2 text-sm font-medium ${tab === t ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}
+                >
+                  {t === "till" ? "Till" : "Sales"}
+                </button>
+              ))}
+            </div>
+            {tab === "till" ? <Till me={me} /> : <Sales everyone={me.permissions.includes("POS_MANAGE")} />}
+          </div>
+        )}
         <OfflineTrial />
       </main>
     </div>

@@ -6,7 +6,8 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 function watchConsole(page: Page) {
   const problems: string[] = [];
-  page.on("console", (m) => ["error", "warning"].includes(m.type()) && problems.push(m.text()));
+  // The till asks who is signed in, and a person who is not gets a 401: that is the answer, not a fault.
+  page.on("console", (m) => ["error", "warning"].includes(m.type()) && !/status of 401/.test(m.text()) && problems.push(m.text()));
   page.on("pageerror", (e) => problems.push(e.message));
   return problems;
 }
@@ -21,7 +22,10 @@ async function signIn(page: Page) {
 
 async function switchApp(page: Page, name: string) {
   await page.getByRole("button", { name: "Switch app" }).click();
-  await page.getByRole("navigation", { name: "Apps" }).getByRole("link", { name: new RegExp(`^${name}`) }).click();
+  await page
+    .getByRole("navigation", { name: "Apps" })
+    .getByRole("link", { name: new RegExp(`^${name}`) })
+    .click();
 }
 
 test("switch to POS and back, keeping the session and Stockly's layout", async ({ page }) => {
@@ -31,7 +35,7 @@ test("switch to POS and back, keeping the session and Stockly's layout", async (
   await expect(wideOnly).toBeVisible();
 
   await switchApp(page, "POS");
-  await expect(page.getByRole("heading", { name: "POS isn't built yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to the till" })).toBeVisible();
   await expect(page).toHaveURL(/#\/pos$/);
   await expect(page.locator("aside")).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -43,7 +47,7 @@ test("switch to POS and back, keeping the session and Stockly's layout", async (
   await expect(wideOnly).toBeVisible();
 
   await page.goBack();
-  await expect(page.getByRole("heading", { name: "POS isn't built yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to the till" })).toBeVisible();
   expect(problems).toEqual([]);
 });
 

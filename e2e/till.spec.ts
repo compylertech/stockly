@@ -1,0 +1,95 @@
+// The till, with the BFF stood in for. The server's own rules are tested in project-x and in services/bff-stock.
+import { expect, test } from "@playwright/test";
+
+const menu = [
+  { id: "d1", name: "Jollof rice", department: "Kitchen", price: 45 },
+  { id: "d2", name: "Club beer", department: "Bar", price: 20.5 },
+  { id: "d3", name: "Fried plantain", department: "Kitchen", price: null },
+];
+
+test("sells two dishes for cash, shows change, and cannot be double-sent", async ({ page }) => {
+  const sold: Record<string, any>[] = [];
+  const prices: Record<string, any>[] = [];
+  let reply: (route: any) => void = () => {};
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: ["POS_SELL", "POS_MANAGE"] };
+    if (path === "me") return json(200, me);
+    if (path === "pos/menu") return json(200, menu);
+    if (path === "pos/sales" && route.request().method() === "GET") return json(200, []);
+    if (path === "pos/price") return prices.push(body), (menu[2].price = body.price), json(200, { done: true });
+    if (path === "pos/sales") {
+      sold.push(body);
+      if (sold.length === 1) return json(409, { code: "INSUFFICIENT_STOCK", message: "Not enough Rice there" });
+      return json(200, {
+        id: "o1",
+        number: "R20261206-00001",
+        total: 110.5,
+        paid: 120,
+        change: 9.5,
+        soldAt: new Date().toISOString(),
+        cashier: "Kofi Cashier",
+        lines: [
+          { name: "Jollof rice", count: 2, unitPrice: 45, total: 90 },
+          { name: "Club beer", count: 1, unitPrice: 20.5, total: 20.5 },
+        ],
+        payments: [{ method: "CASH", amount: 120 }],
+        alreadyRecorded: false,
+      });
+    }
+    void reply;
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  await expect(page.getByRole("button", { name: "Add Jollof rice" })).toBeVisible();
+  // A dish without a price can't be sold; a manager can give it one.
+  await expect(page.getByRole("button", { name: "Add Fried plantain" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  await page.getByRole("button", { name: "More Jollof rice" }).click();
+  await page.getByRole("button", { name: "Add Club beer" }).click();
+  await expect(page.getByLabel("Total", { exact: true })).toHaveText(/110\.50/);
+  const complete = page.getByRole("button", { name: /Complete sale/ });
+  await page.getByLabel(/Cash received/).fill("100");
+  await expect(complete).toBeDisabled();
+  await page.getByLabel(/Cash received/).fill("120");
+  await expect(page.getByText(/Change: .*9\.50/)).toBeVisible();
+
+  // The server refuses the first try: nothing is lost, and the cashier can try again.
+  await complete.click();
+  await expect(page.getByRole("alert")).toHaveText("Not enough Rice there");
+  await expect(page.getByLabel("Jollof rice count")).toHaveText("2");
+  await complete.click();
+  await expect(page.getByRole("article", { name: /Receipt R20261206-00001/ })).toBeVisible();
+  await expect(page.getByText("2 × Jollof rice")).toBeVisible();
+  expect(sold).toHaveLength(2);
+  // Same attempt, same id: sending again after a lost answer is safe. Prices are never sent.
+  expect(sold[1].requestId).toBe(sold[0].requestId);
+  expect(sold[1]).toMatchObject({
+    lines: [
+      { recipeId: "d1", count: 2 },
+      { recipeId: "d2", count: 1 },
+    ],
+    payments: [{ method: "CASH", amount: 120 }],
+  });
+  expect(JSON.stringify(sold[1])).not.toMatch(/price/i);
+
+  await page.getByRole("button", { name: "New sale" }).click();
+  await page.getByLabel("Price for Fried plantain").fill("12.5");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("button", { name: "Add Fried plantain" })).toBeVisible();
+  expect(prices).toEqual([{ id: "d3", price: 12.5 }]);
+});
+
+test("someone whose role may not sell is told so", async ({ page }) => {
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    if (path === "me")
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ userId: "u", email: "e", name: "Esi", permissions: [] }) });
+    return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+  });
+  await page.goto("/#/pos");
+  await expect(page.getByText(/your role isn't allowed to sell/)).toBeVisible();
+});

@@ -2,7 +2,7 @@
 
 Multi-organisation inventory and asset portal, and the first app in a small suite. Client-side only: state lives in the browser behind a store interface that a backend can replace.
 
-The suite is built with Module Federation: a **shell** loads each app at run time and an app switcher at the top right moves between them. **Stockly** is complete as a demo; **POS** is a placeholder with an offline trial.
+The suite is built with Module Federation: a **shell** loads each app at run time and an app switcher at the top right moves between them. **Stockly** is complete as a demo and runs against the server; **POS** is an online till (menu, cash/card/mobile money, receipts, price setting) with a separate offline trial.
 
 ## Run
 
@@ -24,7 +24,7 @@ One app can run on its own, without the switcher: `npm run dev -w @stockly/app` 
 | --- | --- |
 | `apps/shell` | The host: picks an app from the address, loads it, copes when one fails |
 | `apps/stockly` | The inventory app. `src/remote.tsx` is what the shell loads |
-| `apps/pos` | Placeholder, plus the offline trial (`OfflineTrial.tsx`, `lib/queue.ts`, `lib/sync.ts`) |
+| `apps/pos` | The till (`remote.tsx`, `Till.tsx`, `Sales.tsx`, `api.ts`), plus the offline trial (`OfflineTrial.tsx`, `lib/queue.ts`, `lib/sync.ts`) |
 | `packages/ui` | App switcher and shared look (`base.css`) |
 | `packages/contracts` | Types the shell and apps agree on. Apps never import each other |
 | `services/bff-stock` | Staff sign-in and server reads for Stockly |

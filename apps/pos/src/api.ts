@@ -1,0 +1,73 @@
+// Calls to the BFF. The sign-in is a cookie this code cannot read.
+export interface Me {
+  userId: string;
+  email: string;
+  name: string;
+  permissions: string[];
+}
+export interface Organisation {
+  code: string;
+  name: string;
+}
+export interface MenuItem {
+  id: string;
+  name: string;
+  department: string;
+  price: number | null;
+}
+export interface Line {
+  recipeId: string;
+  count: number;
+}
+export interface Payment {
+  method: "CASH" | "CARD" | "MOBILE_MONEY";
+  amount: number;
+}
+export interface Receipt {
+  id: string;
+  number: string;
+  total: number;
+  paid: number;
+  change: number;
+  soldAt: string;
+  cashier: string;
+  lines: { name: string; count: number; unitPrice: number; total: number }[];
+  payments: { method: string; amount: number }[];
+  alreadyRecorded: boolean;
+}
+
+export class PosError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch("/api/bff/" + path, {
+      method: body === undefined ? "GET" : "POST",
+      headers: body === undefined ? {} : { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: "same-origin",
+    });
+  } catch {
+    throw new PosError("SERVER_UNAVAILABLE", "The server couldn't be reached. Try again shortly.");
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) throw new PosError(data?.code ?? "SERVER_UNAVAILABLE", data?.message ?? "The server couldn't be reached. Try again shortly.");
+  return data as T;
+}
+
+export const pos = {
+  me: () => call<Me>("me"),
+  signIn: (email: string, password: string, organisation?: string) => call<Me | { choose: Organisation[] }>("sign-in", { email, password, organisation }),
+  signOut: () => call<{ signedOut: boolean }>("sign-out", {}),
+  menu: () => call<MenuItem[]>("pos/menu"),
+  sales: () => call<Receipt[]>("pos/sales"),
+  sell: (sale: { requestId: string; lines: Line[]; payments: Payment[] }) => call<Receipt>("pos/sales", sale),
+  setPrice: (id: string, price: number) => call<{ done: boolean }>("pos/price", { id, price }),
+};

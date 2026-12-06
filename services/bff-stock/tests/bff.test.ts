@@ -60,6 +60,15 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...sent });
     return new Response(null, { status: 204 });
   }
+  if (path.includes("/workflows/pos")) {
+    if (init?.method === "GET") return ok(path.endsWith("/menu") ? [{ id: "d1", name: "Jollof", department: "Kitchen", price: 45 }] : []);
+    recorded.push({ method: init?.method, url: path, ...sent });
+    return path.includes("/prices/")
+      ? new Response(null, { status: 204 })
+      : sent.payments?.[0]?.amount === 1
+        ? fail(400, "PAYMENT_SHORT")
+        : ok({ number: "R1" });
+  }
   if (path.endsWith("/workspace/stockly/rules")) return recorded.push({ method: init?.method, url: path, ...sent }), new Response(null, { status: 204 });
   if (path.includes("/workspace/stockly/roles")) {
     if (init?.method === "GET") return ok([{ key: "kitchen", label: "Kitchen", abilities: ["stock.use"], people: 1 }]);
@@ -437,6 +446,34 @@ describe("a session", () => {
     expect((await send({ use: { reason: "yes", approval: null } })).status).toBe(400);
     expect((await send({ use: { reason: true, approval: { above: 0 } } })).status).toBe(400);
     expect((await send({ use: { reason: true, approval: "sometimes" } })).status).toBe(400);
+  });
+
+  it("lists the menu, makes a sale with only its own fields, and sets a price", async () => {
+    const jar = cookieOf(await signIn());
+    const get = (path: string) => fetch(base + "/api/bff/pos/" + path, { headers: { cookie: jar, origin: base } });
+    expect((await (await get("menu")).json())[0]).toMatchObject({ name: "Jollof", price: 45 });
+    const id = "11111111-1111-4111-8111-111111111111";
+    const sale = { requestId: id, lines: [{ recipeId: id, count: 2 }], payments: [{ method: "CASH", amount: 100 }] };
+    const sold = await post("/api/bff/pos/sales", { ...sale, total: 1, lines: [{ recipeId: id, count: 2, price: 0.01 }] }, { cookie: jar });
+    expect([sold.status, (await sold.json()).number]).toEqual([200, "R1"]);
+    // A price from the till is not passed on: the server's is the one used.
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/pos/sales", ...sale });
+    const short = await post("/api/bff/pos/sales", { ...sale, payments: [{ method: "CASH", amount: 1 }] }, { cookie: jar });
+    expect([short.status, (await short.json()).code]).toEqual([409, "PAYMENT_SHORT"]);
+    for (const bad of [
+      { ...sale, requestId: "x" },
+      { ...sale, lines: [] },
+      { ...sale, lines: [{ recipeId: id, count: 0 }] },
+      { ...sale, payments: [{ method: "CHEQUE", amount: 5 }] },
+      { ...sale, payments: [{ method: "CASH", amount: 0 }] },
+      { ...sale, payments: [{ method: "CASH", amount: 1.005 }] },
+    ]) {
+      expect((await post("/api/bff/pos/sales", bad, { cookie: jar })).status).toBe(400);
+    }
+    expect((await post("/api/bff/pos/price", { id, price: 12.5 }, { cookie: jar })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "PUT", url: "/api/v1/workflows/pos/prices/" + id, price: 12.5 });
+    expect((await post("/api/bff/pos/price", { id: "nope", price: 1 }, { cookie: jar })).status).toBe(400);
+    expect((await post("/api/bff/pos/sales", sale, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
   });
 
   it("passes on equipment and linen changes with only their own fields", async () => {
