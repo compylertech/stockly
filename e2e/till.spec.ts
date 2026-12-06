@@ -1,6 +1,25 @@
 // The till, with the BFF stood in for. The server's own rules are tested in project-x and in services/bff-stock.
 import { expect, test } from "@playwright/test";
 
+const OPEN_SHIFT = {
+  id: "s1",
+  till: "Bar till",
+  cashier: "Kofi Cashier",
+  openedAt: new Date().toISOString(),
+  closedAt: null,
+  openingFloat: 50,
+  sales: 0,
+  total: 0,
+  cash: 0,
+  card: 0,
+  mobileMoney: 0,
+  expectedCash: 50,
+  countedCash: null,
+  difference: null,
+  note: null,
+  lateSales: 0,
+};
+
 const menu = [
   { id: "d1", name: "Jollof rice", department: "Kitchen", price: 45 },
   { id: "d2", name: "Club beer", department: "Bar", price: 20.5 },
@@ -17,6 +36,7 @@ test("sells two dishes for cash, shows change, and cannot be double-sent", async
     const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
     const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: ["POS_SELL", "POS_MANAGE"] };
     if (path === "me") return json(200, me);
+    if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
     if (path === "pos/menu") return json(200, menu);
     if (path === "pos/sales" && route.request().method() === "GET") return json(200, []);
     if (path === "pos/price") return prices.push(body), (menu[2].price = body.price), json(200, { done: true });
@@ -105,6 +125,8 @@ test("keeps selling when the server can't be reached, survives a reload, and sen
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: ["POS_SELL"] };
     if (path === "me") return json(200, me);
+    if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
+    if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
     if (path === "pos/menu") return json(200, menu);
     if (path === "pos/sales" && route.request().method() === "GET") return json(200, []);
     if (path === "pos/sales") {
@@ -170,4 +192,66 @@ test("keeps selling when the server can't be reached, survives a reload, and sen
   await expect(page.getByText(/1 held for review/)).toBeVisible({ timeout: 15_000 });
   await page.getByRole("tab", { name: "Sales" }).click();
   await expect(page.getByRole("list", { name: "Sales waiting" })).toContainText("Not enough Rice there");
+});
+
+test("opens a shift, sells, and closes it with a blind count that needs a reason when it is off", async ({ page }) => {
+  let shift: any = null;
+  const calls: Record<string, any>[] = [];
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: ["POS_SELL"] };
+    if (path === "me") return json(200, me);
+    if (path === "pos/menu") return json(200, []);
+    if (path === "pos/tills") return json(200, [{ id: "t1", name: "Bar till", active: true }]);
+    if (path === "pos/shift") return json(200, { shift });
+    if (path === "pos/shift/open") {
+      calls.push({ path, ...body });
+      shift = { ...OPEN_SHIFT, openingFloat: body.openingFloat, expectedCash: body.openingFloat };
+      return json(200, { shift });
+    }
+    if (path === "pos/shift/close") {
+      calls.push({ path, ...body });
+      const difference = body.countedCash - 80;
+      if (difference !== 0 && !body.note) return json(409, { code: "NOTE_REQUIRED", message: "The count is short by 5.00. Say why." });
+      const closed = {
+        ...shift,
+        closedAt: new Date().toISOString(),
+        sales: 2,
+        total: 30,
+        cash: 30,
+        expectedCash: 80,
+        countedCash: body.countedCash,
+        difference,
+        note: body.note,
+      };
+      shift = null;
+      return json(200, { shift: closed });
+    }
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  // Nothing can be sold until a shift is open.
+  await expect(page.getByRole("heading", { name: "Open your shift" })).toBeVisible();
+  await page.getByLabel(/Cash in the drawer to start/).fill("50");
+  await page.getByRole("button", { name: "Open shift" }).click();
+  await expect(page.getByText(/Bar till/).first()).toBeVisible();
+  expect(calls[0]).toEqual({ path: "pos/shift/open", tillId: "t1", openingFloat: 50 });
+
+  await page.getByRole("button", { name: "Close shift" }).click();
+  // The count is blind: what the sales say is not shown until it is in.
+  await expect(page.getByText(/should be there/)).toHaveCount(0);
+  await page.getByLabel(/Cash counted/).fill("75");
+  await page.getByRole("button", { name: "Close shift" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Say why" })).toBeVisible();
+  await page.getByLabel("Why is it different?").fill("Gave a refund from the drawer");
+  await page.getByRole("button", { name: "Close shift" }).click();
+  const summary = page.getByRole("article", { name: /Shift on Bar till/ });
+  await expect(summary).toContainText("Cash that should be there");
+  await expect(summary).toContainText("-GH");
+  await expect(summary).toContainText("Gave a refund from the drawer");
+  expect(calls.at(-1)).toMatchObject({ path: "pos/shift/close", id: "s1", countedCash: 75, note: "Gave a refund from the drawer" });
+  await summary.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("heading", { name: "Open your shift" })).toBeVisible();
 });

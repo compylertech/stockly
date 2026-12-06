@@ -60,6 +60,11 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...sent });
     return new Response(null, { status: 204 });
   }
+  if (path.includes("/workflows/pos/shifts") || path.includes("/workflows/pos/tills")) {
+    if (init?.method === "GET") return path.endsWith("/current") ? new Response(null, { status: 204 }) : ok([{ id: "t1", name: "Bar" }]);
+    recorded.push({ method: init?.method, url: path, ...sent });
+    return sent.countedCash === 1 ? fail(400, "NOTE_REQUIRED") : path.includes("/tills") ? new Response(null, { status: 204 }) : ok({ id: "s1", till: "Bar" });
+  }
   if (path.includes("/workflows/pos")) {
     if (init?.method === "GET") return ok(path.endsWith("/menu") ? [{ id: "d1", name: "Jollof", department: "Kitchen", price: 45 }] : []);
     recorded.push({ method: init?.method, url: path, ...sent });
@@ -481,6 +486,33 @@ describe("a session", () => {
     expect(recorded.at(-1)).toEqual({ method: "PUT", url: "/api/v1/workflows/pos/prices/" + id, price: 12.5 });
     expect((await post("/api/bff/pos/price", { id: "nope", price: 1 }, { cookie: jar })).status).toBe(400);
     expect((await post("/api/bff/pos/sales", sale, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
+  });
+
+  it("opens and closes shifts and adds tills, with only their own fields", async () => {
+    const jar = cookieOf(await signIn());
+    const id = "11111111-1111-4111-8111-111111111111";
+    const get = async (path: string) => (await fetch(base + "/api/bff/pos/" + path, { headers: { cookie: jar, origin: base } })).json();
+    expect(await get("shift")).toEqual({ shift: null });
+    expect((await get("tills"))[0]).toMatchObject({ name: "Bar" });
+    const send = (path: string, body: unknown) => post("/api/bff/pos/" + path, body, { cookie: jar });
+    expect((await (await send("shift/open", { tillId: id, openingFloat: 50, junk: 1 })).json()).shift).toMatchObject({ till: "Bar" });
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/pos/shifts", tillId: id, openingFloat: 50 });
+    expect((await send("shift/close", { id, countedCash: 120.5, note: "ok" })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: `/api/v1/workflows/pos/shifts/${id}/close`, countedCash: 120.5, note: "ok" });
+    const short = await send("shift/close", { id, countedCash: 1 });
+    expect([short.status, (await short.json()).code]).toEqual([409, "NOTE_REQUIRED"]);
+    expect((await send("tills", { name: "Pool bar" })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/pos/tills", name: "Pool bar" });
+    for (const bad of [
+      ["shift/open", { tillId: "x", openingFloat: 5 }],
+      ["shift/open", { tillId: id, openingFloat: -1 }],
+      ["shift/open", { tillId: id, openingFloat: 1.005 }],
+      ["shift/close", { id, countedCash: -5 }],
+      ["shift/close", { id, countedCash: 5, note: 7 }],
+      ["tills", { name: "" }],
+    ] as const) {
+      expect((await send(bad[0], bad[1])).status).toBe(400);
+    }
   });
 
   it("passes on equipment and linen changes with only their own fields", async () => {

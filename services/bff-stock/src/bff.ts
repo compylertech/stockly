@@ -30,6 +30,14 @@ const CHANGE_REFUSALS = [
   "ALREADY_EXISTS",
   "ROLE_EXISTS",
   "NO_PRICE",
+  "NO_SHIFT",
+  "TILL_EXISTS",
+  "TILL_NOT_FOUND",
+  "SHIFT_OPEN",
+  "TILL_BUSY",
+  "SHIFT_NOT_OPEN",
+  "NOT_YOUR_SHIFT",
+  "NOTE_REQUIRED",
   "PRICE_UNKNOWN",
   "SALE_TIME",
   "NOT_ON_MENU",
@@ -562,6 +570,30 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       ...(offline && { offline: true, soldAt: new Date(soldAt).toISOString(), localReceipt }),
     });
   }
+  const cash = (v: unknown, max: number) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max && Math.round(v * 100) === v * 100;
+  async function currentShift(req: IncomingMessage, res: ServerResponse) {
+    const shift = await asUser(req, res, POS + "/shifts/current");
+    return { shift: shift ?? null };
+  }
+  async function openShift(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { tillId, openingFloat } = (await body(req)) ?? {};
+    if (!UUID.test(tillId) || !cash(openingFloat, 1_000_000)) throw unreadable();
+    return { shift: await asUser(req, res, POS + "/shifts", { tillId, openingFloat }) };
+  }
+  async function closeShift(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { id, countedCash, note = null } = (await body(req)) ?? {};
+    if (!UUID.test(id) || !cash(countedCash, 100_000_000) || !(note === null || (typeof note === "string" && note.length <= 300))) throw unreadable();
+    return { shift: await asUser(req, res, `${POS}/shifts/${id}/close`, { countedCash, note }) };
+  }
+  async function addTill(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { name } = (await body(req)) ?? {};
+    if (!text(name, 60)) throw unreadable();
+    await asUser(req, res, POS + "/tills", { name });
+    return { done: true };
+  }
   async function setPrice(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
     const { id, price } = (await body(req)) ?? {};
@@ -850,6 +882,12 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/pos/menu": (req, res) => asUser(req, res, POS + "/menu"),
     "GET /api/bff/pos/sales": (req, res) => asUser(req, res, POS + "/sales"),
     "POST /api/bff/pos/sales": sell,
+    "GET /api/bff/pos/tills": (req, res) => asUser(req, res, POS + "/tills"),
+    "POST /api/bff/pos/tills": addTill,
+    "GET /api/bff/pos/shift": currentShift,
+    "POST /api/bff/pos/shift/open": openShift,
+    "POST /api/bff/pos/shift/close": closeShift,
+    "GET /api/bff/pos/shifts": (req, res) => asUser(req, res, POS + "/shifts"),
     "POST /api/bff/pos/price": setPrice,
     "POST /api/bff/movements": record,
     "POST /api/bff/reversals": reverse,

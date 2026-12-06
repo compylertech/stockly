@@ -142,7 +142,7 @@ export async function saveTillSale(sale: TillSale): Promise<void> {
 }
 
 /** What the till last knew of the menu and of who was signed in, for when the server can't be reached. */
-export async function remember(key: "menu" | "me", value: unknown): Promise<void> {
+export async function remember(key: "menu" | "me" | "shift", value: unknown): Promise<void> {
   try {
     const db = await database();
     const tx = db.transaction("meta", "readwrite");
@@ -153,7 +153,7 @@ export async function remember(key: "menu" | "me", value: unknown): Promise<void
   }
 }
 
-export async function recall<T>(key: "menu" | "me"): Promise<{ at: number; value: T } | undefined> {
+export async function recall<T>(key: "menu" | "me" | "shift"): Promise<{ at: number; value: T } | undefined> {
   try {
     const db = await database();
     return (await result(
@@ -167,7 +167,7 @@ export async function recall<T>(key: "menu" | "me"): Promise<{ at: number; value
   }
 }
 
-export async function forget(key: "me"): Promise<void> {
+export async function forget(key: "me" | "shift"): Promise<void> {
   try {
     const db = await database();
     const tx = db.transaction("meta", "readwrite");

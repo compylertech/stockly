@@ -7,6 +7,9 @@ import { PosError, pos, type Me } from "./api";
 import { OfflineTrial } from "./OfflineTrial";
 import { forget, recall, remember } from "./lib/queue";
 import { Sales } from "./Sales";
+import { Shifts } from "./Shifts";
+import { CloseShift, OpenShift } from "./ShiftGate";
+import { useShift } from "./useShift";
 import { SignIn } from "./SignIn";
 import { Till } from "./Till";
 import { useTillQueue } from "./useTillQueue";
@@ -14,9 +17,11 @@ import "./styles.css";
 
 export default function PosApp({ suite }: RemoteProps) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
-  const [tab, setTab] = useState<"till" | "sales">("till");
+  const [tab, setTab] = useState<"till" | "sales" | "shifts">("till");
+  const [closing, setClosing] = useState(false);
   const [error, setError] = useState("");
   const queue = useTillQueue();
+  const shifts = useShift();
 
   useEffect(() => {
     document.title = "POS · Stockly";
@@ -68,7 +73,7 @@ export default function PosApp({ suite }: RemoteProps) {
         ) : (
           <div className="space-y-4">
             <div role="tablist" className="flex gap-1 border-b border-border">
-              {(["till", "sales"] as const).map((t) => (
+              {(["till", "sales", "shifts"] as const).map((t) => (
                 <button
                   key={t}
                   role="tab"
@@ -77,7 +82,7 @@ export default function PosApp({ suite }: RemoteProps) {
                   onClick={() => setTab(t)}
                   className={`px-4 py-2 text-sm font-medium ${tab === t ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}
                 >
-                  {t === "till" ? "Till" : "Sales"}
+                  {t === "till" ? "Till" : t === "sales" ? "Sales" : "Shifts"}
                 </button>
               ))}
             </div>
@@ -89,7 +94,38 @@ export default function PosApp({ suite }: RemoteProps) {
               {queue.held > 0 && ` · ${queue.held} held for review`}
               {queue.link === "signed-out" && queue.waiting > 0 && " · sign in again to send them"}
             </p>
-            {tab === "till" ? <Till me={me} queue={queue} /> : <Sales everyone={me.permissions.includes("POS_MANAGE")} queued={queue.sales} />}
+            {tab === "till" ? (
+              shifts.shift === undefined ? (
+                <p className="text-sm text-muted-foreground">Loading…</p>
+              ) : shifts.shift === null ? (
+                <OpenShift onOpen={shifts.open} />
+              ) : closing ? (
+                <CloseShift
+                  shift={shifts.shift}
+                  waiting={queue.waiting}
+                  onClose={(counted, note) => shifts.close(shifts.shift!.id, counted, note)}
+                  onCancel={() => setClosing(false)}
+                  onFinished={() => (setClosing(false), void shifts.reload())}
+                />
+              ) : (
+                <div className="space-y-4">
+                  <p className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span>
+                      <b>{shifts.shift.till}</b> · shift open since{" "}
+                      {new Intl.DateTimeFormat("en-GB", { timeStyle: "short" }).format(new Date(shifts.shift.openedAt))}
+                    </span>
+                    <button type="button" onClick={() => setClosing(true)} className="h-9 rounded-md border border-border px-3">
+                      Close shift
+                    </button>
+                  </p>
+                  <Till me={me} queue={queue} onNoShift={shifts.reload} />
+                </div>
+              )
+            ) : tab === "sales" ? (
+              <Sales everyone={me.permissions.includes("POS_MANAGE")} queued={queue.sales} />
+            ) : (
+              <Shifts manager={me.permissions.includes("POS_MANAGE")} />
+            )}
           </div>
         )}
         <OfflineTrial />

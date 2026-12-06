@@ -40,6 +40,30 @@ export interface Receipt {
   offline?: boolean;
 }
 
+export interface Till {
+  id: string;
+  name: string;
+  active: boolean;
+}
+export interface Shift {
+  id: string;
+  till: string;
+  cashier: string;
+  openedAt: string;
+  closedAt: string | null;
+  openingFloat: number;
+  sales: number;
+  total: number;
+  cash: number;
+  card: number;
+  mobileMoney: number;
+  expectedCash: number;
+  countedCash: number | null;
+  difference: number | null;
+  note: string | null;
+  lateSales: number;
+}
+
 export class PosError extends Error {
   constructor(
     readonly code: string,
@@ -76,5 +100,11 @@ export const pos = {
   sales: () => call<Receipt[]>("pos/sales"),
   sell: (sale: { requestId: string; lines: Line[]; payments: Payment[]; offline?: boolean; soldAt?: string; localReceipt?: string }) =>
     call<Receipt>("pos/sales", sale),
+  tills: () => call<Till[]>("pos/tills"),
+  addTill: (name: string) => call<{ done: boolean }>("pos/tills", { name }),
+  shift: () => call<{ shift: Shift | null }>("pos/shift"),
+  openShift: (tillId: string, openingFloat: number) => call<{ shift: Shift }>("pos/shift/open", { tillId, openingFloat }),
+  closeShift: (id: string, countedCash: number, note: string | null) => call<{ shift: Shift }>("pos/shift/close", { id, countedCash, note }),
+  shifts: () => call<Shift[]>("pos/shifts"),
   setPrice: (id: string, price: number) => call<{ done: boolean }>("pos/price", { id, price }),
 };

@@ -219,3 +219,11 @@ When the till can't reach the server, a sale is saved on the till (IndexedDB, wr
 The server takes the sale's time and the till's prices, but only a price the dish has really had (price changes keep the old price), and only a time within the last 14 days. A sale it refuses, for example for want of stock by then, is kept as "held for review" and shown on the Sales tab. After a reload with no connection the till carries on as whoever was last signed in, with the last menu it saw; the server checks every sale again, so this grants nothing. Signing out forgets the person, never the waiting sales.
 
 Not covered: stock is only taken when a sale is sent, so two tills can sell the last portion; the shell and POS must have been loaded once with a connection (the existing offline cache); there is no shift or cash count.
+
+## Tills and shifts (POS)
+
+A till has a name; a manager adds them on the Shifts tab. Nobody sells until they open a shift: they pick a till and say how much cash is in the drawer (the float). A till and a person each have one open shift at a time. Every sale is stamped with the shift that was open for its seller when it was made, so a sale made offline and sent after the shift closed still belongs to the shift it happened in; the shift then shows how many sales reached the server after it closed.
+
+Closing is a blind count: the cashier counts the drawer (float included) and only then sees what the sales said should be there (float plus cash taken, less change given). A difference is kept, never corrected, and needs a reason. A shift can't be closed on a till that still holds sales waiting to be sent. A manager sees every shift; a cashier sees their own.
+
+Shifts are kept apart from HR attendance on purpose: attendance records whether someone was at work, a shift records who held which till with how much cash. Attendance can't carry a shift today (a second shift on the same day overwrites the first, a night shift can't clock out after midnight, and records can be edited).

@@ -12,7 +12,7 @@ const METHODS: [Payment["method"], string][] = [
 ];
 const newId = () => crypto.randomUUID();
 
-export function Till({ me, queue }: { me: Me; queue: ReturnType<typeof useTillQueue> }) {
+export function Till({ me, queue, onNoShift }: { me: Me; queue: ReturnType<typeof useTillQueue>; onNoShift?: () => void }) {
   const [menu, setMenu] = useState<MenuItem[] | null>(null);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [method, setMethod] = useState<Payment["method"]>("CASH");
@@ -112,6 +112,8 @@ export function Till({ me, queue }: { me: Me; queue: ReturnType<typeof useTillQu
       }
     } catch (e) {
       setError(e instanceof PosError ? e.message : "The sale was NOT recorded: this browser couldn't save it.");
+      // The shift this till remembers is not open any more.
+      if (e instanceof PosError && e.code === "NO_SHIFT") onNoShift?.();
     } finally {
       setBusy(false);
     }
