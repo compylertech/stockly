@@ -55,6 +55,11 @@ const core: typeof fetch = async (input, init) => {
   if (path.endsWith("/write-offs/mine") || path.endsWith("/write-offs/waiting")) return ok([{ id: "a1" }]);
   if (path.endsWith("/approve")) return recorded.push(sent), fail(400, "OWN_REQUEST");
   if (path.endsWith("/reject")) return recorded.push(sent), ok({});
+  if (path.includes("/workflows/equipment") || path.includes("/workflows/linen")) {
+    if (init?.method === "GET") return ok({ assets: [], counts: [], states: [], types: [], items: [], events: [] });
+    recorded.push({ method: init?.method, url: path, ...sent });
+    return new Response(null, { status: 204 });
+  }
   if (path.includes("/workflows/rooms")) {
     if (init?.method === "GET") return ok({ spaces: [], inspections: [], issues: [], managers: [] });
     recorded.push({ url: path, ...sent });
@@ -182,7 +187,7 @@ describe("a session", () => {
       roles: [{ key: "mgr", label: "Manager", abilities: ["approval.decide"] }],
     };
     expect(await (await post("/api/bff/workspace-setup", { ...wanted, permissions: ["ADMIN"] }, { cookie: jar })).json()).toEqual({ setUp: true });
-    expect(recorded).toEqual([wanted]);
+    expect(recorded).toEqual([{ ...wanted, linenStates: [] }]);
     const again = await post("/api/bff/workspace-setup", { ...wanted, name: "Taken" }, { cookie: jar });
     expect([again.status, (await again.json()).code]).toEqual([409, "ALREADY_SET_UP"]);
     expect((await post("/api/bff/workspace-setup", { ...wanted, stores: [] }, { cookie: jar })).status).toBe(400);
@@ -345,6 +350,36 @@ describe("a session", () => {
     expect((await send("supply", { requestId: uuid, spaceId: uuid, lines: [{ itemId: uuid, quantity: 0 }] })).status).toBe(400);
     expect((await send("archive", { id: "../x", archived: true })).status).toBe(400);
     expect((await post("/api/bff/rooms/space", { name: "x", kind: "y", template: "z" }, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
+  });
+
+  it("passes on equipment and linen changes with only their own fields", async () => {
+    const jar = cookieOf(await signIn());
+    const send = (path: string, body: unknown) => post("/api/bff/" + path, body, { cookie: jar });
+    const asset = { code: "TV-1", name: "TV", place: "Mira 1", condition: "Working", installed: true };
+    expect((await send("equipment/register", { ...asset, status: "RETIRED" })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({
+      method: "POST",
+      url: "/api/v1/workflows/equipment/assets",
+      ...asset,
+      serial: "",
+      category: "",
+      cost: null,
+      model: "",
+      purchased: "",
+    });
+    expect((await send("equipment/details", { id: uuid, name: "TV 2" })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ method: "PUT", url: `/api/v1/workflows/equipment/assets/${uuid}` });
+    expect((await send("equipment/status", { id: "x", condition: "Faulty", installed: true, place: "A" })).status).toBe(400);
+    expect((await send("equipment/retire", { id: uuid, requestId: uuid, reason: " " })).status).toBe(400);
+    expect((await send("equipment/count", { requestId: uuid, place: "A", lines: [] })).status).toBe(400);
+
+    const move = { requestId: uuid, itemId: uuid, from: "Clean store", to: "In rooms", quantity: 4 };
+    expect((await send("linen/move", { ...move, approved: true })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/linen/moves", ...move, reference: "", reason: "" });
+    expect((await send("linen/move", { ...move, quantity: 0 })).status).toBe(400);
+    expect((await send("linen/rename", { typeId: uuid, name: "Sheets" })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ method: "PUT" });
+    expect((await send("linen/type", { name: "Towel", sizes: [] })).status).toBe(400);
   });
 
   it("records stock as the signed-in person, passing on only the named fields", async () => {

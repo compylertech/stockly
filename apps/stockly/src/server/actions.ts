@@ -11,6 +11,7 @@ import {
   type InspectionLine,
   type Space,
   type TemplateLine,
+  type Asset,
 } from "../lib/domain";
 import { ServerError, server, type ItemFields } from "./api";
 import { type ServerState } from "./workspace";
@@ -95,6 +96,21 @@ export function serverActions(hooks: Hooks): Actions {
   function room(action: string, change: object, done: string) {
     return send(`${action} ${JSON.stringify(change)}`, async (requestId) => {
       await server.room(action, ["check", "issue", "supply"].includes(action) ? { ...change, requestId } : change);
+      return done;
+    });
+  }
+
+  const assetId = (code: string) => hooks.current().state.assets.find((a) => a.code === code)?.id;
+  const optional = (text?: string) => (text && text.trim() ? text.trim() : "");
+  function equipment(action: string, change: object, done: string) {
+    return send(`${action} ${JSON.stringify(change)}`, async (requestId) => {
+      await server.equipment(action, ["retire", "count"].includes(action) ? { ...change, requestId } : change);
+      return done;
+    });
+  }
+  function linen(action: string, change: object, done: string) {
+    return send(`${action} ${JSON.stringify(change)}`, async (requestId) => {
+      await server.linen(action, ["receive", "move"].includes(action) ? { ...change, requestId } : change);
       return done;
     });
   }
@@ -197,6 +213,79 @@ export function serverActions(hooks: Hooks): Actions {
       const name = state.cfg.spaces.find((x) => x.id === spaceId)?.name ?? "Room";
       return room("supply", { spaceId, lines: wanted, note: note.trim() }, `${name} supplied.`);
     },
+    async registerAsset(asset: Omit<Asset, "hist" | "retired">) {
+      const code = asset.code.trim().toUpperCase();
+      if (!code || !asset.name.trim()) return refuse("Asset code and name are required.");
+      const sent = {
+        code,
+        name: asset.name.trim(),
+        place: asset.where,
+        serial: optional(asset.serial),
+        condition: asset.cond,
+        installed: asset.inst,
+        category: asset.category,
+        cost: asset.cost ?? null,
+        model: optional(asset.model),
+        purchased: optional(asset.purchased),
+      };
+      return equipment("register", sent, `${code} registered.`);
+    },
+    async updateAsset(code: string, patch: Pick<Asset, "cond" | "inst" | "where">, note: string) {
+      const id = assetId(code);
+      if (!id) return refuse("That equipment is no longer on the register.");
+      return equipment("status", { id, condition: patch.cond, installed: patch.inst, place: patch.where, note: note.trim() }, "Equipment updated.");
+    },
+    async editAssetDetails(code: string, patch: Partial<Omit<Asset, "code" | "hist" | "retired">>) {
+      const asset = hooks.current().state.assets.find((a) => a.code === code);
+      if (!asset?.id) return refuse("That equipment is no longer on the register.");
+      const merged = { ...asset, ...patch };
+      const details = {
+        id: asset.id,
+        name: merged.name.trim(),
+        serial: optional(merged.serial),
+        category: merged.category,
+        cost: merged.cost ?? null,
+        model: optional(merged.model),
+        purchased: optional(merged.purchased),
+      };
+      return equipment("details", details, "Details saved.");
+    },
+    async retireAsset(code: string, reason: string) {
+      const id = assetId(code);
+      if (!id) return refuse("That equipment is no longer on the register.");
+      if (!reason.trim()) return refuse("Say why it's being retired (disposed, sold, stolen, beyond repair).");
+      return equipment("retire", { id, reason: reason.trim() }, `${code} sent for approval. It stays in service until someone else approves.`);
+    },
+    async submitAssetCount(place: string, lines: CountLine[]) {
+      if (lines.some((l) => l.found === undefined)) return refuse("Mark every asset as found or not found.");
+      const sent = lines.map((l) => ({ assetId: assetId(l.item), found: !!l.found, condition: l.cond ?? null, note: l.note ?? "" }));
+      if (sent.some((l) => !l.assetId)) return refuse("One of those is no longer on the register.");
+      return equipment("count", { place, lines: sent }, "Verification saved. Anything not found is now an issue.");
+    },
+    async moveReusable(itemId: string, from: string, to: string, qty: number, ref: string, reason: string) {
+      if (!(qty > 0) || qty % 1) return refuse("Enter a whole number of pieces.");
+      return linen("move", { itemId, from, to, quantity: qty, reference: ref.trim(), reason: reason.trim() }, "Moved.");
+    },
+    async receiveReusable(itemId: string, qty: number) {
+      if (!(qty > 0) || qty % 1) return refuse("Enter how many pieces were received.");
+      return linen("receive", { itemId, quantity: qty }, `${qty} added. Ownership increased.`);
+    },
+    async addReusableType(name: string, sizes: { size: string; opening: number }[]) {
+      if (!name.trim()) return refuse("Enter a name.");
+      if (!sizes.length) return refuse("Add at least one size.");
+      const rows = sizes.map((x) => ({ size: x.size.trim() || "Standard", opening: x.opening || 0 }));
+      if (rows.some((x) => x.opening < 0 || x.opening % 1)) return refuse("Opening counts must be whole numbers.");
+      return linen("type", { name: name.trim(), sizes: rows }, `${name.trim()} added.`);
+    },
+    async addVariant(typeId: string, size: string, opening: number) {
+      if (!size.trim()) return refuse("Enter the size or variant.");
+      if (opening < 0 || opening % 1) return refuse("Opening count must be a whole number.");
+      return linen("size", { typeId, size: size.trim(), opening }, "Size added.");
+    },
+    async renameReusableType(typeId: string, name: string) {
+      if (!name.trim()) return refuse("Enter a name.");
+      return linen("rename", { typeId, name: name.trim() }, "Renamed.");
+    },
     async saveRecipe(input: Pick<Recipe, "name" | "kind" | "dept" | "output" | "lines"> & { id?: string }) {
       const { factors, departmentIds } = hooks.current();
       const name = input.name.trim();
@@ -237,7 +326,7 @@ export function serverActions(hooks: Hooks): Actions {
       });
     },
     async saveCountDraft(kind: CountKind, loc: string, lines: CountLine[], blind: boolean, draftId?: string) {
-      if (kind !== "stock") return refuse("Not available on the server yet.");
+      if (kind !== "stock") return refuse("Drafts of this kind aren't kept yet. Submit the count when it's complete.");
       return sendCount(loc, lines, { blind, draftId }, false);
     },
     async submitCount(loc: string, lines: CountLine[], options: CountOptions = {}) {

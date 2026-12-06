@@ -66,7 +66,7 @@ Signing in opens the ordinary Stockly screens on that organisation's records. So
 
 **HR decides who may use Stockly.** Ending someone's employment, on the Staff page or anywhere in HR, removes their Stockly roles and stores and signs them out; an account with nothing else is switched off. Employees and accounts without a Stockly role can be given one; rehiring is confirmed explicitly. A suspension signs them out and keeps them out until it is lifted, keeping their role and stores; an account that also does other work (an administrator) is not held. Leave changes nothing. The host serving the built app must answer `/reset-password` with the app, and the core API's email address for the organisation must point here.
 
-**On the server so far:** Overview, Stock (on hand, ledger, catalogue), use, receipt, transfers, returns, write-offs and reversals with approval, stock counts, recipes and kits, rooms, checklists and room supplies, issues, reports and the audit trail, workspace setup and staff. Still hidden for staff: linen, equipment, issues and other settings. Of stock movements, only write-offs, reversals and count differences need approval; the demo's other approval limits are not enforced by the server. These stay hidden until the server supports it.
+**On the server so far:** Overview, Stock (on hand, ledger, catalogue), use, receipt, transfers, returns, write-offs and reversals with approval, stock counts, recipes and kits, rooms, checklists and room supplies, issues, equipment and its register, linen, reports and the audit trail, workspace setup and staff. Still hidden for staff: linen counts (the Counts page offers stock and equipment only), settings beyond the Staff page, and the demo's approval limits. These stay hidden until the server supports it.
 
 ```bash
 BACKEND_URL=http://127.0.0.1:8083 npm run dev     # starts the BFF with everything else
@@ -83,7 +83,7 @@ BACKEND_URL=http://127.0.0.1:8083 npm run dev     # starts the BFF with everythi
 | `SESSION_HOURS` | Longest a sign-in lasts (default 12) |
 | `TRUST_PROXY=true` | Only behind a proxy that sets `X-Forwarded-For` |
 
-It needs core API changes that are **not deployed yet** (`auth/me`, the stock workflows, `workspace/stockly` and its set-up, migrations V186–V194). In production the BFF and the built apps must share one address, with `/api/bff` routed to the BFF.
+It needs core API changes that are **not deployed yet** (`auth/me`, the stock workflows, `workspace/stockly` and its set-up, migrations V186–V195). In production the BFF and the built apps must share one address, with `/api/bff` routed to the BFF.
 
 ## Offline trial
 

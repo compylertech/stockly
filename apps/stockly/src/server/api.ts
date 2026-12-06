@@ -19,6 +19,7 @@ export interface WorkspaceSetup {
   departments: string[];
   stores: string[];
   roles: { key: string; label: string; abilities: string[] }[];
+  linenStates?: { key: string; home?: boolean; writeOff?: boolean }[];
 }
 
 export interface Access {
@@ -165,6 +166,57 @@ export interface Rooms {
   managers: { id: string; name: string }[];
 }
 
+export interface ServerEquipment {
+  assets: {
+    id: string;
+    code: string;
+    name: string;
+    place: string;
+    serial: string;
+    condition: string;
+    installed: boolean;
+    category: string;
+    cost: number | null;
+    model: string;
+    purchased: string;
+    retired: { at: string | null; by: string | null; reason: string } | null;
+    retirement: { id: string; at: string; by: string; byName: string | null; reason: string } | null;
+    history: { at: string; by: string | null; byName: string | null; note: string | null }[];
+  }[];
+  counts: {
+    id: string;
+    number: number;
+    place: string;
+    createdBy: string;
+    createdByName: string | null;
+    createdAt: string;
+    lines: { assetId: string; found: boolean; condition?: string | null; note?: string | null }[];
+  }[];
+}
+
+export interface ServerLinen {
+  states: { key: string; home: boolean; writeOff: boolean }[];
+  types: { id: string; name: string }[];
+  items: { id: string; typeId: string; size: string }[];
+  events: {
+    id: string;
+    number: number;
+    itemId: string;
+    quantity: number;
+    from: string | null;
+    to: string;
+    reference: string | null;
+    reason: string | null;
+    status: "posted" | "pending" | "rejected";
+    createdBy: string;
+    createdByName: string | null;
+    createdAt: string;
+    approvalId: string | null;
+    decisionNote: string | null;
+    approverName: string | null;
+  }[];
+}
+
 export interface ServerWorkspace {
   organisation: string;
   /** How the organisation has set Stockly up. Empty if it hasn't. */
@@ -207,6 +259,8 @@ export interface ServerWorkspace {
   counts?: ServerCount[];
   recipes?: ServerRecipe[];
   rooms?: Rooms;
+  equipment?: ServerEquipment;
+  linen?: ServerLinen;
   /** The newest audit records, for those who may read them. */
   audit?: { occurredAt: string; actorId: string | null; actorName: string | null; action: string; summary: string | null }[];
 }
@@ -289,6 +343,8 @@ export const server = {
   addItem: (item: ItemFields & { sku: string }) => call<{ saved: boolean }>("items", item),
   changeItem: (item: ItemFields & { id: string }) => call<{ saved: boolean }>("item-update", item),
   setUp: (setup: WorkspaceSetup) => call<{ setUp: boolean }>("workspace-setup", setup),
+  equipment: (action: string, change: unknown) => call<{ done: boolean }>("equipment/" + action, change),
+  linen: (action: string, change: unknown) => call<{ done: boolean }>("linen/" + action, change),
   room: (action: string, change: unknown) => call<{ done: boolean }>("rooms/" + action, change),
   saveRecipe: (recipe: RecipeFields) => call<{ saved: boolean }>("recipes", recipe),
   activateRecipe: (id: string, active: boolean) => call<{ active: boolean }>("recipes/active", { id, active }),

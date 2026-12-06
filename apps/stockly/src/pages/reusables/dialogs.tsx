@@ -19,7 +19,7 @@ function ActionDialog({
   title: string;
   description?: string;
   submitLabel: string;
-  run: () => Result;
+  run: () => Result | Promise<Result>;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -30,9 +30,9 @@ function ActionDialog({
       <form
         className="space-y-4"
         onChange={() => setError("")}
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          const result = run();
+          const result = await run();
           if (!result.ok) return setError(result.msg);
           toast(result.msg);
           onClose();

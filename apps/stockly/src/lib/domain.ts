@@ -231,6 +231,8 @@ export interface Retirement {
 }
 
 export interface Asset {
+  /** The server's id for it; the demo identifies equipment by code. */
+  id?: string;
   code: string;
   name: string;
   where: string;
@@ -480,11 +482,11 @@ export function pageAccess(s: WorkspaceState, user: User): Record<Page, boolean>
       recipes:
         s.cfg.modules.recipes &&
         (can("catalogue.manage") || approver || (can("stock.use") && (can("stock.all_depts") || s.recipes.some((r) => r.dept === user.dept)))),
-      reusables: false,
+      reusables: s.cfg.modules.reusables && (can("reusable.move") || can("reusable.receive") || approver),
       checklists:
         s.cfg.modules.checklists && (can("checklist.submit") || can("checklist.view") || can("space.manage") || can("issue.manage") || can("room.supply")),
-      assets: false,
-      counts: can("count.submit") || approver,
+      assets: s.cfg.modules.assets && (can("asset.manage") || approver),
+      counts: can("count.submit") || approver || (s.cfg.modules.assets && can("asset.manage")),
       reports: approver || can("catalogue.manage"),
       settings: can("settings.manage"),
     };

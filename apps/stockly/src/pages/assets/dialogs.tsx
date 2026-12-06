@@ -47,7 +47,7 @@ export function AssetDialog({ asset, onClose }: { asset?: Asset; onClose: () => 
   };
   const code = asset?.code ?? nextAssetCode(s, form.category);
 
-  const save = () => {
+  const save = async () => {
     const details = {
       name: form.name.trim(),
       category: form.category,
@@ -57,7 +57,9 @@ export function AssetDialog({ asset, onClose }: { asset?: Asset; onClose: () => 
       cost: form.cost === "" ? undefined : Number(form.cost),
     };
     if (asset && !details.name) return setError("Name can't be empty.");
-    const result = asset ? a.editAssetDetails(asset.code, details) : a.registerAsset({ ...details, code, where: form.where, cond: form.cond, inst: form.inst });
+    const result = await (asset
+      ? a.editAssetDetails(asset.code, details)
+      : a.registerAsset({ ...details, code, where: form.where, cond: form.cond, inst: form.inst }));
     if (!result.ok) return setError(result.msg);
     toast(result.msg);
     onClose();
@@ -75,7 +77,7 @@ export function AssetDialog({ asset, onClose }: { asset?: Asset; onClose: () => 
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          save();
+          void save();
         }}
       >
         <fieldset disabled={readOnly} className="grid gap-4 sm:grid-cols-2">
@@ -158,9 +160,9 @@ export function UpdateAssetDialog({ asset, onClose }: { asset: Asset; onClose: (
     >
       <form
         className="space-y-4"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          const result = a.updateAsset(asset.code, { cond: form.cond, inst: form.inst, where: form.where }, form.note);
+          const result = await a.updateAsset(asset.code, { cond: form.cond, inst: form.inst, where: form.where }, form.note);
           if (!result.ok) return setError(result.msg);
           toast(result.msg);
           onClose();
@@ -219,9 +221,9 @@ export function RetireAssetDialog({ asset, onClose }: { asset: Asset; onClose: (
       <form
         className="space-y-4"
         onChange={() => setError("")}
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          const result = a.retireAsset(asset.code, choice === OTHER ? other : choice);
+          const result = await a.retireAsset(asset.code, choice === OTHER ? other : choice);
           if (!result.ok) return setError(result.msg);
           toast(result.msg);
           onClose();

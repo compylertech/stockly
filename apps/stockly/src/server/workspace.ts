@@ -3,11 +3,14 @@ import { TEMPLATES, buildWorkspace } from "../templates";
 import {
   KIT_MAKE_TYPE,
   KIT_USE_TYPE,
+  NEW_STOCK,
   RECIPE_TYPE,
   REVERSAL_TYPE,
   isWriteOffType,
+  type Asset,
   type Count,
   type Item,
+  type REvent,
   type Recipe,
   type Move,
   type MoveType,
@@ -64,6 +67,12 @@ const SCREEN_PERMISSIONS: [Permission, string[]][] = [
   ["room.supply", ["STOCKLY_ROOM_SUPPLY"]],
   ["issue.report", ["STOCKLY_ISSUE_REPORT"]],
   ["issue.manage", ["STOCKLY_ISSUE_MANAGE"]],
+  ["asset.manage", ["STOCKLY_EQUIPMENT_MANAGE"]],
+  ["reusable.move", ["STOCKLY_LINEN_MOVE"]],
+  ["reusable.receive", ["STOCKLY_LINEN_RECEIVE"]],
+  ["asset.manage", ["STOCKLY_EQUIPMENT_MANAGE"]],
+  ["reusable.move", ["STOCKLY_LINEN_MOVE"]],
+  ["reusable.receive", ["STOCKLY_LINEN_RECEIVE"]],
   ["stock.all_depts", ["HR_DEPARTMENT_ACCESS_ALL"]],
   ["approval.decide", ["APPROVAL_REQUEST_DECIDE"]],
   ["catalogue.manage", ["INVENTORY_ITEM_WRITE", "INVENTORY_ITEM_UPDATE"]],
@@ -296,6 +305,84 @@ export function serverState(data: ServerWorkspace): ServerState {
   }));
   const handlers = new Set(rooms.managers.map((m) => named(m.id, m.name)));
 
+  const equipment = data.equipment ?? { assets: [], counts: [] };
+  const assets: Asset[] = equipment.assets.map((a) => ({
+    id: a.id,
+    code: a.code,
+    name: a.name,
+    where: a.place,
+    serial: a.serial,
+    cond: a.condition,
+    inst: a.installed,
+    category: a.category,
+    cost: a.cost ?? undefined,
+    model: a.model || undefined,
+    purchased: a.purchased || undefined,
+    retired: a.retired ? { ts: a.retired.at ? Date.parse(a.retired.at) : 0, by: named(a.retired.by, null), reason: a.retired.reason } : undefined,
+    // A request waiting for a second person; its id is the approval's, so deciding it goes through the same endpoint.
+    retirements: a.retirement
+      ? [
+          {
+            id: a.retirement.id,
+            ts: Date.parse(a.retirement.at),
+            actor: named(a.retirement.by, a.retirement.byName),
+            reason: a.retirement.reason,
+            status: "pending",
+            approver: "",
+          },
+        ]
+      : [],
+    hist: a.history.map((h) => ({ ts: Date.parse(h.at), by: named(h.by, h.byName), note: h.note ?? "" })),
+  }));
+  const codeOf = new Map(equipment.assets.map((a) => [a.id, a.code]));
+  const assetCounts: Count[] = equipment.counts.map((c) => ({
+    id: c.id,
+    no: "EC-" + String(c.number).padStart(4, "0"),
+    ts: Date.parse(c.createdAt),
+    actor: named(c.createdBy, c.createdByName),
+    kind: "asset",
+    loc: c.place,
+    status: "Submitted",
+    lines: c.lines.map((l) => ({
+      item: codeOf.get(l.assetId) ?? l.assetId,
+      batch: "",
+      exp: 1,
+      cnt: l.found ? 1 : 0,
+      found: l.found,
+      cond: l.condition ?? undefined,
+      note: l.note ?? undefined,
+    })),
+  }));
+
+  const linen = data.linen ?? { states: [], types: [], items: [], events: [] };
+  const typeName = new Map(linen.types.map((t) => [t.id, t.name]));
+  const ritems = linen.items.map((i) => ({ id: i.id, type: i.typeId, name: typeName.get(i.typeId) ?? "", size: i.size }));
+  const revents: REvent[] = linen.events
+    .map((e) => ({
+      // A write-off waiting is decided through its approval, so that is the id the screens hold.
+      id: e.approvalId ?? e.id,
+      no: e.number,
+      ts: Date.parse(e.createdAt),
+      actor: named(e.createdBy, e.createdByName),
+      item: e.itemId,
+      qty: e.quantity,
+      from: e.from ?? NEW_STOCK,
+      to: e.to,
+      ref: e.reference ?? "",
+      reason: e.reason ?? "",
+      status: e.status,
+      approver: e.approverName ? named(e.approverName, e.approverName) : "",
+      note: e.decisionNote ?? undefined,
+    }))
+    .sort((a, b) => a.ts - b.ts);
+  const palette = new Map(base.cfg.reusableStates.map((x) => [x.key, x.color]));
+  const states = linen.states.map((x) => ({
+    key: x.key,
+    color: palette.get(x.key) ?? "#98A2B3",
+    home: x.home || undefined,
+    writeOff: x.writeOff || undefined,
+  }));
+
   const departmentName = (id: string | null) => data.departments.find((d) => d.id === id)?.name ?? "";
   const recipes: Recipe[] = (data.recipes ?? []).map((r) => ({
     id: r.id,
@@ -332,7 +419,13 @@ export function serverState(data: ServerWorkspace): ServerState {
       departments: data.departments.map((d) => d.name),
       locations: data.locations,
       roles: [role, { key: HANDLER, label: "Handles issues", perms: ["issue.manage"] }],
-      modules: { reusables: false, checklists: base.cfg.modules.checklists, assets: false, recipes: base.cfg.modules.recipes },
+      modules: {
+        reusables: base.cfg.modules.reusables,
+        checklists: base.cfg.modules.checklists,
+        assets: base.cfg.modules.assets,
+        recipes: base.cfg.modules.recipes,
+      },
+      reusableStates: states.length ? states : base.cfg.reusableStates,
       spaces: rooms.spaces,
       checklistTemplates: settings.checklistTemplates?.map((t) => ({ ...t, name: t.name ?? undefined })) ?? base.cfg.checklistTemplates,
       checklistTypes: settings.checklistTypes ?? base.cfg.checklistTypes,
@@ -350,14 +443,14 @@ export function serverState(data: ServerWorkspace): ServerState {
     })),
     items,
     mv: history,
-    rtypes: [],
-    ritems: [],
-    assets: [],
+    rtypes: linen.types.map((t) => ({ id: t.id, name: t.name })),
+    ritems,
+    assets,
     recipes,
-    revents: [],
+    revents,
     insp,
     inc,
-    counts,
+    counts: [...counts, ...assetCounts],
     audit,
   };
   return { state, factors, departmentIds: Object.fromEntries(data.departments.map((d) => [d.name, d.id])) };

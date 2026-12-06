@@ -134,7 +134,7 @@ export function Reusables() {
                                           key={quick.label}
                                           type="button"
                                           className="font-medium text-primary hover:underline"
-                                          onClick={() => run(a.moveReusable(r.id, quick.from, quick.to, row[quick.from], "", quick.label))}
+                                          onClick={async () => run(await a.moveReusable(r.id, quick.from, quick.to, row[quick.from], "", quick.label))}
                                         >
                                           {quick.label} ({row[quick.from]})
                                         </button>

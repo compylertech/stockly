@@ -48,10 +48,10 @@ export function AssetSheet({ scope, draft, onDone }: { scope: string; draft?: Co
   return (
     <form
       className="space-y-4"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         if (marked < assets.length) return setError(`Mark all ${assets.length} assets as found or not found (${marked} done).`);
-        if (run(a.submitAssetCount(place, lines(), { draftId: draft?.id }))) {
+        if (run(await a.submitAssetCount(place, lines(), { draftId: draft?.id }))) {
           setEntries({});
           onDone();
         }
@@ -165,8 +165,8 @@ export function AssetSheet({ scope, draft, onDone }: { scope: string; draft?: Co
       <SheetFooter
         disabled={!mayVerify || !assets.length}
         submitLabel="Submit verification"
-        onDraft={() => {
-          if (run(a.saveCountDraft("asset", place, lines(true), false, draft?.id))) onDone();
+        onDraft={async () => {
+          if (run(await a.saveCountDraft("asset", place, lines(true), false, draft?.id))) onDone();
         }}
       />
     </form>

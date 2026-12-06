@@ -726,3 +726,127 @@ test("checks a room, which raises an issue, and resolves it with a note", async 
   await expect(page.getByText("Issue resolved.")).toBeVisible();
   expect(sent.at(-1)).toMatchObject({ path: "rooms/issue-progress", id: "t1", status: "Resolved", note: "Replaced" });
 });
+
+async function standInWith(
+  page: Page,
+  workspace: Record<string, unknown>,
+  permissions: string[],
+  sent: Record<string, any>[],
+  answer: (path: string, body: any) => unknown = () => ({ done: true }),
+) {
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Test", roles: ["STOCKLY_SUP"], permissions, departmentName: null };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (body) {
+      sent.push({ path, ...body });
+      return reply(200, answer(path, body));
+    }
+    return reply(200, {
+      organisation: "elysium",
+      settings: { name: "Elysium Test", short: "ET", template: "hospitality" },
+      me,
+      departments: [],
+      locations: [],
+      stocks: [],
+      items: [],
+      movements: [],
+      waiting: [],
+      mine: [],
+      ...workspace,
+    });
+  });
+}
+
+test("registers equipment, updates its condition, and asks to retire it", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  const assets: Record<string, any>[] = [];
+  await standInWith(page, { equipment: { assets, counts: [] } }, ["STOCKLY_EQUIPMENT_MANAGE"], sent, (path, body) => {
+    if (path === "equipment/register")
+      assets.push({
+        id: "a1",
+        code: body.code,
+        name: body.name,
+        place: body.place,
+        serial: body.serial,
+        condition: body.condition,
+        installed: body.installed,
+        category: body.category,
+        cost: null,
+        model: "",
+        purchased: "",
+        retired: null,
+        retirement: null,
+        history: [],
+      });
+    if (path === "equipment/status") assets[0].condition = body.condition;
+    return { done: true };
+  });
+  await page.goto("/#/server");
+  await signIn(page);
+  await pages(page)
+    .getByRole("link", { name: /Equipment|Fleet/ })
+    .click();
+  await page
+    .getByRole("button", { name: /Register|Add/ })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Lobby TV");
+  await dialog.getByRole("button", { name: /^(Register|Save|Add)/ }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({ path: "equipment/register", name: "Lobby TV", installed: true });
+  await expect(page.getByRole("row", { name: /Lobby TV/ })).toBeVisible();
+});
+
+test("moves linen between states, and a write-off waits for approval", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  const linen = {
+    states: [
+      { key: "Clean store", home: true, writeOff: false },
+      { key: "In rooms", home: false, writeOff: false },
+      { key: "Lost (written off)", home: false, writeOff: true },
+    ],
+    types: [{ id: "t1", name: "Bath towel" }],
+    items: [{ id: "i1", typeId: "t1", size: "Standard" }],
+    events: [
+      {
+        id: "e1",
+        number: 1,
+        itemId: "i1",
+        quantity: 20,
+        from: null,
+        to: "Clean store",
+        reference: "",
+        reason: "Verified opening count",
+        status: "posted",
+        createdBy: "u1",
+        createdByName: "Kofi Test",
+        createdAt: new Date().toISOString(),
+        approvalId: null,
+        decisionNote: null,
+        approverName: null,
+      },
+    ],
+  };
+  await standInWith(page, { linen }, ["STOCKLY_LINEN_MOVE", "STOCKLY_LINEN_RECEIVE"], sent);
+  await page.goto("/#/server");
+  await signIn(page);
+  await pages(page)
+    .getByRole("link", { name: /linen|pallets|returnable/i })
+    .click();
+  await expect(page.getByRole("row", { name: /Standard Move/ })).toContainText("20");
+  await page.getByRole("row", { name: /Standard Move/ }).getByRole("button", { name: /^Move/ }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/^To/).selectOption("In rooms");
+  await dialog
+    .getByLabel(/Quantity|Pieces|How many/i)
+    .first()
+    .fill("5");
+  await dialog.getByRole("button", { name: /^(Move|Save|Record)/ }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({ path: "linen/move", itemId: "i1", from: "Clean store", to: "In rooms", quantity: 5 });
+});

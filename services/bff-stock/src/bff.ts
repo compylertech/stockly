@@ -60,6 +60,20 @@ const CHANGE_REFUSALS = [
   "ALREADY_RESOLVED",
   "NOT_A_MANAGER",
   "ISSUE_NOT_FOUND",
+  "CODE_USED",
+  "SERIAL_USED",
+  "NOTHING_CHANGED",
+  "ALREADY_RETIRED",
+  "RETIREMENT_WAITING",
+  "ASSET_NOT_FOUND",
+  "TYPE_EXISTS",
+  "TYPE_NOT_FOUND",
+  "SIZE_REPEATED",
+  "SIZE_EXISTS",
+  "STATE_UNKNOWN",
+  "SAME_STATE",
+  "WRITTEN_OFF",
+  "NOT_SET_UP",
 ];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** What the page may be told about a refused sign-in. Anything else stays on the server. */
@@ -269,7 +283,10 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     const held = new Set<string>(me.permissions ?? []);
     const noRooms = { spaces: [], inspections: [], issues: [], managers: [] };
     const roomRights = ["STOCKLY_CHECKLIST_VIEW", "STOCKLY_ISSUE_REPORT", "STOCKLY_ROOM_SUPPLY"].some((right) => held.has(right));
-    const [settings, snapshot, waiting, mine, counts, audit, recipes, rooms] = await Promise.all([
+    const hasAny = (...rights: string[]) => rights.some((right) => held.has(right));
+    const noEquipment = { assets: [], counts: [] };
+    const noLinen = { states: [], types: [], items: [], events: [] };
+    const [settings, snapshot, waiting, mine, counts, audit, recipes, rooms, equipment, linen] = await Promise.all([
       asUser(req, res, "/api/v1/workflows/workspace/stockly"),
       allowed(req, res, "/api/v1/workflows/stock/snapshot", { departments: [], locations: [], stocks: [], items: [], movements: [] }),
       held.has("APPROVAL_REQUEST_READ") ? allowed(req, res, "/api/v1/workflows/stock/write-offs/waiting", []) : [],
@@ -278,17 +295,35 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       held.has("AUDIT_EVENT_READ") ? allowed(req, res, "/api/v1/audit?size=200", { content: [] }) : { content: [] },
       allowed(req, res, "/api/v1/workflows/stock/recipes", []),
       roomRights ? allowed(req, res, "/api/v1/workflows/rooms", noRooms) : noRooms,
+      hasAny("STOCKLY_EQUIPMENT_MANAGE", "APPROVAL_REQUEST_READ") ? allowed(req, res, "/api/v1/workflows/equipment", noEquipment) : noEquipment,
+      hasAny("STOCKLY_LINEN_MOVE", "STOCKLY_LINEN_RECEIVE", "APPROVAL_REQUEST_READ") ? allowed(req, res, "/api/v1/workflows/linen", noLinen) : noLinen,
     ]);
-    return { organisation: sessionOf(req).tenant, settings, me, ...snapshot, waiting, mine, counts, audit: audit?.content ?? [], recipes, rooms };
+    return {
+      organisation: sessionOf(req).tenant,
+      settings,
+      me,
+      ...snapshot,
+      waiting,
+      mine,
+      counts,
+      audit: audit?.content ?? [],
+      recipes,
+      rooms,
+      equipment,
+      linen,
+    };
   }
 
   /** Setting the organisation's workspace up, once. The core API checks who may and what each role can be given. */
   async function setUp(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
-    const { name, shortName, template, currency, timezone, departments, stores, roles } = (await body(req, 16_384)) ?? {};
+    const { name, shortName, template, currency, timezone, departments, stores, roles, linenStates } = (await body(req, 16_384)) ?? {};
     if (typeof name !== "string" || !name.trim() || ![departments, stores, roles].every((list) => Array.isArray(list) && list.length))
       throw new Refusal(400, "BAD_REQUEST", "That request couldn't be read.");
-    const wanted = { name, shortName, template, currency, timezone, departments, stores, roles };
+    const states = Array.isArray(linenStates)
+      ? linenStates.filter((s) => s && text(s.key, 60)).map((s) => ({ key: s.key, home: !!s.home, writeOff: !!s.writeOff }))
+      : [];
+    const wanted = { name, shortName, template, currency, timezone, departments, stores, roles, linenStates: states };
     await asUser(req, res, "/api/v1/workflows/workspace/stockly", wanted);
     return { setUp: true };
   }
@@ -454,13 +489,22 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
    * A change to rooms or issues. Each route names the fields that go on, so nothing else does; the core API decides who
    * may do it.
    */
-  const change = (read: (sent: any) => { path: string; send: unknown } | null) => async (req: IncomingMessage, res: ServerResponse) => {
-    requireOwnPage(req);
-    const wanted = read((await body(req, 32_768)) ?? {});
-    if (!wanted) throw unreadable();
-    await asUser(req, res, ROOMS + wanted.path, wanted.send, "POST");
-    return { done: true };
-  };
+  const changeAt =
+    (base: string, method: "POST" | "PUT" = "POST") =>
+    (read: (sent: any) => { path: string; send: unknown } | null) =>
+    async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const wanted = read((await body(req, 32_768)) ?? {});
+      if (!wanted) throw unreadable();
+      await asUser(req, res, base + wanted.path, wanted.send, method);
+      return { done: true };
+    };
+  const change = changeAt(ROOMS);
+  const equipment = changeAt("/api/v1/workflows/equipment");
+  const linen = changeAt("/api/v1/workflows/linen");
+  const linenRename = changeAt("/api/v1/workflows/linen", "PUT");
+  const equipmentEdit = changeAt("/api/v1/workflows/equipment", "PUT");
+  const optionalText = (value: unknown, max: number) => value === undefined || value === null || (typeof value === "string" && value.length <= max);
 
   const roomRoutes = {
     "POST /api/bff/rooms/space": change(({ id = null, name, kind, template }) =>
@@ -505,6 +549,81 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       if (!lines.every((l) => l && UUID.test(l.itemId) && whole(l.quantity) && l.quantity > 0)) return null;
       return { path: "/supplies", send: { requestId, spaceId, note, lines: lines.map(({ itemId, quantity }) => ({ itemId, quantity })) } };
     }),
+  };
+
+  const equipmentRoutes = {
+    "POST /api/bff/equipment/register": equipment(
+      ({ code, name, place, serial = "", condition, installed, category = "", cost = null, model = "", purchased = "" }) =>
+        text(code, 50) &&
+        text(name, 150) &&
+        text(place, 150) &&
+        text(condition, 40) &&
+        typeof installed === "boolean" &&
+        optionalText(serial, 100) &&
+        optionalText(category, 80) &&
+        optionalText(model, 100) &&
+        optionalText(purchased, 20) &&
+        (cost === null || (typeof cost === "number" && cost >= 0))
+          ? { path: "/assets", send: { code, name, place, serial, condition, installed, category, cost, model, purchased } }
+          : null,
+    ),
+    "POST /api/bff/equipment/status": equipment(({ id, condition, installed, place, note = "" }) =>
+      UUID.test(id) && text(condition, 40) && typeof installed === "boolean" && text(place, 150) && optionalText(note, 300)
+        ? { path: `/assets/${id}/status`, send: { condition, installed, place, note } }
+        : null,
+    ),
+    "POST /api/bff/equipment/details": equipmentEdit(({ id, name, serial = "", category = "", cost = null, model = "", purchased = "" }) =>
+      UUID.test(id) &&
+      text(name, 150) &&
+      optionalText(serial, 100) &&
+      optionalText(category, 80) &&
+      optionalText(model, 100) &&
+      optionalText(purchased, 20) &&
+      (cost === null || (typeof cost === "number" && cost >= 0))
+        ? { path: `/assets/${id}`, send: { name, serial, category, cost, model, purchased } }
+        : null,
+    ),
+    "POST /api/bff/equipment/retire": equipment(({ id, requestId, reason }) =>
+      UUID.test(id) && UUID.test(requestId) && text(reason, 300) ? { path: `/assets/${id}/retirement`, send: { requestId, reason } } : null,
+    ),
+    "POST /api/bff/equipment/count": equipment(({ requestId, place, lines }) => {
+      if (!UUID.test(requestId) || !text(place, 150) || !list(lines, 300)) return null;
+      if (!lines.every((l) => l && UUID.test(l.assetId) && typeof l.found === "boolean" && optionalText(l.condition, 40) && optionalText(l.note, 200)))
+        return null;
+      return {
+        path: "/counts",
+        send: { requestId, place, lines: lines.map(({ assetId, found, condition = null, note = "" }) => ({ assetId, found, condition, note })) },
+      };
+    }),
+  };
+
+  const linenRoutes = {
+    "POST /api/bff/linen/type": linen(({ name, sizes }) =>
+      text(name, 120) && list(sizes, 30) && sizes.every((s) => s && text(s.size, 60) && whole(s.opening))
+        ? { path: "/types", send: { name, sizes: sizes.map(({ size, opening }) => ({ size, opening })) } }
+        : null,
+    ),
+    "POST /api/bff/linen/size": linen(({ typeId, size, opening = 0 }) =>
+      UUID.test(typeId) && text(size, 60) && whole(opening) ? { path: `/types/${typeId}/sizes`, send: { size, opening } } : null,
+    ),
+    "POST /api/bff/linen/rename": linenRename(({ typeId, name }) =>
+      UUID.test(typeId) && text(name, 120) ? { path: `/types/${typeId}`, send: { name } } : null,
+    ),
+    "POST /api/bff/linen/receive": linen(({ requestId, itemId, quantity }) =>
+      UUID.test(requestId) && UUID.test(itemId) && whole(quantity) && quantity > 0 ? { path: "/receipts", send: { requestId, itemId, quantity } } : null,
+    ),
+    "POST /api/bff/linen/move": linen(({ requestId, itemId, from, to, quantity, reference = "", reason = "" }) =>
+      UUID.test(requestId) &&
+      UUID.test(itemId) &&
+      text(from, 60) &&
+      text(to, 60) &&
+      whole(quantity) &&
+      quantity > 0 &&
+      optionalText(reference, 60) &&
+      optionalText(reason, 180)
+        ? { path: "/moves", send: { requestId, itemId, from, to, quantity, reference, reason } }
+        : null,
+    ),
   };
 
   const RECIPES = "/api/v1/workflows/stock/recipes";
@@ -606,6 +725,8 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "POST /api/bff/reversals": reverse,
     "POST /api/bff/counts": count,
     ...roomRoutes,
+    ...equipmentRoutes,
+    ...linenRoutes,
     "POST /api/bff/recipes": saveRecipe,
     "POST /api/bff/recipes/active": activateRecipe,
     "POST /api/bff/recipes/use": useRecipe,
