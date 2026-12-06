@@ -30,6 +30,7 @@ const CHANGE_REFUSALS = [
   "ALREADY_EXISTS",
   "ROLE_EXISTS",
   "NO_PRICE",
+  "PRICE_REQUIRED",
   "TAX_GROUP_NOT_FOUND",
   "TAX_GROUP_EMPTY",
   "BAD_RANGE",
@@ -685,6 +686,18 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       throw new Refusal(400, "BAD_RANGE", "Choose a start date, and an end date no more than a year and a bit after it.");
     return asUser(req, res, `${POS}/tax/report?from=${from}&to=${to}`);
   }
+  /** Puts a stock item on sale at the till at a price, or takes it off. */
+  async function setRetail(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { itemId, selling, price = null } = (await body(req)) ?? {};
+    if (!UUID.test(itemId) || typeof selling !== "boolean") throw unreadable();
+    if (
+      !(price === null || (typeof price === "number" && Number.isFinite(price) && price >= 0 && price <= 10_000_000 && Math.round(price * 100) === price * 100))
+    )
+      throw unreadable();
+    await asUser(req, res, `${POS}/retail/${itemId}`, { selling, price }, "PUT");
+    return { done: true };
+  }
   async function currentShift(req: IncomingMessage, res: ServerResponse) {
     const shift = await asUser(req, res, POS + "/shifts/current");
     return { shift: shift ?? null };
@@ -1004,6 +1017,8 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/pos/tax": (req, res) => asUser(req, res, POS + "/tax"),
     "POST /api/bff/pos/tax": setTax,
     "GET /api/bff/pos/tax/report": taxReport,
+    "GET /api/bff/pos/retail": (req, res) => asUser(req, res, POS + "/retail"),
+    "POST /api/bff/pos/retail": setRetail,
     "POST /api/bff/pos/undo": undo,
     "GET /api/bff/pos/undo/waiting": (req, res) => asUser(req, res, POS + "/undo/waiting"),
     "GET /api/bff/pos/undo/mine": (req, res) => asUser(req, res, POS + "/undo/mine"),

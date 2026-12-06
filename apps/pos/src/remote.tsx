@@ -7,6 +7,7 @@ import { PosError, pos, type Me } from "./api";
 import { OfflineTrial } from "./OfflineTrial";
 import { forget, recall, remember } from "./lib/queue";
 import { Sales } from "./Sales";
+import { Retail } from "./Retail";
 import { Shifts } from "./Shifts";
 import { TaxSettings } from "./TaxSettings";
 import { CloseShift, OpenShift } from "./ShiftGate";
@@ -18,7 +19,7 @@ import "./styles.css";
 
 export default function PosApp({ suite }: RemoteProps) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
-  const [tab, setTab] = useState<"till" | "sales" | "shifts" | "tax">("till");
+  const [tab, setTab] = useState<"till" | "sales" | "shifts" | "retail" | "tax">("till");
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState("");
   const queue = useTillQueue();
@@ -75,10 +76,11 @@ export default function PosApp({ suite }: RemoteProps) {
           <div className="space-y-4">
             <div role="tablist" className="flex gap-1 border-b border-border">
               {(
-                (me.permissions.includes("POS_MANAGE") ? ["till", "sales", "shifts", "tax"] : ["till", "sales", "shifts"]) as (
+                (me.permissions.includes("POS_MANAGE") ? ["till", "sales", "shifts", "retail", "tax"] : ["till", "sales", "shifts"]) as (
                   | "till"
                   | "sales"
                   | "shifts"
+                  | "retail"
                   | "tax"
                 )[]
               ).map((t) => (
@@ -90,7 +92,7 @@ export default function PosApp({ suite }: RemoteProps) {
                   onClick={() => setTab(t)}
                   className={`px-4 py-2 text-sm font-medium ${tab === t ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}
                 >
-                  {t === "till" ? "Till" : t === "sales" ? "Sales" : t === "shifts" ? "Shifts" : "Tax"}
+                  {t === "till" ? "Till" : t === "sales" ? "Sales" : t === "shifts" ? "Shifts" : t === "retail" ? "Retail items" : "Tax"}
                 </button>
               ))}
             </div>
@@ -133,6 +135,8 @@ export default function PosApp({ suite }: RemoteProps) {
               <Sales everyone={me.permissions.includes("POS_MANAGE")} queued={queue.sales} canDecide={me.permissions.includes("APPROVAL_REQUEST_DECIDE")} />
             ) : tab === "shifts" ? (
               <Shifts manager={me.permissions.includes("POS_MANAGE")} />
+            ) : tab === "retail" ? (
+              <Retail />
             ) : (
               <TaxSettings />
             )}

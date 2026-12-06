@@ -14,6 +14,18 @@ export interface MenuItem {
   name: string;
   department: string;
   price: number | null;
+  /** A stock item sold as it is, not a dish. */
+  retail?: boolean;
+}
+export interface RetailItem {
+  itemId: string;
+  sku: string;
+  name: string;
+  unit: string;
+  department: string | null;
+  onHand: number;
+  selling: boolean;
+  price: number | null;
 }
 export interface Line {
   recipeId: string;
@@ -157,5 +169,7 @@ export const pos = {
   taxChoice: () => call<TaxChoice>("pos/tax"),
   setTax: (group: string | null) => call<{ done: boolean }>("pos/tax", { group }),
   taxReport: (from: string, to: string) => call<TaxReport>(`pos/tax/report?from=${from}&to=${to}`),
+  retail: () => call<RetailItem[]>("pos/retail"),
+  setRetail: (itemId: string, selling: boolean, price: number | null) => call<{ done: boolean }>("pos/retail", { itemId, selling, price }),
   setPrice: (id: string, price: number) => call<{ done: boolean }>("pos/price", { id, price }),
 };

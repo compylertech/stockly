@@ -69,6 +69,11 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...sent });
     return new Response(null, { status: 204 });
   }
+  if (path.includes("/workflows/pos/retail")) {
+    if (init?.method === "GET") return ok([{ itemId: "i1", name: "Bottled water", selling: false, price: null }]);
+    recorded.push({ method: init?.method, url: path, ...sent });
+    return sent.price === 0.5 ? fail(400, "PRICE_REQUIRED") : new Response(null, { status: 204 });
+  }
   if (path.includes("/workflows/pos/tax")) {
     if (init?.method === "GET")
       return ok(path.includes("/report") ? { sales: 0, taxes: [] } : { group: "GH", groups: [{ code: "GH", name: "Ghana", taxes: [] }] });
@@ -614,6 +619,29 @@ describe("a session", () => {
     expect((await get("tax/report?from=2026-12-01")).status).toBe(400);
     const backwards = await get("tax/report?from=2026-12-31&to=2026-12-01");
     expect([backwards.status, (await backwards.json()).code]).toEqual([400, "BAD_RANGE"]);
+  });
+
+  it("lists stock items for the till and puts one on sale or takes it off, with only its own fields", async () => {
+    const jar = cookieOf(await signIn());
+    const id = "11111111-1111-4111-8111-111111111111";
+    const send = (body: unknown) => post("/api/bff/pos/retail", body, { cookie: jar });
+    const list = await (await fetch(base + "/api/bff/pos/retail", { headers: { cookie: jar, origin: base } })).json();
+    expect(list[0]).toMatchObject({ name: "Bottled water", selling: false });
+    expect((await send({ itemId: id, selling: true, price: 12.5, junk: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "PUT", url: `/api/v1/workflows/pos/retail/${id}`, selling: true, price: 12.5 });
+    expect((await send({ itemId: id, selling: false })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ selling: false, price: null });
+    const refused = await send({ itemId: id, selling: true, price: 0.5 });
+    expect([refused.status, (await refused.json()).code]).toEqual([409, "PRICE_REQUIRED"]);
+    for (const bad of [
+      { itemId: "x", selling: true, price: 1 },
+      { itemId: id, selling: "yes", price: 1 },
+      { itemId: id, selling: true, price: -1 },
+      { itemId: id, selling: true, price: 1.005 },
+      { itemId: id, selling: true, price: "12" },
+    ]) {
+      expect((await send(bad)).status).toBe(400);
+    }
   });
 
   it("passes on equipment and linen changes with only their own fields", async () => {

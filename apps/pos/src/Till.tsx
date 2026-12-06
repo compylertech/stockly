@@ -147,7 +147,10 @@ export function Till({ me, queue, onNoShift }: { me: Me; queue: ReturnType<typeo
             <li key={m.id} className="card-elevated flex flex-col justify-between gap-3 p-4">
               <div>
                 <div className="font-medium">{m.name}</div>
-                <div className="text-xs text-muted-foreground">{m.department}</div>
+                <div className="text-xs text-muted-foreground">
+                  {m.department}
+                  {m.retail ? (m.department ? " · " : "") + "Retail" : ""}
+                </div>
               </div>
               {m.price === null ? (
                 manager ? (

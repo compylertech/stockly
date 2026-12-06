@@ -515,3 +515,55 @@ test("refunds part of a sale: chooses how many of each, sees what it comes to, a
   await expect(page.getByLabel("Refund total")).toHaveText(/75\.00/);
   await expect(page.getByRole("button", { name: "More Club beer to refund" })).toBeDisabled();
 });
+
+test("a manager puts a stock item on sale at the till, changes its price and takes it off; the till labels it retail", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  let items = [
+    { itemId: "i1", sku: "BAR-WAT", name: "Bottled water", unit: "bottle", department: "Bar", onHand: 48, selling: false, price: null as number | null },
+    { itemId: "i2", sku: "BAR-BEER", name: "Club beer", unit: "bottle", department: "Bar", onHand: 120, selling: true, price: 20 as number | null },
+    { itemId: "i3", sku: "KIT-RICE", name: "Rice", unit: "kg", department: "Kitchen", onHand: 9, selling: false, price: null as number | null },
+  ];
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Manager", permissions: ["POS_SELL", "POS_MANAGE"] };
+    if (path === "me") return json(200, me);
+    if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
+    if (path === "pos/menu") return json(200, [{ id: "d9", name: "Club beer", department: "Bar", price: 20, retail: true }]);
+    if (path === "pos/retail" && !body) return json(200, items);
+    if (path === "pos/retail") {
+      sent.push(body);
+      items = items.map((i) => (i.itemId === body.itemId ? { ...i, selling: body.selling, price: body.selling ? body.price : i.price } : i));
+      return json(200, { done: true });
+    }
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  await expect(page.getByText("Bar · Retail")).toBeVisible();
+  await page.getByRole("tab", { name: "Retail items" }).click();
+
+  // Those on sale come first. An item needs a price before it can be put on sale.
+  const list = page.getByRole("list").filter({ has: page.getByRole("listitem", { name: "Bottled water" }) });
+  await expect(list.getByRole("listitem").first()).toHaveAccessibleName("Club beer");
+  const water = page.getByRole("listitem", { name: "Bottled water" });
+  await expect(water.getByRole("button", { name: "Put on sale" })).toBeDisabled();
+  await water.getByLabel("Price for Bottled water").fill("12.5");
+  await water.getByRole("button", { name: "Put on sale" }).click();
+  await expect(page.getByText("Bottled water is on sale at the till.")).toBeVisible();
+  expect(sent.at(-1)).toEqual({ itemId: "i1", selling: true, price: 12.5 });
+  await expect(list.getByRole("listitem").first()).toHaveAccessibleName("Bottled water");
+
+  // Changing a price shows Save price; taking off sale keeps the price in case it is put back.
+  const beer = page.getByRole("listitem", { name: "Club beer" });
+  await beer.getByLabel("Price for Club beer").fill("22");
+  await beer.getByRole("button", { name: "Save price" }).click();
+  expect(sent.at(-1)).toEqual({ itemId: "i2", selling: true, price: 22 });
+  await beer.getByRole("button", { name: "Take off sale" }).click();
+  await expect(page.getByText("Club beer is off sale.")).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ itemId: "i2", selling: false });
+
+  await page.getByLabel("Search items").fill("rice");
+  await expect(page.getByRole("listitem", { name: "Rice" })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: "Bottled water" })).toHaveCount(0);
+});
