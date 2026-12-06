@@ -45,9 +45,9 @@ export function ChecklistDialog({ space, onClose }: { space: Space; onClose: () 
       }
     >
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          const result = a.submitChecklist(space.id, type, lines);
+          const result = await a.submitChecklist(space.id, type, lines);
           if (!result.ok) return setError(result.msg);
           toast(result.msg);
           onClose();

@@ -28,7 +28,7 @@ export function SpaceDialog({ space, onClose }: { space?: Space; onClose: () => 
   const sharedWith = current ? s.cfg.spaces.filter((x) => x.template === current.key && x.id !== space?.id).length : 0;
   const noun = L.space.toLowerCase();
 
-  const save = () => {
+  const save = async () => {
     // Check the name first, so a refused space doesn't leave a stray template behind.
     const name = form.name.trim();
     if (!name) return setError(`Give the ${noun} a name.`);
@@ -36,11 +36,11 @@ export function SpaceDialog({ space, onClose }: { space?: Space; onClose: () => 
       return setError(`A ${noun} called “${name}” already exists.`);
     let template = form.template;
     if (isNew || editing) {
-      const saved = a.saveTemplate({ key: isNew ? undefined : template, name: isNew ? templateTitle || `${name} checklist` : templateTitle, lines });
+      const saved = await a.saveTemplate({ key: isNew ? undefined : template, name: isNew ? templateTitle || `${name} checklist` : templateTitle, lines });
       if (!saved.ok) return setError(saved.msg);
       template = saved.key ?? template;
     }
-    const result = a.saveSpace({ id: space?.id, name, kind: form.kind, template });
+    const result = await a.saveSpace({ id: space?.id, name, kind: form.kind, template });
     if (!result.ok) return setError(result.msg);
     toast(result.msg);
     onClose();
@@ -58,7 +58,7 @@ export function SpaceDialog({ space, onClose }: { space?: Space; onClose: () => 
         className="space-y-5"
         onSubmit={(e) => {
           e.preventDefault();
-          save();
+          void save();
         }}
       >
         <div className="grid gap-4 sm:grid-cols-2">

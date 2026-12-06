@@ -1,6 +1,17 @@
 // The same actions the screens already call, carried out by the server. Anything the server can't do yet says so.
 import { type Actions, type CountOptions, type MoveInput, type Result } from "../lib/actions";
-import { isWriteOffType, itemById, moveType, type CountKind, type CountLine, type Item, type Recipe } from "../lib/domain";
+import {
+  isWriteOffType,
+  itemById,
+  moveType,
+  type CountKind,
+  type CountLine,
+  type Item,
+  type Recipe,
+  type InspectionLine,
+  type Space,
+  type TemplateLine,
+} from "../lib/domain";
 import { ServerError, server, type ItemFields } from "./api";
 import { type ServerState } from "./workspace";
 
@@ -80,6 +91,14 @@ export function serverActions(hooks: Hooks): Actions {
     });
   }
 
+  /** A change to rooms or issues. Those that create something carry a request id, so a retry does nothing twice. */
+  function room(action: string, change: object, done: string) {
+    return send(`${action} ${JSON.stringify(change)}`, async (requestId) => {
+      await server.room(action, ["check", "issue", "supply"].includes(action) ? { ...change, requestId } : change);
+      return done;
+    });
+  }
+
   const supported: Partial<Record<keyof Actions, unknown>> = {
     async addItem(item: Omit<Item, "id">) {
       const sku = item.sku.trim().toUpperCase();
@@ -127,6 +146,56 @@ export function serverActions(hooks: Hooks): Actions {
         const result = await server.record({ ...line, requestId, kind: receiving ? "RECEIVE" : transfer ? "TRANSFER" : type.key === "ret" ? "RETURN" : "USE" });
         return result.alreadyRecorded ? "Already recorded." : "Recorded on the server.";
       });
+    },
+    async saveSpace(input: Pick<Space, "name" | "kind" | "template"> & { id?: string }) {
+      const space = { id: input.id ?? null, name: input.name.trim(), kind: input.kind, template: input.template };
+      if (!space.name) return refuse("Give the room a name.");
+      return room("space", space, input.id ? `${space.name} updated.` : `${space.name} added.`);
+    },
+    async setSpaceArchived(id: string, archived: boolean) {
+      return room("archive", { id, archived }, archived ? "Archived. Its history is kept." : "Restored.");
+    },
+    async saveTemplate(input: { key?: string; name: string; lines: TemplateLine[] }) {
+      const { cfg } = hooks.current().state;
+      const name = input.name.trim();
+      const lines = input.lines.map((l) => ({ n: l.n.trim(), e: Math.max(0, Math.round(l.e)) })).filter((l) => l.n);
+      if (!name) return refuse("Give the template a name.");
+      if (!lines.length) return refuse("Add at least one item to check.");
+      if (new Set(lines.map((l) => l.n.toLowerCase())).size !== lines.length) return refuse("Each item can appear only once.");
+      if (lines.some((l) => l.e < 1)) return refuse("Expected quantity must be at least 1.");
+      const slug =
+        name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")
+          .slice(0, 60) || "checklist";
+      const key = input.key ?? (cfg.checklistTemplates.some((t) => t.key === slug) ? `${slug}-${Date.now().toString(36)}` : slug);
+      const others = cfg.checklistTemplates.filter((t) => t.key !== key);
+      const change = { checklistTemplates: [...others, { key, name, lines }], checklistTypes: cfg.checklistTypes };
+      return { ...(await room("checklists", change, `Template “${name}” saved.`)), key };
+    },
+    async submitChecklist(spaceId: string, type: string, lines: InspectionLine[]) {
+      const sent = lines.map((l) => ({ name: l.n, expected: l.e, found: l.f, working: l.w, installed: l.i, intact: l.intact !== false, note: l.note }));
+      return room("check", { spaceId, type, lines: sent }, "Saved. Anything missing or wrong is now an issue.");
+    },
+    async reportIssue(area: string, item: string, kind: string, detail: string) {
+      if (!item.trim()) return refuse("Name the item.");
+      return room("issue", { area, item: item.trim(), kind, detail: detail.trim() }, "Issue raised. The team and management can see it now.");
+    },
+    async updateIssue(id: string, status: string, note: string) {
+      if (status === "Resolved" && !note.trim()) return refuse("Add a note saying how it was resolved.");
+      return room("issue-progress", { id, status, note: note.trim() }, status === "Resolved" ? "Issue resolved." : "Marked as in repair.");
+    },
+    async assignIssue(id: string, userId: string) {
+      return room("issue-assign", { id, userId: userId || null }, userId ? "Assigned." : "Assignment removed.");
+    },
+    async supplyRoom(spaceId: string, lines: { item: string; qty: number }[], note: string) {
+      const { factors, state } = hooks.current();
+      const wanted = lines.filter((l) => l.item).map((l) => ({ itemId: l.item, quantity: Math.round(l.qty * (factors[l.item] || 1)) }));
+      if (!wanted.length || wanted.some((l) => !(l.quantity > 0))) return refuse("Add at least one item with a quantity above zero.");
+      if (new Set(wanted.map((l) => l.itemId)).size !== wanted.length) return refuse("Each item once, please. Combine the quantities.");
+      const name = state.cfg.spaces.find((x) => x.id === spaceId)?.name ?? "Room";
+      return room("supply", { spaceId, lines: wanted, note: note.trim() }, `${name} supplied.`);
     },
     async saveRecipe(input: Pick<Recipe, "name" | "kind" | "dept" | "output" | "lines"> & { id?: string }) {
       const { factors, departmentIds } = hooks.current();

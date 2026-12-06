@@ -55,6 +55,11 @@ const core: typeof fetch = async (input, init) => {
   if (path.endsWith("/write-offs/mine") || path.endsWith("/write-offs/waiting")) return ok([{ id: "a1" }]);
   if (path.endsWith("/approve")) return recorded.push(sent), fail(400, "OWN_REQUEST");
   if (path.endsWith("/reject")) return recorded.push(sent), ok({});
+  if (path.includes("/workflows/rooms")) {
+    if (init?.method === "GET") return ok({ spaces: [], inspections: [], issues: [], managers: [] });
+    recorded.push({ url: path, ...sent });
+    return new Response(null, { status: 204 });
+  }
   if (path.includes("/stock/recipes")) {
     if (init?.method === "GET") return ok([{ id: "r1" }]);
     recorded.push({ method: init?.method, url: path, ...sent });
@@ -325,6 +330,21 @@ describe("a session", () => {
     expect((await post("/api/bff/recipes/use", { id: uuid, ...sale }, { cookie: jar })).status).toBe(200);
     expect(recorded.at(-1)).toMatchObject({ ...sale, url: `/api/v1/workflows/stock/recipes/${uuid}/use` });
     expect((await post("/api/bff/recipes/use", { id: "../x", ...sale }, { cookie: jar })).status).toBe(400);
+  });
+
+  it("passes on room and issue changes with only their own fields", async () => {
+    const jar = cookieOf(await signIn());
+    const send = (path: string, body: unknown) => post("/api/bff/rooms/" + path, body, { cookie: jar });
+    expect((await send("space", { name: "Mira 1", kind: "Guest room", template: "guest-room", createdBy: "x" })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ url: "/api/v1/workflows/rooms/spaces", id: null, name: "Mira 1", kind: "Guest room", template: "guest-room" });
+    const line = { name: "Kettle", expected: 1, found: 0, working: true, installed: true };
+    expect((await send("check", { requestId: uuid, spaceId: uuid, type: "Routine", lines: [line] })).status).toBe(200);
+    expect((recorded.at(-1) as any).lines[0]).toEqual({ ...line, intact: true, note: "" });
+    expect((await send("issue-progress", { id: uuid, status: "Closed" })).status).toBe(400);
+    expect((await send("issue-assign", { id: uuid, userId: "x" })).status).toBe(400);
+    expect((await send("supply", { requestId: uuid, spaceId: uuid, lines: [{ itemId: uuid, quantity: 0 }] })).status).toBe(400);
+    expect((await send("archive", { id: "../x", archived: true })).status).toBe(400);
+    expect((await post("/api/bff/rooms/space", { name: "x", kind: "y", template: "z" }, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
   });
 
   it("records stock as the signed-in person, passing on only the named fields", async () => {

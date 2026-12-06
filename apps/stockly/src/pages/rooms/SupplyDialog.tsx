@@ -40,9 +40,9 @@ function SupplyForm({ space, onClose }: { space: Space; onClose: () => void }) {
     <form
       className="space-y-4"
       noValidate
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        const result = a.supplyRoom(
+        const result = await a.supplyRoom(
           space.id,
           lines.map((l) => ({ item: l.item, qty: Number(l.qty) })),
           note,

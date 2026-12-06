@@ -88,7 +88,7 @@ export function Overview() {
     access.reusables && (
       <StatCard key="rs" label={`${L.reusable} in use`} value={s.ritems.reduce((n, r) => n + (positions[r.id]?.[inUse] ?? 0), 0)} sub={inUse} />
     ),
-    !access.checklists && !s.cfg.remote && (
+    !access.checklists && (!s.cfg.remote || can("issue.report")) && (
       <StatCard key="oi" label="Open issues" value={openIssues} sub="Faults and damage" tone={openIssues ? "danger" : undefined} />
     ),
   ]

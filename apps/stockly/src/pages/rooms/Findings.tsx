@@ -83,8 +83,8 @@ export function IssueTable({ issues }: { issues: Issue[] }) {
   const { rows, pager } = usePaged(issues, "panel");
   if (!issues.length) return <Empty title="No issues here">Findings from checklists and reports appear in this list.</Empty>;
 
-  const update = (id: string, status: IssueStatus) => {
-    if (run(a.updateIssue(id, status, notes[id] ?? ""))) setNotes((n) => ({ ...n, [id]: "" }));
+  const update = async (id: string, status: IssueStatus) => {
+    if (run(await a.updateIssue(id, status, notes[id] ?? ""))) setNotes((n) => ({ ...n, [id]: "" }));
   };
 
   return (
@@ -145,7 +145,7 @@ export function IssueTable({ issues }: { issues: Issue[] }) {
                       <Select
                         aria-label={`Assign ${label}`}
                         value={issue.assignee ?? ""}
-                        onChange={(e) => run(a.assignIssue(issue.id, e.target.value))}
+                        onChange={async (e) => run(await a.assignIssue(issue.id, e.target.value))}
                         className="h-8 !w-44 text-xs"
                       >
                         <option value="">Unassigned</option>

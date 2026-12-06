@@ -481,7 +481,8 @@ export function pageAccess(s: WorkspaceState, user: User): Record<Page, boolean>
         s.cfg.modules.recipes &&
         (can("catalogue.manage") || approver || (can("stock.use") && (can("stock.all_depts") || s.recipes.some((r) => r.dept === user.dept)))),
       reusables: false,
-      checklists: false,
+      checklists:
+        s.cfg.modules.checklists && (can("checklist.submit") || can("checklist.view") || can("space.manage") || can("issue.manage") || can("room.supply")),
       assets: false,
       counts: can("count.submit") || approver,
       reports: approver || can("catalogue.manage"),

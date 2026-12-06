@@ -19,9 +19,9 @@ export function ReportIssueDialog({ open, onClose, area: preset }: { open: boole
     >
       <form
         className="space-y-4"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          const result = a.reportIssue(area, form.item, form.kind, form.detail);
+          const result = await a.reportIssue(area, form.item, form.kind, form.detail);
           if (!result.ok) return setError(result.msg);
           toast(result.msg);
           setForm({ ...form, item: "", detail: "" });

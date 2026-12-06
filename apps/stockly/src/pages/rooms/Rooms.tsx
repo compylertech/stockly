@@ -91,7 +91,7 @@ export function Rooms() {
                         type="button"
                         aria-label={`${space.archived ? "Restore" : "Archive"} ${space.name}`}
                         title={space.archived ? "Restore" : "Archive"}
-                        onClick={() => run(a.setSpaceArchived(space.id, !space.archived))}
+                        onClick={async () => run(await a.setSpaceArchived(space.id, !space.archived))}
                         className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
                         {space.archived ? <RotateCcw className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}

@@ -52,6 +52,14 @@ const CHANGE_REFUSALS = [
   "REFERENCE_REQUIRED",
   "REFERENCE_USED",
   "OWN_RECIPE",
+  "SPACE_EXISTS",
+  "SPACE_NOT_FOUND",
+  "OPEN_ISSUES",
+  "NOTE_REQUIRED",
+  "OWN_ISSUE",
+  "ALREADY_RESOLVED",
+  "NOT_A_MANAGER",
+  "ISSUE_NOT_FOUND",
 ];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** What the page may be told about a refused sign-in. Anything else stays on the server. */
@@ -259,7 +267,9 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     // First on its own: if access needs renewing, it happens once here rather than in parallel.
     const me = await asUser(req, res, "/api/v1/workflows/auth/me");
     const held = new Set<string>(me.permissions ?? []);
-    const [settings, snapshot, waiting, mine, counts, audit, recipes] = await Promise.all([
+    const noRooms = { spaces: [], inspections: [], issues: [], managers: [] };
+    const roomRights = ["STOCKLY_CHECKLIST_VIEW", "STOCKLY_ISSUE_REPORT", "STOCKLY_ROOM_SUPPLY"].some((right) => held.has(right));
+    const [settings, snapshot, waiting, mine, counts, audit, recipes, rooms] = await Promise.all([
       asUser(req, res, "/api/v1/workflows/workspace/stockly"),
       allowed(req, res, "/api/v1/workflows/stock/snapshot", { departments: [], locations: [], stocks: [], items: [], movements: [] }),
       held.has("APPROVAL_REQUEST_READ") ? allowed(req, res, "/api/v1/workflows/stock/write-offs/waiting", []) : [],
@@ -267,8 +277,9 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       allowed(req, res, "/api/v1/workflows/stock/counts", []),
       held.has("AUDIT_EVENT_READ") ? allowed(req, res, "/api/v1/audit?size=200", { content: [] }) : { content: [] },
       allowed(req, res, "/api/v1/workflows/stock/recipes", []),
+      roomRights ? allowed(req, res, "/api/v1/workflows/rooms", noRooms) : noRooms,
     ]);
-    return { organisation: sessionOf(req).tenant, settings, me, ...snapshot, waiting, mine, counts, audit: audit?.content ?? [], recipes };
+    return { organisation: sessionOf(req).tenant, settings, me, ...snapshot, waiting, mine, counts, audit: audit?.content ?? [], recipes, rooms };
   }
 
   /** Setting the organisation's workspace up, once. The core API checks who may and what each role can be given. */
@@ -434,6 +445,68 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return { decided: true };
   }
 
+  const ROOMS = "/api/v1/workflows/rooms";
+  const optionalId = (value: unknown) => value === null || UUID.test(value as string);
+  const list = (value: unknown, max: number): value is any[] => Array.isArray(value) && value.length > 0 && value.length <= max;
+  const whole = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 100_000_000;
+
+  /**
+   * A change to rooms or issues. Each route names the fields that go on, so nothing else does; the core API decides who
+   * may do it.
+   */
+  const change = (read: (sent: any) => { path: string; send: unknown } | null) => async (req: IncomingMessage, res: ServerResponse) => {
+    requireOwnPage(req);
+    const wanted = read((await body(req, 32_768)) ?? {});
+    if (!wanted) throw unreadable();
+    await asUser(req, res, ROOMS + wanted.path, wanted.send, "POST");
+    return { done: true };
+  };
+
+  const roomRoutes = {
+    "POST /api/bff/rooms/space": change(({ id = null, name, kind, template }) =>
+      optionalId(id) && text(name, 150) && text(kind, 60) && text(template, 80) ? { path: "/spaces", send: { id, name, kind, template } } : null,
+    ),
+    "POST /api/bff/rooms/archive": change(({ id, archived }) =>
+      UUID.test(id) && typeof archived === "boolean" ? { path: `/spaces/${id}/archived?value=${archived}`, send: {} } : null,
+    ),
+    "POST /api/bff/rooms/check": change(({ requestId, spaceId, type, lines }) => {
+      if (!UUID.test(requestId) || !UUID.test(spaceId) || !text(type, 60) || !list(lines, 100)) return null;
+      const good = lines.every((l) => l && text(l.name, 120) && whole(l.expected) && whole(l.found) && typeof (l.note ?? "") === "string");
+      if (!good) return null;
+      const named = lines.map(({ name, expected, found, working, installed, intact, note }) => ({
+        name,
+        expected,
+        found,
+        working: !!working,
+        installed: !!installed,
+        intact: intact !== false,
+        note: note ?? "",
+      }));
+      return { path: "/checks", send: { requestId, spaceId, type, lines: named } };
+    }),
+    "POST /api/bff/rooms/issue": change(({ requestId, area, item, kind, detail = "" }) =>
+      UUID.test(requestId) && text(area, 150) && text(item, 120) && text(kind, 60) && typeof detail === "string"
+        ? { path: "/issues", send: { requestId, area, item, kind, detail } }
+        : null,
+    ),
+    "POST /api/bff/rooms/issue-progress": change(({ id, status, note = "" }) =>
+      UUID.test(id) && ["In repair", "Resolved"].includes(status) && typeof note === "string"
+        ? { path: `/issues/${id}/progress`, send: { status, note } }
+        : null,
+    ),
+    "POST /api/bff/rooms/issue-assign": change(({ id, userId = null }) =>
+      UUID.test(id) && optionalId(userId) ? { path: `/issues/${id}/assignee`, send: { userId } } : null,
+    ),
+    "POST /api/bff/rooms/checklists": change(({ checklistTemplates, checklistTypes }) =>
+      Array.isArray(checklistTemplates) && list(checklistTypes, 20) ? { path: "/checklists", send: { checklistTemplates, checklistTypes } } : null,
+    ),
+    "POST /api/bff/rooms/supply": change(({ requestId, spaceId, lines, note = "" }) => {
+      if (!UUID.test(requestId) || !UUID.test(spaceId) || !list(lines, 50) || typeof note !== "string") return null;
+      if (!lines.every((l) => l && UUID.test(l.itemId) && whole(l.quantity) && l.quantity > 0)) return null;
+      return { path: "/supplies", send: { requestId, spaceId, note, lines: lines.map(({ itemId, quantity }) => ({ itemId, quantity })) } };
+    }),
+  };
+
   const RECIPES = "/api/v1/workflows/stock/recipes";
 
   /** A new recipe or a change to one. The core API decides who may, and keeps it off until someone else activates it. */
@@ -532,6 +605,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "POST /api/bff/movements": record,
     "POST /api/bff/reversals": reverse,
     "POST /api/bff/counts": count,
+    ...roomRoutes,
     "POST /api/bff/recipes": saveRecipe,
     "POST /api/bff/recipes/active": activateRecipe,
     "POST /api/bff/recipes/use": useRecipe,

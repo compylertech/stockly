@@ -11,6 +11,8 @@ import {
   type Recipe,
   type Move,
   type MoveType,
+  type Inspection,
+  type Issue,
   type Permission,
   type Role,
   type WorkspaceState,
@@ -23,6 +25,9 @@ const REVERSAL = "Reversal: ";
 const TRANSFER = "Transfer";
 const RETURN = "Return to supplier";
 const COUNT = "Count adjustment";
+const ROOM_SUPPLY = "Room supply: ";
+/** A role the screens use to list who can be given an issue. */
+const HANDLER = "issue-handler";
 /** Each is followed by the reference, then " · " and what was made. */
 const MADE: [string, string][] = [
   ["Recipe: ", RECIPE_TYPE.key],
@@ -53,6 +58,12 @@ const SCREEN_PERMISSIONS: [Permission, string[]][] = [
   ["stock.transfer", ["INVENTORY_RECORD_TRANSFER"]],
   ["stock.return", ["INVENTORY_RECORD_RETURN"]],
   ["count.submit", ["INVENTORY_COUNT_SUBMIT"]],
+  ["checklist.view", ["STOCKLY_CHECKLIST_VIEW"]],
+  ["checklist.submit", ["STOCKLY_CHECKLIST_SUBMIT"]],
+  ["space.manage", ["STOCKLY_SPACE_MANAGE"]],
+  ["room.supply", ["STOCKLY_ROOM_SUPPLY"]],
+  ["issue.report", ["STOCKLY_ISSUE_REPORT"]],
+  ["issue.manage", ["STOCKLY_ISSUE_MANAGE"]],
   ["stock.all_depts", ["HR_DEPARTMENT_ACCESS_ALL"]],
   ["approval.decide", ["APPROVAL_REQUEST_DECIDE"]],
   ["catalogue.manage", ["INVENTORY_ITEM_WRITE", "INVENTORY_ITEM_UPDATE"]],
@@ -135,8 +146,11 @@ export function serverState(data: ServerWorkspace): ServerState {
     let reverses: string | undefined;
     let pair = "";
     let ref = "";
+    let space: string | undefined;
     const made = MADE.find(([mark]) => recorded.startsWith(mark));
-    if (made) {
+    if (recorded.startsWith(ROOM_SUPPLY) && m.referenceId) {
+      [reason, space] = [recorded.slice(ROOM_SUPPLY.length), m.referenceId];
+    } else if (made) {
       const [first, ...rest] = recorded.slice(made[0].length).split(" · ");
       [type, ref, reason] = [made[1], first, rest.join(" · ")];
     } else if (recorded.startsWith(REVERSAL) && m.referenceId) {
@@ -169,6 +183,7 @@ export function serverState(data: ServerWorkspace): ServerState {
         reason,
         ref,
         reverses,
+        space,
         ...side,
       }),
     );
@@ -242,6 +257,45 @@ export function serverState(data: ServerWorkspace): ServerState {
     };
   });
 
+  const rooms = data.rooms ?? { spaces: [], inspections: [], issues: [], managers: [] };
+  const named = (id: string | null, name: string | null) => {
+    if (id && !people.has(id)) people.set(id, name ?? "Unknown");
+    return id ?? "system";
+  };
+  const insp: Inspection[] = rooms.inspections.map((i) => ({
+    id: i.id,
+    no: i.number,
+    space: i.spaceId,
+    ts: Date.parse(i.createdAt),
+    type: i.type,
+    actor: named(i.createdBy, i.createdByName),
+    lines: i.lines.map((l) => ({
+      n: l.name,
+      e: l.expected,
+      f: l.found,
+      w: l.working,
+      i: l.installed,
+      intact: l.intact ?? undefined,
+      note: l.note ?? "",
+    })),
+  }));
+  const inc: Issue[] = rooms.issues.map((i) => ({
+    id: i.id,
+    no: Number(i.number.replace(/\D/g, "").slice(-6)) || 0,
+    ts: Date.parse(i.createdAt),
+    area: i.area,
+    item: i.item,
+    kind: i.kind,
+    qty: i.quantity,
+    detail: i.detail ?? "—",
+    by: named(i.createdBy, i.createdByName),
+    src: i.source === "Check" ? base.cfg.labels.checklist : i.source,
+    status: i.status,
+    assignee: i.assigneeId ? named(i.assigneeId, i.assigneeName) : undefined,
+    hist: i.history.map((h) => ({ ts: Date.parse(h.at), by: named(h.by, h.byName), note: h.note ?? "" })),
+  }));
+  const handlers = new Set(rooms.managers.map((m) => named(m.id, m.name)));
+
   const departmentName = (id: string | null) => data.departments.find((d) => d.id === id)?.name ?? "";
   const recipes: Recipe[] = (data.recipes ?? []).map((r) => ({
     id: r.id,
@@ -277,9 +331,11 @@ export function serverState(data: ServerWorkspace): ServerState {
       remote: true,
       departments: data.departments.map((d) => d.name),
       locations: data.locations,
-      roles: [role],
-      modules: { reusables: false, checklists: false, assets: false, recipes: base.cfg.modules.recipes },
-      spaces: [],
+      roles: [role, { key: HANDLER, label: "Handles issues", perms: ["issue.manage"] }],
+      modules: { reusables: false, checklists: base.cfg.modules.checklists, assets: false, recipes: base.cfg.modules.recipes },
+      spaces: rooms.spaces,
+      checklistTemplates: settings.checklistTemplates?.map((t) => ({ ...t, name: t.name ?? undefined })) ?? base.cfg.checklistTemplates,
+      checklistTypes: settings.checklistTypes ?? base.cfg.checklistTypes,
       // What the person may do comes first, so the form opens on it. The server doesn't enforce approval limits yet,
       // so only a write-off is shown as needing approval.
       moveTypes: Object.values(types)
@@ -289,7 +345,7 @@ export function serverState(data: ServerWorkspace): ServerState {
     users: [...people].map(([id, name]) => ({
       id,
       name,
-      role: id === me.userId ? role.key : "other",
+      role: id === me.userId ? role.key : handlers.has(id) ? HANDLER : "other",
       dept: id === me.userId ? (me.departmentName ?? "All departments") : "",
     })),
     items,
@@ -299,8 +355,8 @@ export function serverState(data: ServerWorkspace): ServerState {
     assets: [],
     recipes,
     revents: [],
-    insp: [],
-    inc: [],
+    insp,
+    inc,
     counts,
     audit,
   };

@@ -650,3 +650,79 @@ test("writes a recipe, has someone else activate it, and records a sale", async 
   await expect(dialog).toBeHidden();
   expect(sent.at(-1)).toMatchObject({ path: "recipes/use", id: "r1", count: 4, reference: "POS-1" });
 });
+
+test("checks a room, which raises an issue, and resolves it with a note", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  const issues: Record<string, any>[] = [];
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const permissions = ["STOCKLY_CHECKLIST_VIEW", "STOCKLY_CHECKLIST_SUBMIT", "STOCKLY_ISSUE_REPORT", "STOCKLY_ISSUE_MANAGE"];
+    const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Test", roles: ["STOCKLY_SUP"], permissions, departmentName: null };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (body) sent.push({ path, ...body });
+    if (path === "rooms/check") {
+      issues.push({
+        id: "t1",
+        number: "TKT-000001",
+        area: "Mira 1",
+        item: body!.lines[0].name,
+        kind: "Missing / not observed",
+        quantity: 1,
+        detail: "Routine #1",
+        source: "Check",
+        status: "Open",
+        createdBy: "u2",
+        createdByName: "Abena Ofori",
+        assigneeId: null,
+        assigneeName: null,
+        createdAt: new Date().toISOString(),
+        history: [],
+      });
+      return reply(200, { done: true });
+    }
+    if (path === "rooms/issue-progress") return (issues[0].status = body!.status), reply(200, { done: true });
+    if (body) return reply(200, { done: true });
+    return reply(200, {
+      organisation: "elysium",
+      settings: { name: "Elysium Test", short: "ET", template: "hospitality" },
+      me,
+      departments: [],
+      locations: [],
+      stocks: [],
+      items: [],
+      movements: [],
+      waiting: [],
+      mine: [],
+      rooms: {
+        spaces: [{ id: "r1", name: "Mira 1", kind: "Guest room", template: "guest-room", archived: false }],
+        inspections: [],
+        issues,
+        managers: [{ id: "u1", name: "Kofi Test" }],
+      },
+    });
+  });
+  await page.goto("/#/server");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: /Rooms/ }).click();
+  await page
+    .getByRole("link", { name: /Mira 1/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: /^Start/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^(Submit|Save)/ }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({ path: "rooms/check", spaceId: "r1" });
+  expect(sent.at(-1)!.requestId).toBeTruthy();
+  const finding = page.getByRole("row", { name: /Missing/ });
+  await expect(finding).toBeVisible();
+  await finding.getByRole("button", { name: /Resolve/ }).click();
+  await expect(page.getByText("Add a note saying how it was resolved.")).toBeVisible();
+  await finding.getByRole("textbox").fill("Replaced");
+  await finding.getByRole("button", { name: /Resolve/ }).click();
+  await expect(page.getByText("Issue resolved.")).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ path: "rooms/issue-progress", id: "t1", status: "Resolved", note: "Replaced" });
+});

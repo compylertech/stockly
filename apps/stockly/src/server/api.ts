@@ -133,10 +133,51 @@ export interface RecipeUse {
   reference: string;
 }
 
+export interface Rooms {
+  spaces: { id: string; name: string; kind: string; template: string; archived: boolean }[];
+  inspections: {
+    id: string;
+    number: number;
+    spaceId: string;
+    type: string;
+    createdBy: string;
+    createdByName: string | null;
+    createdAt: string;
+    lines: { name: string; expected: number; found: number; working: boolean; installed: boolean; intact?: boolean | null; note?: string | null }[];
+  }[];
+  issues: {
+    id: string;
+    number: string;
+    area: string;
+    item: string;
+    kind: string;
+    quantity: number;
+    detail: string | null;
+    source: string;
+    status: "Open" | "In repair" | "Resolved";
+    createdBy: string | null;
+    createdByName: string | null;
+    assigneeId: string | null;
+    assigneeName: string | null;
+    createdAt: string;
+    history: { at: string; by: string | null; byName: string | null; note: string | null }[];
+  }[];
+  managers: { id: string; name: string }[];
+}
+
 export interface ServerWorkspace {
   organisation: string;
   /** How the organisation has set Stockly up. Empty if it hasn't. */
-  settings: { name?: string; short?: string; template?: string; currency?: string; timezone?: string };
+  settings: {
+    name?: string;
+    short?: string;
+    template?: string;
+    currency?: string;
+    timezone?: string;
+    /** Kept once someone changes them; until then the template's. */
+    checklistTemplates?: { key: string; name?: string | null; lines: { n: string; e: number }[] }[];
+    checklistTypes?: string[];
+  };
   me: Me;
   departments: { id: string; name: string }[];
   locations: { id: string; name: string }[];
@@ -165,6 +206,7 @@ export interface ServerWorkspace {
   mine: WriteOff[];
   counts?: ServerCount[];
   recipes?: ServerRecipe[];
+  rooms?: Rooms;
   /** The newest audit records, for those who may read them. */
   audit?: { occurredAt: string; actorId: string | null; actorName: string | null; action: string; summary: string | null }[];
 }
@@ -247,6 +289,7 @@ export const server = {
   addItem: (item: ItemFields & { sku: string }) => call<{ saved: boolean }>("items", item),
   changeItem: (item: ItemFields & { id: string }) => call<{ saved: boolean }>("item-update", item),
   setUp: (setup: WorkspaceSetup) => call<{ setUp: boolean }>("workspace-setup", setup),
+  room: (action: string, change: unknown) => call<{ done: boolean }>("rooms/" + action, change),
   saveRecipe: (recipe: RecipeFields) => call<{ saved: boolean }>("recipes", recipe),
   activateRecipe: (id: string, active: boolean) => call<{ active: boolean }>("recipes/active", { id, active }),
   useRecipe: (use: RecipeUse) => call<{ recorded: boolean }>("recipes/use", use),
