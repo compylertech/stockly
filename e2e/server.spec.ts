@@ -1033,3 +1033,69 @@ test("adds to a list and a store, and refuses a name already there or a rename",
   await page.getByRole("button", { name: "Remove Cellar" }).click();
   await expect(page.getByText("Locations can't be removed here.")).toBeVisible();
 });
+
+test("changes what a role may do, adds one, and removes it again", async ({ page }) => {
+  const sent: { path: string; body: Record<string, any> }[] = [];
+  let roles = [
+    { key: "kitchen", label: "Kitchen", abilities: ["stock.use"], people: 2 },
+    { key: "boss", label: "Boss", abilities: ["settings.manage", "approval.decide", "stock.all_depts"], people: 1 },
+  ];
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const me = {
+      userId: "u1",
+      email: "a@example.invalid",
+      name: "Ama Admin",
+      roles: ["STOCKLY_BOSS"],
+      permissions: ["AUTH_USER_WRITE", "HR_EMPLOYMENT_WRITE", "INVENTORY_LOCATION_ADMIN"],
+      departmentName: null,
+    };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (path === "staff") return reply(200, { roles: [], people: [], others: [] });
+    if (path === "roles") return reply(200, roles);
+    if (path.startsWith("roles/")) {
+      sent.push({ path, body: body! });
+      if (path === "roles/remove" && body!.key === "kitchen")
+        return reply(409, { code: "ROLE_IN_USE", message: "Staff still hold this role. Reassign them first." });
+      if (path === "roles/remove") roles = roles.filter((r) => r.key !== body!.key);
+      if (path === "roles/abilities") roles = roles.map((r) => (r.key === body!.key ? { ...r, abilities: body!.abilities } : r));
+      if (path === "roles/add") roles = [...roles, { key: "night", label: body!.label, abilities: ["issue.report"], people: 0 }];
+      return reply(200, { done: true });
+    }
+    return reply(200, {
+      organisation: "elysium",
+      settings: { name: "Elysium Test", short: "ET", template: "hospitality" },
+      me,
+      departments: [],
+      locations: [],
+      stocks: [],
+      items: [],
+      movements: [],
+      waiting: [],
+      mine: [],
+    });
+  });
+  await page.goto("/#/server");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Roles" }).click();
+
+  await page.getByLabel("Kitchen: Receive stock").click();
+  await expect(page.getByLabel("Kitchen: Receive stock")).toBeChecked();
+  expect(sent.at(-1)).toMatchObject({ path: "roles/abilities", body: { key: "kitchen", abilities: ["stock.use", "stock.receive"] } });
+  // The approver's access to every department is held up by approving.
+  await expect(page.getByLabel("Boss: Act on every department's stock")).toBeDisabled();
+
+  await page.getByLabel("New role").fill("Night auditor");
+  await page.getByLabel("Start from").selectOption("kitchen");
+  await page.getByRole("button", { name: "Add role" }).click();
+  await expect(page.getByLabel("Night auditor: Report issues")).toBeChecked();
+  expect(sent.at(-1)).toMatchObject({ path: "roles/add", body: { label: "Night auditor", copyFrom: "kitchen" } });
+
+  await page.getByRole("button", { name: "Remove" }).click();
+  expect(sent.at(-1)).toMatchObject({ path: "roles/remove", body: { key: "night" } });
+  await expect(page.getByLabel("Night auditor: Report issues")).toHaveCount(0);
+});

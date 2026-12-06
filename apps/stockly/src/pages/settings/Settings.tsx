@@ -1,4 +1,5 @@
 import { useSearchParams } from "react-router-dom";
+import { ServerRoles } from "../../server/ServerRoles";
 import { ServerStaff } from "../../server/ServerStaff";
 import { Notice, OrgMark, Pill, Tabs } from "../../components/ui";
 import { activeUsers, type Modules } from "../../lib/domain";
@@ -25,7 +26,7 @@ function ServerSettings() {
   const { s } = useWs();
   const [params, setParams] = useSearchParams();
   const asked = params.get("tab");
-  const tab = asked === "team" || asked === "places" ? asked : "general";
+  const tab = asked === "team" || asked === "places" || asked === "roles" ? asked : "general";
   return (
     <AppLayout title="Workspace settings" eyebrow={s.cfg.name}>
       <div className="card-elevated">
@@ -36,12 +37,13 @@ function ServerSettings() {
             items={[
               ["general", "General"],
               ["places", "Places and lists"],
+              ["roles", "Roles"],
               ["team", "Staff"],
             ]}
           />
         </div>
         <div role="tabpanel" className="p-4 sm:p-6">
-          {tab === "general" ? <General /> : tab === "places" ? <PlacesAndLists /> : <ServerStaff bare />}
+          {tab === "general" ? <General /> : tab === "places" ? <PlacesAndLists /> : tab === "roles" ? <ServerRoles /> : <ServerStaff bare />}
         </div>
       </div>
     </AppLayout>

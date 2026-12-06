@@ -28,6 +28,11 @@ const CHANGE_REFUSALS = [
   "REASON_REQUIRED",
   "ALREADY_SET_UP",
   "ALREADY_EXISTS",
+  "ROLE_EXISTS",
+  "ROLE_IN_USE",
+  "OWN_ADMIN_ROLE",
+  "UNKNOWN_ABILITY",
+  "INVALID_ROLE_NAME",
   "DUPLICATE_ENTRY",
   "NOT_SET_UP",
   "GRANT_NOT_ALLOWED",
@@ -517,7 +522,23 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   const settingsAdd = changeAt("/api/v1/workflows/workspace/stockly");
   const LISTS = ["units", "spaceKinds", "assetCategories", "assetPlaces", "issueAreas"];
 
+  const rolesAt = "/api/v1/workflows/workspace/stockly/roles";
+  const roleChange = changeAt(rolesAt);
+  const roleEdit = changeAt(rolesAt, "PUT");
+  const roleRemove = changeAt(rolesAt, "DELETE");
+  const roleKey = /^[a-z0-9-]{1,40}$/;
+
   const roomRoutes = {
+    "GET /api/bff/roles": (req: IncomingMessage, res: ServerResponse) => asUser(req, res, rolesAt),
+    "POST /api/bff/roles/add": roleChange(({ label, copyFrom = null }) =>
+      text(label, 60) && (copyFrom === null || (typeof copyFrom === "string" && roleKey.test(copyFrom))) ? { path: "", send: { label, copyFrom } } : null,
+    ),
+    "POST /api/bff/roles/abilities": roleEdit(({ key, abilities }) =>
+      typeof key === "string" && roleKey.test(key) && Array.isArray(abilities) && abilities.length <= 40 && abilities.every((a: unknown) => text(a, 40))
+        ? { path: "/" + key, send: { abilities } }
+        : null,
+    ),
+    "POST /api/bff/roles/remove": roleRemove(({ key }) => (typeof key === "string" && roleKey.test(key) ? { path: "/" + key, send: {} } : null)),
     "POST /api/bff/settings/lists": settingsChange(({ lists }) =>
       lists && typeof lists === "object" && LISTS.every((k) => Array.isArray(lists[k]) && lists[k].length <= 100 && lists[k].every((v: unknown) => text(v, 60)))
         ? { path: "/lists", send: Object.fromEntries(LISTS.map((k) => [k, lists[k]])) }

@@ -60,6 +60,11 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...sent });
     return new Response(null, { status: 204 });
   }
+  if (path.includes("/workspace/stockly/roles")) {
+    if (init?.method === "GET") return ok([{ key: "kitchen", label: "Kitchen", abilities: ["stock.use"], people: 1 }]);
+    if (init?.method === "DELETE" && path.endsWith("/busy")) return fail(400, "ROLE_IN_USE");
+    return recorded.push({ method: init?.method, url: path, ...sent }), ok({ key: "x" });
+  }
   if (path.endsWith("/workspace/stockly/departments") && sent.name === "Kitchen") return fail(400, "ALREADY_EXISTS");
   if (/\/workspace\/stockly\/(lists|departments|stores)$/.test(path))
     return recorded.push({ method: init?.method, url: path, ...sent }), new Response(null, { status: 204 });
@@ -393,6 +398,27 @@ describe("a session", () => {
     expect((await send("store", { name: "" })).status).toBe(400);
     const again = await send("department", { name: "Kitchen" });
     expect([again.status, (await again.json()).code]).toEqual([409, "ALREADY_EXISTS"]);
+  });
+
+  it("lists roles, and passes on a new role, its abilities and its removal", async () => {
+    const jar = cookieOf(await signIn());
+    const send = (path: string, body: unknown) => post("/api/bff/roles/" + path, body, { cookie: jar });
+    const listed = await fetch(base + "/api/bff/roles", { headers: { cookie: jar, origin: base } });
+    expect((await listed.json())[0]).toMatchObject({ key: "kitchen", abilities: ["stock.use"] });
+    expect((await send("add", { label: "Night auditor", copyFrom: "kitchen", extra: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/workspace/stockly/roles", label: "Night auditor", copyFrom: "kitchen" });
+    expect((await send("abilities", { key: "kitchen", abilities: ["stock.use", "stock.receive"] })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({
+      method: "PUT",
+      url: "/api/v1/workflows/workspace/stockly/roles/kitchen",
+      abilities: ["stock.use", "stock.receive"],
+    });
+    expect((await send("remove", { key: "night-auditor" })).status).toBe(200);
+    const busy = await send("remove", { key: "busy" });
+    expect([busy.status, (await busy.json()).code]).toEqual([409, "ROLE_IN_USE"]);
+    expect((await send("abilities", { key: "../x", abilities: [] })).status).toBe(400);
+    expect((await send("abilities", { key: "kitchen", abilities: [5] })).status).toBe(400);
+    expect((await send("add", { label: "" })).status).toBe(400);
   });
 
   it("passes on equipment and linen changes with only their own fields", async () => {

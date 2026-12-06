@@ -31,6 +31,14 @@ export interface Access {
   rehire: boolean;
 }
 
+/** A staff role and what it allows, as the server holds it. */
+export interface RoleView {
+  key: string;
+  label: string;
+  abilities: string[];
+  people: number;
+}
+
 export interface Staff {
   roles: { key: string; label: string }[];
   people: {
@@ -348,6 +356,10 @@ export const server = {
   signOut: () => call<{ signedOut: boolean }>("sign-out", {}),
   workspace: () => call<ServerWorkspace>("workspace"),
   staff: () => call<Staff>("staff"),
+  roles: () => call<RoleView[]>("roles"),
+  addRole: (label: string, copyFrom: string | null) => call<{ done: boolean }>("roles/add", { label, copyFrom }),
+  setAbilities: (key: string, abilities: string[]) => call<{ done: boolean }>("roles/abilities", { key, abilities }),
+  removeRole: (key: string) => call<{ done: boolean }>("roles/remove", { key }),
   invite: (invitation: Invitation) => call<{ invited: boolean }>("staff", invitation),
   giveAccess: (access: Access) => call<{ given: boolean }>("staff/access", access),
   endEmployment: (profileId: string, reason: string) => call<{ ended: boolean }>("staff/end", { profileId, reason }),
