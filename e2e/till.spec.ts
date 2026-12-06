@@ -255,3 +255,101 @@ test("opens a shift, sells, and closes it with a blind count that needs a reason
   await summary.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("heading", { name: "Open your shift" })).toBeVisible();
 });
+
+test("asks to void a sale, and an approver decides other people's requests but not their own", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  const sale = {
+    id: "o1",
+    number: "R20261206-00001",
+    total: 90,
+    paid: 100,
+    change: 10,
+    soldAt: new Date().toISOString(),
+    cashier: "Kofi Cashier",
+    lines: [{ name: "Jollof rice", count: 2, unitPrice: 45, total: 90 }],
+    payments: [{ method: "CASH", amount: 100 }],
+    alreadyRecorded: false,
+    status: "COMPLETED",
+  };
+  let waiting = [
+    {
+      id: "a1",
+      orderId: "o9",
+      number: "R20261206-00009",
+      kind: "REFUND",
+      reason: "Cold food",
+      amount: 45,
+      method: "CARD",
+      status: "PENDING",
+      requestedBy: "Esi Owusu",
+      mine: false,
+      decisionNote: null,
+    },
+    {
+      id: "a2",
+      orderId: "o8",
+      number: "R20261206-00008",
+      kind: "VOID",
+      reason: "Wrong dish",
+      amount: 20,
+      method: null,
+      status: "PENDING",
+      requestedBy: "Kofi Manager",
+      mine: true,
+      decisionNote: null,
+    },
+  ];
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    const me = {
+      userId: "u1",
+      email: "k@example.invalid",
+      name: "Kofi Manager",
+      permissions: ["POS_SELL", "POS_MANAGE", "APPROVAL_REQUEST_DECIDE", "APPROVAL_REQUEST_READ"],
+    };
+    if (path === "me") return json(200, me);
+    if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
+    if (path === "pos/menu") return json(200, []);
+    if (path === "pos/sales") return json(200, [sale]);
+    if (path === "pos/undo/waiting") return json(200, waiting);
+    if (path === "pos/undo/mine")
+      return json(
+        200,
+        waiting.filter((w) => w.mine),
+      );
+    if (path === "pos/undo") return sent.push({ path, ...body }), json(200, { asked: true });
+    if (path === "pos/decide") {
+      sent.push({ path, ...body });
+      waiting = waiting.filter((w) => w.id !== body.id);
+      return json(200, { decided: true });
+    }
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  await page.getByRole("tab", { name: "Sales" }).click();
+
+  // Someone else's request can be decided; one's own cannot.
+  const list = page.getByRole("list", { name: "Waiting for a decision" });
+  await expect(list).toContainText("Refund R20261206-00009");
+  await expect(list).toContainText("Your own request: someone else has to decide it.");
+  await expect(list.getByRole("button", { name: "Reject" })).toBeDisabled();
+  await list.getByLabel("Note for R20261206-00009").fill("Not our fault");
+  await list.getByRole("button", { name: "Reject" }).click();
+  await expect(list).not.toContainText("R20261206-00009");
+  expect(sent.at(-1)).toEqual({ path: "pos/decide", id: "a1", approve: false, note: "Not our fault" });
+
+  // Asking to take a sale back: a refund says how the money goes, and a reason is needed.
+  await page.getByRole("button", { name: /R20261206-00001/ }).click();
+  await page.getByRole("button", { name: "Void or refund" }).click();
+  const ask = page.getByRole("button", { name: "Ask for approval" });
+  await expect(ask).toBeDisabled();
+  await page.getByLabel(/Refund/).check();
+  await page.getByLabel("Pay back by").selectOption("CARD");
+  await page.getByLabel("Why?").fill("Cold food");
+  await ask.click();
+  await expect(page.getByText("Asked for approval to take back R20261206-00001.")).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ path: "pos/undo", orderId: "o1", kind: "REFUND", method: "CARD", reason: "Cold food" });
+  expect(sent.at(-1)!.requestId).toMatch(/^[0-9a-f-]{36}$/);
+});

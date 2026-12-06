@@ -38,6 +38,22 @@ export interface Receipt {
   alreadyRecorded: boolean;
   localNumber?: string | null;
   offline?: boolean;
+  status?: "COMPLETED" | "CANCELLED" | "REFUNDED";
+  /** Why a sale was taken back, once it has been. */
+  undone?: string | null;
+}
+export interface Undo {
+  id: string;
+  orderId: string;
+  number: string;
+  kind: "VOID" | "REFUND";
+  reason: string;
+  amount: number;
+  method: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  requestedBy: string;
+  mine: boolean;
+  decisionNote: string | null;
 }
 
 export interface Till {
@@ -62,6 +78,8 @@ export interface Shift {
   difference: number | null;
   note: string | null;
   lateSales: number;
+  refunds?: number;
+  voids?: number;
 }
 
 export class PosError extends Error {
@@ -106,5 +124,9 @@ export const pos = {
   openShift: (tillId: string, openingFloat: number) => call<{ shift: Shift }>("pos/shift/open", { tillId, openingFloat }),
   closeShift: (id: string, countedCash: number, note: string | null) => call<{ shift: Shift }>("pos/shift/close", { id, countedCash, note }),
   shifts: () => call<Shift[]>("pos/shifts"),
+  undo: (body: { requestId: string; orderId: string; kind: "VOID" | "REFUND"; reason: string; method?: string }) => call<{ asked: boolean }>("pos/undo", body),
+  waitingUndo: () => call<Undo[]>("pos/undo/waiting"),
+  myUndo: () => call<Undo[]>("pos/undo/mine"),
+  decide: (id: string, approve: boolean, note: string) => call<{ decided: boolean }>("pos/decide", { id, approve, note }),
   setPrice: (id: string, price: number) => call<{ done: boolean }>("pos/price", { id, price }),
 };

@@ -181,6 +181,8 @@ export function ShiftSummary({ shift, onDone }: { shift: Shift; onDone?: () => v
         {row(`Sales (${shift.sales})`, money(shift.total), true)}
         {row("Cash taken, less change", money(shift.cash))}
         {row("Card", money(shift.card))}
+        {!!shift.refunds && row("Refunds paid back", money(shift.refunds))}
+        {!!shift.voids && row(`Voided sales (${shift.voids})`, "not counted")}
         {row("Mobile money", money(shift.mobileMoney))}
         <div className="border-t border-border pt-1" />
         {row("Float", money(shift.openingFloat))}

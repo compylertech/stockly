@@ -30,6 +30,12 @@ const CHANGE_REFUSALS = [
   "ALREADY_EXISTS",
   "ROLE_EXISTS",
   "NO_PRICE",
+  "NOT_YOUR_SALE",
+  "SHIFT_CLOSED",
+  "METHOD_REQUIRED",
+  "ALREADY_ASKED",
+  "NOT_A_SALE",
+  "ALREADY_UNDONE",
   "NO_SHIFT",
   "TILL_EXISTS",
   "TILL_NOT_FOUND",
@@ -571,6 +577,16 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     });
   }
   const cash = (v: unknown, max: number) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max && Math.round(v * 100) === v * 100;
+  /** Asks to void or refund a sale. Nothing changes until someone else approves. */
+  async function undo(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { requestId, orderId, kind, reason, method = null } = (await body(req)) ?? {};
+    if (!UUID.test(requestId) || !UUID.test(orderId) || !["VOID", "REFUND"].includes(kind)) throw unreadable();
+    if (typeof reason !== "string" || reason.trim().length < 3 || reason.length > 200) throw unreadable();
+    if (!(method === null || ["CASH", "CARD", "MOBILE_MONEY"].includes(method))) throw unreadable();
+    await asUser(req, res, POS + "/undo", { requestId, orderId, kind, reason: reason.trim(), ...(kind === "REFUND" && { method }) });
+    return { asked: true };
+  }
   async function currentShift(req: IncomingMessage, res: ServerResponse) {
     const shift = await asUser(req, res, POS + "/shifts/current");
     return { shift: shift ?? null };
@@ -887,6 +903,10 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/pos/shift": currentShift,
     "POST /api/bff/pos/shift/open": openShift,
     "POST /api/bff/pos/shift/close": closeShift,
+    "POST /api/bff/pos/undo": undo,
+    "GET /api/bff/pos/undo/waiting": (req, res) => asUser(req, res, POS + "/undo/waiting"),
+    "GET /api/bff/pos/undo/mine": (req, res) => asUser(req, res, POS + "/undo/mine"),
+    "POST /api/bff/pos/decide": decide,
     "GET /api/bff/pos/shifts": (req, res) => asUser(req, res, POS + "/shifts"),
     "POST /api/bff/pos/price": setPrice,
     "POST /api/bff/movements": record,

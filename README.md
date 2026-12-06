@@ -227,3 +227,12 @@ A till has a name; a manager adds them on the Shifts tab. Nobody sells until the
 Closing is a blind count: the cashier counts the drawer (float included) and only then sees what the sales said should be there (float plus cash taken, less change given). A difference is kept, never corrected, and needs a reason. A shift can't be closed on a till that still holds sales waiting to be sent. A manager sees every shift; a cashier sees their own.
 
 Shifts are kept apart from HR attendance on purpose: attendance records whether someone was at work, a shift records who held which till with how much cash. Attendance can't carry a shift today (a second shift on the same day overwrites the first, a night shift can't clock out after midnight, and records can be edited).
+
+## Voids and refunds (POS)
+
+On a sale in the Sales tab, **Void or refund** asks for approval; nothing changes until a second person who may approve decides it (never the person who asked). A cashier can take back their own sales, a manager anyone's. Approvers see the waiting requests at the top of the Sales tab.
+
+- **Void:** the sale should never have been rung up. Only while its shift is still open. The sale is cancelled, its payments stop counting in the shift, and its ingredients go back into stock (a reversal entry per ingredient, so reports count neither the use nor the return).
+- **Refund:** pays a finished sale back, by cash, card or mobile money. The food was made, so stock is not put back. The money comes out of the drawer of whoever asked, in the shift they have open when it is approved (approval is refused until they open one), so a refund of an old sale never changes a shift that was already counted.
+
+A sale can be taken back once, and only one request can wait for it. The shift summary shows refunds paid back and voided sales; expected cash includes both. Not covered: part refunds (a whole sale only) and putting refunded food back in stock.

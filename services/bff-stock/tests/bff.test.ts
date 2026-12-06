@@ -60,6 +60,11 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...sent });
     return new Response(null, { status: 204 });
   }
+  if (path.includes("/workflows/pos/undo")) {
+    if (init?.method === "GET") return ok([{ id: "a1", number: "R1", kind: "VOID" }]);
+    recorded.push({ method: init?.method, url: path, ...sent });
+    return sent.reason === "taken" ? fail(400, "ALREADY_ASKED") : ok({ approvalId: "a1" });
+  }
   if (path.includes("/workflows/pos/shifts") || path.includes("/workflows/pos/tills")) {
     if (init?.method === "GET") return path.endsWith("/current") ? new Response(null, { status: 204 }) : ok([{ id: "t1", name: "Bar" }]);
     recorded.push({ method: init?.method, url: path, ...sent });
@@ -513,6 +518,30 @@ describe("a session", () => {
     ] as const) {
       expect((await send(bad[0], bad[1])).status).toBe(400);
     }
+  });
+
+  it("asks to void or refund a sale with only its own fields, and lists what waits", async () => {
+    const jar = cookieOf(await signIn());
+    const id = "11111111-1111-4111-8111-111111111111";
+    const send = (body: unknown) => post("/api/bff/pos/undo", body, { cookie: jar });
+    const get = async (path: string) => (await fetch(base + "/api/bff/pos/" + path, { headers: { cookie: jar, origin: base } })).json();
+    expect((await send({ requestId: id, orderId: id, kind: "VOID", reason: " Wrong dish ", method: "CASH", junk: 1 })).status).toBe(200);
+    // A void has no method: only a refund says how the money goes back.
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/pos/undo", requestId: id, orderId: id, kind: "VOID", reason: "Wrong dish" });
+    expect((await send({ requestId: id, orderId: id, kind: "REFUND", reason: "Cold food", method: "CARD" })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ kind: "REFUND", method: "CARD" });
+    const again = await send({ requestId: id, orderId: id, kind: "VOID", reason: "taken" });
+    expect([again.status, (await again.json()).code]).toEqual([409, "ALREADY_ASKED"]);
+    for (const bad of [
+      { requestId: "x", orderId: id, kind: "VOID", reason: "abc" },
+      { requestId: id, orderId: id, kind: "DELETE", reason: "abc" },
+      { requestId: id, orderId: id, kind: "VOID", reason: "ab" },
+      { requestId: id, orderId: id, kind: "REFUND", reason: "abc", method: "CHEQUE" },
+    ]) {
+      expect((await send(bad)).status).toBe(400);
+    }
+    expect((await get("undo/waiting"))[0]).toMatchObject({ number: "R1" });
+    expect((await get("undo/mine"))[0]).toMatchObject({ kind: "VOID" });
   });
 
   it("passes on equipment and linen changes with only their own fields", async () => {
