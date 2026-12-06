@@ -60,6 +60,9 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...sent });
     return new Response(null, { status: 204 });
   }
+  if (path.endsWith("/workspace/stockly/departments") && sent.name === "Kitchen") return fail(400, "ALREADY_EXISTS");
+  if (/\/workspace\/stockly\/(lists|departments|stores)$/.test(path))
+    return recorded.push({ method: init?.method, url: path, ...sent }), new Response(null, { status: 204 });
   if (path.endsWith("/workspace/stockly/profile")) return recorded.push({ method: init?.method, url: path, ...sent }), new Response(null, { status: 204 });
   if (path.includes("/workflows/rooms")) {
     if (init?.method === "GET") return ok({ spaces: [], inspections: [], issues: [], managers: [] });
@@ -373,6 +376,23 @@ describe("a session", () => {
     expect((await send({ ...profile, labels: { space: 5 } })).status).toBe(400);
     expect((await send({ ...profile, modules: { assets: "yes" } })).status).toBe(400);
     expect((await post("/api/bff/settings/profile", profile, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
+  });
+
+  it("passes on lists, departments and stores, and refuses what is unreadable", async () => {
+    const jar = cookieOf(await signIn());
+    const send = (path: string, body: unknown) => post("/api/bff/settings/" + path, body, { cookie: jar });
+    const lists = { units: ["kg"], spaceKinds: ["Suite"], assetCategories: [], assetPlaces: ["Workshop"], issueAreas: [] };
+    expect((await send("lists", { lists: { ...lists, extra: ["x"] } })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "PUT", url: "/api/v1/workflows/workspace/stockly/lists", ...lists });
+    expect((await send("lists", { lists: { ...lists, units: [""] } })).status).toBe(400);
+    expect((await send("lists", { lists: { ...lists, issueAreas: undefined } })).status).toBe(400);
+    expect((await send("department", { name: "Spa", role: "admin" })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/workspace/stockly/departments", name: "Spa" });
+    expect((await send("store", { name: "Cellar" })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/workspace/stockly/stores", name: "Cellar" });
+    expect((await send("store", { name: "" })).status).toBe(400);
+    const again = await send("department", { name: "Kitchen" });
+    expect([again.status, (await again.json()).code]).toEqual([409, "ALREADY_EXISTS"]);
   });
 
   it("passes on equipment and linen changes with only their own fields", async () => {

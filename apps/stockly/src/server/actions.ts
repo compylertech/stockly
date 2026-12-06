@@ -1,5 +1,5 @@
 // The same actions the screens already call, carried out by the server. Anything the server can't do yet says so.
-import { type Actions, type CountOptions, type MoveInput, type Result } from "../lib/actions";
+import { type Actions, type CountOptions, type ListKey, type MoveInput, type Result } from "../lib/actions";
 import {
   isWriteOffType,
   itemById,
@@ -102,6 +102,19 @@ export function serverActions(hooks: Hooks): Actions {
   }
 
   /** A change to rooms or issues. Those that create something carry a request id, so a retry does nothing twice. */
+  function saveList(list: ListKey, entries: string[], done: string) {
+    const { cfg } = hooks.current().state;
+    const lists = {
+      units: cfg.units,
+      spaceKinds: cfg.spaceKinds,
+      assetCategories: cfg.assetCategories,
+      assetPlaces: cfg.assetPlaces,
+      issueAreas: cfg.issueAreas,
+      [list]: entries,
+    };
+    return send(`lists ${JSON.stringify(lists)}`, async () => (await server.settings("lists", { lists }), done));
+  }
+
   function room(action: string, change: object, done: string) {
     return send(`${action} ${JSON.stringify(change)}`, async (requestId) => {
       await server.room(action, ["check", "issue", "supply"].includes(action) ? { ...change, requestId } : change);
@@ -228,6 +241,37 @@ export function serverActions(hooks: Hooks): Actions {
         await server.settings("profile", change);
         return "Settings saved.";
       });
+    },
+    async listAdd(list: ListKey, value: string) {
+      const next = value.trim();
+      if (!next) return refuse("Enter a name.");
+      const { cfg } = hooks.current().state;
+      if (cfg[list].some((x) => x.toLowerCase() === next.toLowerCase())) return refuse(`“${next}” already exists.`);
+      if (list === "departments") return send(`department ${next}`, async () => (await server.settings("department", { name: next }), `“${next}” added.`));
+      return saveList(list, [...cfg[list], next], `“${next}” added.`);
+    },
+    async listRemove(list: ListKey, value: string) {
+      if (list === "departments") return refuse("Departments can't be removed here. People and items may belong to them.");
+      return saveList(
+        list,
+        hooks.current().state.cfg[list].filter((x) => x !== value),
+        "Removed. Records that already use it keep it.",
+      );
+    },
+    async listRename() {
+      return refuse("Renaming isn't available yet. Add the new name and remove the old one.");
+    },
+    async addLocation(name: string) {
+      const next = name.trim();
+      if (!next) return refuse("Enter a name.");
+      if (hooks.current().state.cfg.locations.some((l) => l.name.toLowerCase() === next.toLowerCase())) return refuse(`“${next}” already exists.`);
+      return send(`store ${next}`, async () => (await server.settings("store", { name: next }), `“${next}” added.`));
+    },
+    async renameLocation() {
+      return refuse("Renaming a location isn't available yet.");
+    },
+    async removeLocation() {
+      return refuse("Locations can't be removed here. They may hold stock and history.");
     },
     async submitChecklist(spaceId: string, type: string, lines: InspectionLine[]) {
       const sent = lines.map((l) => ({ name: l.n, expected: l.e, found: l.f, working: l.w, installed: l.i, intact: l.intact !== false, note: l.note }));

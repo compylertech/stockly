@@ -239,6 +239,7 @@ export interface ServerWorkspace {
     timezone?: string;
     tagline?: string;
     locale?: string;
+    lists?: Record<"units" | "spaceKinds" | "assetCategories" | "assetPlaces" | "issueAreas", string[]>;
     labels?: Record<string, string>;
     modules?: Record<string, boolean>;
     /** Kept once someone changes them; until then the template's. */

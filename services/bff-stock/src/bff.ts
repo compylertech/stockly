@@ -27,6 +27,9 @@ const CHANGE_REFUSALS = [
   "ALREADY_DECIDED",
   "REASON_REQUIRED",
   "ALREADY_SET_UP",
+  "ALREADY_EXISTS",
+  "DUPLICATE_ENTRY",
+  "NOT_SET_UP",
   "GRANT_NOT_ALLOWED",
   "EMAIL_IN_USE",
   "ROLE_NOT_FOUND",
@@ -511,7 +514,17 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   const strings = (value: unknown, maxKeys: number, valid: (v: unknown) => boolean) =>
     !!value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length <= maxKeys && Object.values(value).every(valid);
 
+  const settingsAdd = changeAt("/api/v1/workflows/workspace/stockly");
+  const LISTS = ["units", "spaceKinds", "assetCategories", "assetPlaces", "issueAreas"];
+
   const roomRoutes = {
+    "POST /api/bff/settings/lists": settingsChange(({ lists }) =>
+      lists && typeof lists === "object" && LISTS.every((k) => Array.isArray(lists[k]) && lists[k].length <= 100 && lists[k].every((v: unknown) => text(v, 60)))
+        ? { path: "/lists", send: Object.fromEntries(LISTS.map((k) => [k, lists[k]])) }
+        : null,
+    ),
+    "POST /api/bff/settings/department": settingsAdd(({ name }) => (text(name, 120) ? { path: "/departments", send: { name } } : null)),
+    "POST /api/bff/settings/store": settingsAdd(({ name }) => (text(name, 120) ? { path: "/stores", send: { name } } : null)),
     "POST /api/bff/settings/profile": settingsChange(({ name, short, tagline, currency, timezone, locale, labels, modules }) =>
       text(name, 120) &&
       text(short, 3) &&

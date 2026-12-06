@@ -16,9 +16,9 @@ export function PlacesAndLists() {
       hint={hint}
       disabled={disabled}
       entries={s.cfg[key].map((x) => ({ id: x, label: x }))}
-      onAdd={(value) => run(a.listAdd(key, value))}
-      onRename={(id, value) => run(a.listRename(key, id, value))}
-      onRemove={(id) => run(a.listRemove(key, id))}
+      onAdd={async (value) => run(await a.listAdd(key, value))}
+      onRename={async (id, value) => run(await a.listRename(key, id, value))}
+      onRemove={async (id) => run(await a.listRemove(key, id))}
     />
   );
 
@@ -29,9 +29,9 @@ export function PlacesAndLists() {
         hint="Where stock is kept. A location holding stock can't be removed."
         disabled={disabled}
         entries={s.cfg.locations.map((l) => ({ id: l.id, label: l.name }))}
-        onAdd={(value) => run(a.addLocation(value))}
-        onRename={(id, value) => run(a.renameLocation(id, value))}
-        onRemove={(id) => run(a.removeLocation(id))}
+        onAdd={async (value) => run(await a.addLocation(value))}
+        onRename={async (id, value) => run(await a.renameLocation(id, value))}
+        onRemove={async (id) => run(await a.removeLocation(id))}
       />
       {list("departments", L.departments, "How catalogue items are grouped. Staff can be limited to their own.")}
       {list("units", "Units of measure", "Units can't be removed while an item uses them.")}
@@ -60,14 +60,14 @@ function EditableList({
   hint: string;
   entries: { id: string; label: string }[];
   disabled: boolean;
-  onAdd: (value: string) => boolean;
-  onRename: (id: string, value: string) => boolean;
-  onRemove: (id: string) => boolean;
+  onAdd: (value: string) => boolean | Promise<boolean>;
+  onRename: (id: string, value: string) => boolean | Promise<boolean>;
+  onRemove: (id: string) => boolean | Promise<boolean>;
 }) {
   const [drafts, setDrafts] = useState<Record<string, string | undefined>>({});
   const [adding, setAdding] = useState("");
-  const rename = (id: string, value: string) => {
-    if (onRename(id, value)) setDrafts((d) => ({ ...d, [id]: undefined }));
+  const rename = async (id: string, value: string) => {
+    if (await onRename(id, value)) setDrafts((d) => ({ ...d, [id]: undefined }));
   };
 
   return (
@@ -112,9 +112,9 @@ function EditableList({
       {!disabled && (
         <form
           className="mt-2 flex gap-2"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            if (onAdd(adding)) setAdding("");
+            if (await onAdd(adding)) setAdding("");
           }}
         >
           <Input aria-label={`New entry for ${title}`} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Add new…" />

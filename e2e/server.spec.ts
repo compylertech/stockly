@@ -959,3 +959,77 @@ test("changes the workspace name, money and wording, and what the server returns
   expect(sent[0].labels.consumables).toBe("Bar and kitchen stock");
   await expect(page.getByRole("heading", { name: "Elysium Hotel" }).or(page.getByText("Elysium Hotel").first())).toBeVisible();
 });
+
+test("adds to a list and a store, and refuses a name already there or a rename", async ({ page }) => {
+  const sent: { path: string; body: Record<string, any> }[] = [];
+  let settings: Record<string, any> = {
+    name: "Elysium Test",
+    short: "ET",
+    template: "hospitality",
+    lists: { units: ["kg"], spaceKinds: ["Suite"], assetCategories: [], assetPlaces: [], issueAreas: [] },
+  };
+  const locations = [{ id: "main", name: "Main Store" }];
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const me = {
+      userId: "u1",
+      email: "a@example.invalid",
+      name: "Ama Admin",
+      roles: ["STOCKLY_ADMIN"],
+      permissions: ["AUTH_USER_WRITE", "HR_EMPLOYMENT_WRITE", "INVENTORY_LOCATION_ADMIN"],
+      departmentName: null,
+    };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (path === "staff") return reply(200, { roles: [], people: [], others: [] });
+    if (path.startsWith("settings/")) {
+      sent.push({ path, body: body! });
+      if (path === "settings/lists") settings = { ...settings, lists: body!.lists };
+      if (path === "settings/store") locations.push({ id: "cellar", name: body!.name });
+      return reply(200, { done: true });
+    }
+    return reply(200, {
+      organisation: "elysium",
+      settings,
+      me,
+      departments: [{ id: "d1", name: "Kitchen" }],
+      locations,
+      stocks: [],
+      items: [],
+      movements: [],
+      waiting: [],
+      mine: [],
+    });
+  });
+  await page.goto("/#/server");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Places and lists" }).click();
+
+  await page.getByLabel("New entry for Units of measure").fill("litre");
+  await page.getByLabel("New entry for Units of measure").press("Enter");
+  await expect(page.getByLabel("Units of measure: litre")).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ path: "settings/lists", body: { lists: { units: ["kg", "litre"], spaceKinds: ["Suite"] } } });
+
+  await page.getByLabel("New entry for Units of measure").fill("KG");
+  await page.getByLabel("New entry for Units of measure").press("Enter");
+  await expect(page.getByText("“KG” already exists.")).toBeVisible();
+  expect(sent).toHaveLength(1);
+
+  await page.getByRole("button", { name: "Remove kg" }).click();
+  await expect(page.getByLabel("Units of measure: kg", { exact: true })).toHaveCount(0);
+  expect(sent.at(-1)!.body.lists.units).toEqual(["litre"]);
+
+  await page.getByLabel("New entry for Stock stores").fill("Cellar");
+  await page.getByLabel("New entry for Stock stores").press("Enter");
+  await expect(page.getByLabel("Stock stores: Cellar")).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ path: "settings/store", body: { name: "Cellar" } });
+
+  await page.getByLabel("Stock stores: Cellar").fill("Wine cellar");
+  await page.getByLabel("Stock stores: Cellar").press("Enter");
+  await expect(page.getByText("Renaming a location isn't available yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Remove Cellar" }).click();
+  await expect(page.getByText("Locations can't be removed here.")).toBeVisible();
+});
