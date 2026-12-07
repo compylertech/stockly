@@ -13,7 +13,10 @@
     "preview": "npm run preview -w @stockly/shell --",
     "test": "npm test -w @stockly/app && npm test -w @stockly/bff",
     "e2e": "playwright test",
-    "deploy": "wrangler deploy --config wrangler.shell.toml && wrangler deploy --config wrangler.app.toml && wrangler deploy --config wrangler.pos.toml"
+    "deploy:shell": "wrangler deploy --config wrangler.shell.jsonc",
+    "deploy:app": "wrangler deploy --config wrangler.app.jsonc",
+    "deploy:pos": "wrangler deploy --config wrangler.pos.jsonc",
+    "deploy": "npm run deploy:shell && npm run deploy:app && npm run deploy:pos"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.10",
@@ -27,7 +30,8 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "vite": "^6.4.6",
-    "vitest": "^3.2.7"
+    "vitest": "^3.2.7",
+    "wrangler": "^4.171.1"
   },
   "workspaces": [
     "apps/*",
