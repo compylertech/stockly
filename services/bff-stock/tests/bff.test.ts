@@ -69,6 +69,35 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...sent });
     return new Response(null, { status: 204 });
   }
+  if (path === "/api/v1/tax-configurations" || path.startsWith("/api/v1/tax-configurations/")) {
+    if (init?.method === "GET")
+      return ok({
+        content: [
+          {
+            id: "r1",
+            code: "VAT",
+            name: "VAT",
+            taxType: "VAT",
+            country: "GH",
+            rate: 15,
+            compound: true,
+            priority: 4,
+            effectiveFrom: "2026-01-01",
+            effectiveTo: null,
+            status: "ACTIVE",
+            secret: "x",
+          },
+        ],
+      });
+    recorded.push({ method: init?.method, url: path, ...sent });
+    return sent.name === "Taken" ? fail(409, "DUPLICATE_RESOURCE") : ok({ id: "r2" });
+  }
+  if (path === "/api/v1/tax-groups" || path.startsWith("/api/v1/tax-groups/")) {
+    if (init?.method === "GET")
+      return ok({ content: [{ id: "g1", code: "GH", name: "Ghana", active: true, taxConfigurations: [{ id: "r1", name: "VAT", code: "VAT" }] }] });
+    recorded.push({ method: init?.method, url: path, ...(Array.isArray(sent) ? { ids: sent } : sent) });
+    return ok({ id: "g2" });
+  }
   if (path.includes("/workflows/pos/retail")) {
     if (init?.method === "GET") return ok([{ itemId: "i1", name: "Bottled water", selling: false, price: null }]);
     recorded.push({ method: init?.method, url: path, ...sent });
@@ -642,6 +671,82 @@ describe("a session", () => {
     ]) {
       expect((await send(bad)).status).toBe(400);
     }
+  });
+
+  it("lists the tax rates and groups and saves them through the tax module, with only the named fields", async () => {
+    const jar = cookieOf(await signIn());
+    const id = "11111111-1111-4111-8111-111111111111";
+    const get = async (path: string) => (await fetch(base + "/api/bff/pos/tax/" + path, { headers: { cookie: jar, origin: base } })).json();
+    expect(await get("rates")).toEqual([
+      {
+        id: "r1",
+        code: "VAT",
+        name: "VAT",
+        taxType: "VAT",
+        country: "GH",
+        rate: 15,
+        compound: true,
+        priority: 4,
+        effectiveFrom: "2026-01-01",
+        effectiveTo: null,
+        status: "ACTIVE",
+      },
+    ]);
+    expect(await get("groups")).toEqual([{ id: "g1", code: "GH", name: "Ghana", active: true, rates: [{ id: "r1", name: "VAT" }] }]);
+
+    const rate = { name: " NHIL ", rate: 2.5, compound: false, priority: 1, effectiveFrom: "2026-01-01" };
+    const save = (body: unknown) => post("/api/bff/pos/tax/rate", body, { cookie: jar });
+    expect((await save({ ...rate, junk: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({
+      method: "POST",
+      url: "/api/v1/tax-configurations",
+      name: "NHIL",
+      rate: 2.5,
+      calculationMethod: "EXCLUSIVE",
+      taxType: "SALES_TAX",
+      country: "GH",
+      status: "ACTIVE",
+    });
+    expect((recorded.at(-1) as any).code).toMatch(/^NHIL-[0-9A-F]{4}$/);
+    expect((await save({ ...rate, id, rate: 3, effectiveTo: "2026-12-31", status: "INACTIVE" })).status).toBe(200);
+    // A change never sends the code, type or country: those stay as made.
+    expect(recorded.at(-1)).toEqual({
+      method: "PUT",
+      url: `/api/v1/tax-configurations/${id}`,
+      name: "NHIL",
+      rate: 3,
+      calculationMethod: "EXCLUSIVE",
+      compound: false,
+      priority: 1,
+      effectiveFrom: "2026-01-01",
+      effectiveTo: "2026-12-31",
+      status: "INACTIVE",
+    });
+    const taken = await save({ ...rate, name: "Taken" });
+    expect([taken.status, (await taken.json()).code]).toEqual([409, "DUPLICATE_RESOURCE"]);
+    for (const bad of [
+      { ...rate, name: "" },
+      { ...rate, rate: 101 },
+      { ...rate, rate: -1 },
+      { ...rate, rate: 2.5555 },
+      { ...rate, priority: 100 },
+      { ...rate, effectiveFrom: "soon" },
+      { ...rate, effectiveTo: "2025-01-01" },
+      { ...rate, status: "PENDING" },
+      { ...rate, taxType: "CUSTOMS" },
+      { ...rate, compound: "yes" },
+    ]) {
+      expect((await save(bad)).status, JSON.stringify(bad)).toBe(400);
+    }
+
+    const group = (body: unknown) => post("/api/bff/pos/tax/group", body, { cookie: jar });
+    expect((await group({ name: "Hotel taxes", rateIds: [id, id], junk: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ method: "POST", url: "/api/v1/tax-groups", name: "Hotel taxes", country: "GH", taxConfigurationIds: [id] });
+    expect((await group({ id, rateIds: [id] })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "PUT", url: `/api/v1/tax-groups/${id}/configurations`, ids: [id] });
+    expect((await group({ name: "x", rateIds: ["nope"] })).status).toBe(400);
+    expect((await group({ rateIds: [id] })).status).toBe(400);
+    expect((await post("/api/bff/pos/tax/rate", rate, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
   });
 
   it("passes on equipment and linen changes with only their own fields", async () => {

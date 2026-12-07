@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { PosError, pos, type TaxChoice, type TaxReport } from "./api";
 import { money } from "./ShiftGate";
+import { TaxRates } from "./TaxRates";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 /** Which tax group the till takes out of its prices, and the taxes collected between two dates. For managers. */
-export function TaxSettings() {
+export function TaxSettings({ canEditRates }: { canEditRates: boolean }) {
   const [choice, setChoice] = useState<TaxChoice | null>(null);
   const [group, setGroup] = useState("");
   const [saved, setSaved] = useState("");
@@ -87,6 +88,8 @@ export function TaxSettings() {
           </p>
         )}
       </section>
+
+      {canEditRates && <TaxRates onChanged={() => void load()} />}
 
       <section aria-label="Tax report" className="card-elevated space-y-3 p-4">
         <h2 className="font-display text-xl">Tax collected</h2>

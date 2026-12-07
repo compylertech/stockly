@@ -567,3 +567,114 @@ test("a manager puts a stock item on sale at the till, changes its price and tak
   await expect(page.getByRole("listitem", { name: "Rice" })).toBeVisible();
   await expect(page.getByRole("listitem", { name: "Bottled water" })).toHaveCount(0);
 });
+
+test("a manager adds, changes and retires tax rates, and builds a group from them", async ({ page }) => {
+  const sent: { path: string; body: Record<string, any> }[] = [];
+  let rates: Record<string, any>[] = [
+    {
+      id: "r1",
+      code: "VAT",
+      name: "VAT",
+      taxType: "VAT",
+      country: "GH",
+      rate: 15,
+      compound: true,
+      priority: 4,
+      effectiveFrom: "2026-01-01",
+      effectiveTo: null,
+      status: "ACTIVE",
+    },
+  ];
+  let groups: Record<string, any>[] = [{ id: "g1", code: "GH", name: "Ghana", active: true, rates: [{ id: "r1", name: "VAT" }] }];
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Manager", permissions: ["POS_SELL", "POS_MANAGE", "TAX_CONFIG_READ", "TAX_GROUP_READ"] };
+    if (path === "me") return json(200, me);
+    if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
+    if (path === "pos/menu") return json(200, []);
+    if (path === "pos/tax" && !body) return json(200, { group: null, groups: [] });
+    if (path === "pos/tax/rates") return json(200, rates);
+    if (path === "pos/tax/groups") return json(200, groups);
+    if (path === "pos/tax/rate") {
+      sent.push({ path, body });
+      if (body.id) rates = rates.map((r) => (r.id === body.id ? { ...r, ...body, status: body.status } : r));
+      else rates = [...rates, { ...body, id: "r2", code: "NHIL-AB12", taxType: "SALES_TAX", country: "GH", status: body.status }];
+      return json(200, { done: true });
+    }
+    if (path === "pos/tax/group") {
+      sent.push({ path, body });
+      if (body.id)
+        groups = groups.map((g) =>
+          g.id === body.id ? { ...g, rates: rates.filter((r) => body.rateIds.includes(r.id)).map((r) => ({ id: r.id, name: r.name })) } : g,
+        );
+      else groups = [...groups, { id: "g2", code: "X", name: body.name, active: true, rates: [] }];
+      return json(200, { done: true });
+    }
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  await page.getByRole("tab", { name: "Tax" }).click();
+
+  await page.getByRole("button", { name: "Add a rate" }).click();
+  const form = page.getByRole("form", { name: "New rate" });
+  await expect(form.getByRole("button", { name: "Add rate" })).toBeDisabled();
+  // Two rates cannot share a name, or a group could not tell them apart.
+  await form.getByLabel("Name").fill("vat");
+  await form.getByLabel("Rate (%)").fill("2.5");
+  await expect(form.getByText("There is already a rate with that name.")).toBeVisible();
+  await expect(form.getByRole("button", { name: "Add rate" })).toBeDisabled();
+  await form.getByLabel("Name").fill("NHIL");
+  await expect(form.getByText("There is already a rate with that name.")).toHaveCount(0);
+  await form.getByLabel("Order it is worked out in").fill("1");
+  await form.getByLabel("In force from").fill("2026-01-01");
+  await form.getByRole("button", { name: "Add rate" }).click();
+  await expect(page.getByText("NHIL added.")).toBeVisible();
+  expect(sent.at(-1)).toEqual({
+    path: "pos/tax/rate",
+    body: { name: "NHIL", rate: 2.5, compound: false, priority: 1, effectiveFrom: "2026-01-01", effectiveTo: null, status: "ACTIVE" },
+  });
+  await expect(page.getByRole("listitem", { name: "NHIL" })).toContainText("Order 1");
+
+  // Changing a rate sends its id; unticking "In use" retires it.
+  await page.getByRole("button", { name: "Edit VAT" }).click();
+  const edit = page.getByRole("form", { name: "Edit VAT" });
+  await edit.getByLabel("Rate (%)").fill("17.5");
+  await edit.getByLabel(/In use/).uncheck();
+  await edit.getByRole("button", { name: "Save rate" }).click();
+  await expect(page.getByText("VAT saved.")).toBeVisible();
+  expect(sent.at(-1)!.body).toMatchObject({ id: "r1", rate: 17.5, status: "INACTIVE", compound: true });
+  await expect(page.getByRole("listitem", { name: "VAT" })).toContainText("inactive");
+
+  // A group is made of rates; changing its rates saves only when they changed.
+  const ghana = page.getByRole("group", { name: "Group Ghana" });
+  await expect(ghana.getByRole("button", { name: /Save Ghana/ })).toHaveCount(0);
+  await ghana.getByLabel("NHIL").check();
+  await ghana.getByRole("button", { name: "Save Ghana" }).click();
+  await expect(page.getByText("Ghana saved.")).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ path: "pos/tax/group", body: { id: "g1", rateIds: expect.arrayContaining(["r1", "r2"]) } });
+  const fresh = page.getByRole("form", { name: "New group" });
+  await expect(fresh.getByRole("button", { name: "Add group" })).toBeDisabled();
+  await fresh.getByLabel("New group").fill("Hotel taxes");
+  await fresh.getByLabel("NHIL").check();
+  await fresh.getByRole("button", { name: "Add group" }).click();
+  await expect(page.getByText("Hotel taxes added.")).toBeVisible();
+  expect(sent.at(-1)).toEqual({ path: "pos/tax/group", body: { name: "Hotel taxes", rateIds: ["r2"] } });
+});
+
+test("someone without the tax rights does not see the rates screen", async ({ page }) => {
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (path === "me") return json(200, { userId: "u1", email: "k@example.invalid", name: "Kofi", permissions: ["POS_SELL", "POS_MANAGE"] });
+    if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
+    if (path === "pos/menu") return json(200, []);
+    if (path === "pos/tax") return json(200, { group: null, groups: [] });
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  await page.getByRole("tab", { name: "Tax" }).click();
+  await expect(page.getByRole("region", { name: "Tax on sales" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tax rates and groups" })).toHaveCount(0);
+});

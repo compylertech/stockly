@@ -119,6 +119,37 @@ export interface Shift {
   voids?: number;
 }
 
+export interface TaxRate {
+  id: string;
+  code: string;
+  name: string;
+  taxType: string;
+  country: string;
+  rate: number;
+  compound: boolean;
+  priority: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  status: "ACTIVE" | "INACTIVE" | "PENDING" | "EXPIRED";
+}
+export interface TaxRateInput {
+  id?: string;
+  name: string;
+  rate: number;
+  compound: boolean;
+  priority: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  status: "ACTIVE" | "INACTIVE";
+}
+export interface TaxGroupFull {
+  id: string;
+  code: string;
+  name: string;
+  active: boolean;
+  rates: { id: string; name: string }[];
+}
+
 export class PosError extends Error {
   constructor(
     readonly code: string,
@@ -171,5 +202,9 @@ export const pos = {
   taxReport: (from: string, to: string) => call<TaxReport>(`pos/tax/report?from=${from}&to=${to}`),
   retail: () => call<RetailItem[]>("pos/retail"),
   setRetail: (itemId: string, selling: boolean, price: number | null) => call<{ done: boolean }>("pos/retail", { itemId, selling, price }),
+  taxRates: () => call<TaxRate[]>("pos/tax/rates"),
+  saveTaxRate: (rate: TaxRateInput) => call<{ done: boolean }>("pos/tax/rate", rate),
+  taxGroups: () => call<TaxGroupFull[]>("pos/tax/groups"),
+  saveTaxGroup: (group: { id?: string; name?: string; rateIds: string[] }) => call<{ done: boolean }>("pos/tax/group", group),
   setPrice: (id: string, price: number) => call<{ done: boolean }>("pos/price", { id, price }),
 };

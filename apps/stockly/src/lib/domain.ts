@@ -26,6 +26,7 @@ export const PERMISSIONS = {
   "room.supply": "Supply spaces from stock (kits, amenities)",
   "pos.sell": "Sell at the till",
   "pos.manage": "Set till prices, see every sale",
+  "pos.tax": "Set up tax rates and groups for the till",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;

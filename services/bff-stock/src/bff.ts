@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 // The Stockly screens' own server. It signs people in against the core API and fetches what a screen needs.
 // It holds no rules: what someone may see or do is decided by the core API on every call.
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -30,6 +31,8 @@ const CHANGE_REFUSALS = [
   "ALREADY_EXISTS",
   "ROLE_EXISTS",
   "NO_PRICE",
+  "DUPLICATE_RESOURCE",
+  "VALIDATION_ERROR",
   "PRICE_REQUIRED",
   "TAX_GROUP_NOT_FOUND",
   "TAX_GROUP_EMPTY",
@@ -698,6 +701,109 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     await asUser(req, res, `${POS}/retail/${itemId}`, { selling, price }, "PUT");
     return { done: true };
   }
+  // --- Tax rates and groups: the tax module's own endpoints, with only the fields named here sent on. ---
+  const TAX = "/api/v1/tax-configurations";
+  const GROUPS = "/api/v1/tax-groups";
+  const day = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+  const percent = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100 && Math.round(v * 1000) === v * 1000;
+  const TAX_TYPES = ["VAT", "SALES_TAX", "SERVICE_TAX", "CUSTOM"];
+
+  async function taxRates(req: IncomingMessage, res: ServerResponse) {
+    const page = await asUser(req, res, `${TAX}?size=200&sort=priority,asc`);
+    return (page?.content ?? []).map((r: any) => ({
+      id: r.id,
+      code: r.code,
+      name: r.name,
+      taxType: r.taxType,
+      country: r.country,
+      rate: r.rate,
+      compound: !!r.compound,
+      priority: r.priority ?? 0,
+      effectiveFrom: r.effectiveFrom,
+      effectiveTo: r.effectiveTo ?? null,
+      status: r.status,
+    }));
+  }
+
+  /** A new tax rate, or a change to one (with its id). A rate keeps its code and type once made. */
+  async function saveRate(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const {
+      id = null,
+      name,
+      code,
+      rate,
+      compound = false,
+      priority = 0,
+      effectiveFrom,
+      effectiveTo = null,
+      status = "ACTIVE",
+      taxType = "SALES_TAX",
+      country = "GH",
+    } = (await body(req)) ?? {};
+    if (!optionalId(id) || !text(name, 100) || !percent(rate) || typeof compound !== "boolean" || !Number.isInteger(priority) || priority < 0 || priority > 99)
+      throw unreadable();
+    if (!day(effectiveFrom) || !(effectiveTo === null || (day(effectiveTo) && effectiveTo >= effectiveFrom)) || !["ACTIVE", "INACTIVE"].includes(status))
+      throw unreadable();
+    if (id === null && (!TAX_TYPES.includes(taxType) || !text(country, 3) || !(code === undefined || text(code, 50)))) throw unreadable();
+    const shared = { name: name.trim(), rate, calculationMethod: "EXCLUSIVE", compound, priority, effectiveFrom, effectiveTo, status };
+    if (id) await asUser(req, res, `${TAX}/${id}`, shared, "PUT");
+    else {
+      // The code is for the system: made from the name unless one is given.
+      const made =
+        (code ?? name)
+          .trim()
+          .toUpperCase()
+          .replace(/[^A-Z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")
+          .slice(0, 40) || "TAX";
+      await asUser(req, res, TAX, {
+        ...shared,
+        code: code ? made : `${made}-${randomBytes(2).toString("hex").toUpperCase()}`,
+        taxType,
+        country: country.trim().toUpperCase(),
+      });
+    }
+    return { done: true };
+  }
+
+  async function taxGroups(req: IncomingMessage, res: ServerResponse) {
+    const page = await asUser(req, res, `${GROUPS}?size=100`);
+    return (page?.content ?? []).map((g: any) => ({
+      id: g.id,
+      code: g.code,
+      name: g.name,
+      active: !!g.active,
+      rates: (g.taxConfigurations ?? []).map((r: any) => ({ id: r.id, name: r.name })),
+    }));
+  }
+
+  /** A new group of rates, or the rates of one that exists. */
+  async function saveGroup(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { id = null, name, rateIds, country = "GH" } = (await body(req)) ?? {};
+    if (!optionalId(id) || !Array.isArray(rateIds) || rateIds.length > 20 || !rateIds.every((r: unknown) => typeof r === "string" && UUID.test(r)))
+      throw unreadable();
+    if (id === null && (!text(name, 100) || !text(country, 3))) throw unreadable();
+    if (id) await asUser(req, res, `${GROUPS}/${id}/configurations`, [...new Set(rateIds)], "PUT");
+    else {
+      const made =
+        name
+          .trim()
+          .toUpperCase()
+          .replace(/[^A-Z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")
+          .slice(0, 40) || "GROUP";
+      await asUser(req, res, GROUPS, {
+        code: `${made}-${randomBytes(2).toString("hex").toUpperCase()}`,
+        name: name.trim(),
+        country: country.trim().toUpperCase(),
+        taxConfigurationIds: [...new Set(rateIds)],
+      });
+    }
+    return { done: true };
+  }
+
   async function currentShift(req: IncomingMessage, res: ServerResponse) {
     const shift = await asUser(req, res, POS + "/shifts/current");
     return { shift: shift ?? null };
@@ -1019,6 +1125,10 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/pos/tax/report": taxReport,
     "GET /api/bff/pos/retail": (req, res) => asUser(req, res, POS + "/retail"),
     "POST /api/bff/pos/retail": setRetail,
+    "GET /api/bff/pos/tax/rates": taxRates,
+    "POST /api/bff/pos/tax/rate": saveRate,
+    "GET /api/bff/pos/tax/groups": taxGroups,
+    "POST /api/bff/pos/tax/group": saveGroup,
     "POST /api/bff/pos/undo": undo,
     "GET /api/bff/pos/undo/waiting": (req, res) => asUser(req, res, POS + "/undo/waiting"),
     "GET /api/bff/pos/undo/mine": (req, res) => asUser(req, res, POS + "/undo/mine"),

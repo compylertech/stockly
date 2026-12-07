@@ -138,7 +138,7 @@ export default function PosApp({ suite }: RemoteProps) {
             ) : tab === "retail" ? (
               <Retail />
             ) : (
-              <TaxSettings />
+              <TaxSettings canEditRates={me.permissions.includes("TAX_CONFIG_READ") && me.permissions.includes("TAX_GROUP_READ")} />
             )}
           </div>
         )}

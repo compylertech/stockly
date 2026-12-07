@@ -264,3 +264,11 @@ A workspace opens on the newest 2,000 stock movements and the newest 200 audit e
 A stock item can be sold at the till as it is, such as a bottle of water: a manager opens **Retail items** in the POS, gives it a price and puts it on sale; one sale takes one displayed unit of it out of stock. Taking it off sale hides it from the till and keeps its price and its sales history, so putting it back is one click.
 
 Underneath, an item on sale is a catalogue product with the item as its one part, the same shape as a dish, so its price, tax, receipt, void, refund and offline sale are the ordinary ones and need nothing of their own. It does not wait for an approver as a recipe does (it only ever takes the item it is named after), and it is kept out of the Recipes list. The till marks it "Retail". Selling needs the stores the person works from to hold the item; one that is out of stock is refused with the usual "not enough" message.
+
+### Setting up tax rates and groups (POS)
+
+The Tax tab has a **Tax rates and groups** section for people whose role holds the ability "Set up tax rates and groups for the till" (it gives the tax module's own rights over rates and groups, and nothing of its own). It uses the tax module's own endpoints, so there is no second copy of any rate.
+
+- **Rates.** Add a rate (name, percentage, the order it is worked out in, whether it is worked out on top of the rates before it, and the dates it is in force), change one, or untick "In use" to retire it without losing it. Two rates cannot share a name. A rate keeps its code and type once made; the code is made from the name.
+- **Groups.** Make a group of rates, or change the rates in one. Which group the till uses is chosen above, as before.
+- **What a change touches.** New sales only. A sale keeps the tax it was made with, so changing or retiring a rate never moves an old sale or the tax report for it. Retiring every rate in the group the till uses is refused at the till's choice of group, and a group with nothing in force cannot be chosen.
