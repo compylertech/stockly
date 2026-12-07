@@ -272,3 +272,14 @@ The Tax tab has a **Tax rates and groups** section for people whose role holds t
 - **Rates.** Add a rate (name, percentage, the order it is worked out in, whether it is worked out on top of the rates before it, and the dates it is in force), change one, or untick "In use" to retire it without losing it. Two rates cannot share a name. A rate keeps its code and type once made; the code is made from the name.
 - **Groups.** Make a group of rates, or change the rates in one. Which group the till uses is chosen above, as before.
 - **What a change touches.** New sales only. A sale keeps the tax it was made with, so changing or retiring a rate never moves an old sale or the tax report for it. Retiring every rate in the group the till uses is refused at the till's choice of group, and a group with nothing in force cannot be chosen.
+
+## The way in
+
+**Sign-in is the first screen** (`/#/`): email or username and password, with a "Forgot password?" placeholder, on the left, and the generic hero on the right. Nothing is shown before it.
+
+- **After signing in.** The password is tried in every workspace the person's email is registered in (the server never says which ones until it has checked), and what comes back is only the workspaces they belong to, each with their role there. With one, they go straight to its Overview. With more, they choose on a "Choose a workspace" screen (card per workspace: name, template, their role there). With none, they are told they haven't been added to a workspace yet.
+- **Switching.** A person with more than one workspace has a **Switch workspace** button in the profile area at the bottom of the sidebar (and on the workspace card above it). It goes back to the picker without signing out or asking for the password again: the other workspaces' means of opening are kept in the same sealed, HttpOnly cookie (as far as its size allows; past a few, the extra ones are opened by signing in again).
+- **Create a workspace** is offered on the picker only to someone who administers a workspace, and explains that a new organisation is set up through the platform's sign-up.
+- **Demo mode** is a switch at the top right (next to "Inventory & asset control"), off by default and remembered in this browser. On, the sign-in disappears: choose a template (Hospitality or Warehouse & distribution), then a staff profile, then Continue goes to Overview with a "Demo" badge in the header. The hero follows the chosen template. Switching it off puts the demo selection away and brings the sign-in back. Signing out leaves the switch as it was.
+
+Accounts for trying the real sign-in are in `e2e/fixtures/accounts.ts` (the ones the test server's seed creates): `kofi.asante@elysium.example` belongs to one workspace; `ama.mensah@elysium.example` is General Manager at Elysium and Receiving clerk at Gryd. The password the seed gives them all is in that file; it is for the test server only.

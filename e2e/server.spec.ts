@@ -2,6 +2,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+// A real sign-in is the first screen, so these start with Demo mode off.
+test.use({ storageState: { cookies: [], origins: [] } });
+
 // Without the offline cache, so every request to the stand-in is seen.
 test.use({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
 
@@ -95,11 +98,11 @@ async function signIn(page: Page, password = "right") {
 const pages = (page: Page) => page.getByRole("navigation", { name: "Pages" });
 const riceRow = (page: Page) => page.getByRole("row", { name: /KIT-RICE/ });
 
-test("signs in from the workspace picker into the Stockly dashboard, and out again", async ({ page }) => {
+test("signs in on the first screen into the Stockly dashboard, and out again", async ({ page }) => {
   await standIn(page);
   await page.goto("/");
-  await page.getByRole("link", { name: "Sign in with a staff account" }).click();
-  await expect(page.getByRole("heading", { name: "Sign in with your staff account." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to Stockly." })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in with a staff account" })).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await signIn(page, "wrong");
   await expect(page.getByRole("alert")).toHaveText("Wrong email or password.");
@@ -122,7 +125,7 @@ test("signs in from the workspace picker into the Stockly dashboard, and out aga
 
 test("records use and asks for a write-off, retrying safely after a lost reply", async ({ page }) => {
   const sent = await standIn(page);
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await pages(page).getByRole("link", { name: "Stock" }).click();
   await expect(riceRow(page)).toContainText("24 kg");
@@ -153,7 +156,7 @@ test("records use and asks for a write-off, retrying safely after a lost reply",
 
 test("a supervisor gets Approvals and rejects with a reason", async ({ page }) => {
   const sent = await standIn(page, { permissions: SUPERVISOR, role: "STOCKLY_MGR" });
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await expect(page.getByRole("button", { name: "Record movement" })).toHaveCount(0);
   await pages(page)
@@ -176,7 +179,7 @@ test("someone with two accounts chooses the workspace, and each looks like its o
       { code: "gryd", name: "Gryd Test", template: "warehouse" },
     ],
   });
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   const choice = page.getByRole("region", { name: "Choose a workspace" });
   await expect(choice.getByRole("button", { name: "Elysium Test Hotel" })).toBeVisible();
@@ -188,7 +191,7 @@ test("someone with two accounts chooses the workspace, and each looks like its o
 
 test("says so when there is no server", async ({ page }) => {
   await page.route("**/api/bff/**", (route) => route.abort());
-  await page.goto("/#/server");
+  await page.goto("/");
   await expect(page.getByText("The server couldn't be reached.")).toBeVisible();
 });
 
@@ -215,7 +218,7 @@ test("the first administrator of a new organisation sets its workspace up", asyn
       mine: [],
     });
   });
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await expect(page.getByRole("heading", { name: "Set up your workspace." })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -225,7 +228,7 @@ test("the first administrator of a new organisation sets its workspace up", asyn
   await page.getByLabel("Organisation name").fill("Coastal Lodge");
   const plan = page.getByRole("region", { name: "What will be created" });
   await expect(plan).toContainText("Kitchen Store");
-  await page.getByText("Warehouse & distribution").click();
+  await page.getByText("Warehouse & distribution", { exact: true }).click();
   await expect(plan).toContainText("Receiving dock");
   await page.getByRole("button", { name: "Create workspace" }).click();
 
@@ -289,7 +292,7 @@ test("an administrator adds staff through HR and adds a catalogue item", async (
       mine: [],
     });
   });
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
 
   await pages(page).getByRole("link", { name: "Settings" }).click();
@@ -389,7 +392,7 @@ test("an administrator ends employment, rehires, and gives an existing account a
       mine: [],
     });
   });
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await pages(page).getByRole("link", { name: "Settings" }).click();
   await page.getByRole("tab", { name: "Staff" }).click();
@@ -498,7 +501,7 @@ test("a transfer shows as one line and can be sent back, once someone approves",
       mine: waiting,
     });
   });
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await pages(page).getByRole("link", { name: "Stock" }).click();
   await page.getByRole("tab", { name: /Movement ledger/ }).click();
@@ -569,7 +572,7 @@ test("counts a store: a draft, then a submission whose difference waits for appr
       counts,
     });
   });
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await pages(page).getByRole("link", { name: "Stock counts" }).click();
   await page.getByLabel("Rice counted").fill("6.5");
@@ -619,7 +622,7 @@ test("writes a recipe, has someone else activate it, and records a sale", async 
       recipes,
     });
   });
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await pages(page)
     .getByRole("link", { name: /Recipes/ })
@@ -636,7 +639,7 @@ test("writes a recipe, has someone else activate it, and records a sale", async 
   // Someone else, who may activate it.
   decides = true;
   await page.getByRole("button", { name: "Sign out" }).click();
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await pages(page)
     .getByRole("link", { name: /Recipes/ })
@@ -706,7 +709,7 @@ test("checks a room, which raises an issue, and resolves it with a note", async 
       },
     });
   });
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await pages(page).getByRole("link", { name: /Rooms/ }).click();
   await page
@@ -787,7 +790,7 @@ test("registers equipment, updates its condition, and asks to retire it", async 
     if (path === "equipment/status") assets[0].condition = body.condition;
     return { done: true };
   });
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await pages(page)
     .getByRole("link", { name: /Equipment|Fleet/ })
@@ -835,7 +838,7 @@ test("moves linen between states, and a write-off waits for approval", async ({ 
     ],
   };
   await standInWith(page, { linen }, ["STOCKLY_LINEN_MOVE", "STOCKLY_LINEN_RECEIVE"], sent);
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await pages(page)
     .getByRole("link", { name: /linen|pallets|returnable/i })
@@ -890,7 +893,7 @@ test("counts a linen state: a shortage is sent for approval, with the figure the
     ],
   };
   await standInWith(page, { linen }, ["INVENTORY_COUNT_SUBMIT", "STOCKLY_LINEN_MOVE"], sent);
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await pages(page).getByRole("link", { name: "Stock counts" }).click();
   await page.getByRole("tab", { name: /linen/i }).click();
@@ -939,7 +942,7 @@ test("changes the workspace name, money and wording, and what the server returns
       mine: [],
     });
   });
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await pages(page).getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("tab", { name: "General" })).toBeVisible();
@@ -1003,7 +1006,7 @@ test("adds to a list and a store, and refuses a name already there or a rename",
       mine: [],
     });
   });
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await pages(page).getByRole("link", { name: "Settings" }).click();
   await page.getByRole("tab", { name: "Places and lists" }).click();
@@ -1078,7 +1081,7 @@ test("changes what a role may do, adds one, and removes it again", async ({ page
       mine: [],
     });
   });
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await pages(page).getByRole("link", { name: "Settings" }).click();
   await page.getByRole("tab", { name: "Roles" }).click();
@@ -1136,7 +1139,7 @@ test("sets what a movement asks for, and shows the rules the server holds", asyn
       mine: [],
     });
   });
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await pages(page).getByRole("link", { name: "Settings" }).click();
   await page.getByRole("tab", { name: "Movement rules" }).click();
@@ -1208,7 +1211,7 @@ test("the ledger shows how much of the history is loaded, loads older movements,
     }
     return reply(404, { code: "NOT_FOUND", message: "No such address." });
   });
-  await page.goto("/#/server");
+  await page.goto("/");
   await signIn(page);
   await pages(page).getByRole("link", { name: "Stock", exact: true }).click();
   await page.getByRole("tab", { name: /Movement ledger/ }).click();

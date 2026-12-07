@@ -69,6 +69,6 @@ test.describe("without the offline cache", () => {
     await page.goto("/#/pos");
     await expect(page.getByRole("alert")).toContainText("POS couldn't be loaded");
     await switchApp(page, "Stockly");
-    await expect(page.getByRole("heading", { name: "Choose a workspace." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Choose a template." })).toBeVisible();
   });
 });

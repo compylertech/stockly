@@ -14,7 +14,7 @@ async function check(page: Page, where: string, found: string[]) {
 
 async function signIn(page: Page, user: string) {
   await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(() => (localStorage.clear(), localStorage.setItem("stockly-demo", "1")));
   await page.reload();
   await page.getByRole("button", { name: /Elysium/ }).click();
   await page.locator("label", { hasText: user }).click();

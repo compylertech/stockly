@@ -5,7 +5,7 @@ import { externalChange, lastWorkspace, loadIndex, loadState, rememberWorkspace,
 import { newWorkspace, resetToSample, type NewWorkspace } from "./workspace";
 import { type WorkspaceRef } from "../templates";
 import { serverActions } from "../server/actions";
-import { server, type HistoryWindow } from "../server/api";
+import { server, type HistoryWindow, type WorkspaceChoice } from "../server/api";
 import { needsSetUp, serverState, type ServerState } from "../server/workspace";
 
 /** Set while this tab is signed in to the server, so a reload goes back there. */
@@ -23,6 +23,24 @@ const setFlag = (on: boolean) => {
     else sessionStorage.removeItem(SERVER_FLAG);
   } catch {
     // Without storage a reload simply asks to sign in again.
+  }
+};
+
+/** Whether the entry screen is in Demo mode: kept across reloads, and across signing out. */
+const DEMO_KEY = "stockly-demo";
+const demoOn = () => {
+  try {
+    return localStorage.getItem(DEMO_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const rememberDemo = (on: boolean) => {
+  try {
+    if (on) localStorage.setItem(DEMO_KEY, "1");
+    else localStorage.removeItem(DEMO_KEY);
+  } catch {
+    // Without storage the switch simply starts off again after a reload.
   }
 };
 
@@ -47,6 +65,13 @@ interface Store {
   restoring: boolean;
   /** Open the signed-in person's workspace from the server, unless they first need to set it up. */
   connectServer(): Promise<"open" | "setup">;
+  /** Demo mode: the demo workspaces and their staff profiles, instead of signing in to a real one. */
+  demo: boolean;
+  setDemo(on: boolean): void;
+  /** The workspaces the signed-in person belongs to. Empty in a demo. */
+  serverWorkspaces: WorkspaceChoice[];
+  /** Move to another of their workspaces without signing out. */
+  switchWorkspace(code: string): Promise<void>;
   /** How much of the server's history is loaded, against how much there is in the stretch asked for. Null in a demo. */
   history: ServerState["history"] | null;
   historyLoading: boolean;
@@ -214,6 +239,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     await loadHistory({ ...window_.current, limit });
   }, [loadHistory]);
 
+  const switchWorkspace = useCallback(
+    async (code: string) => {
+      await server.switchTo(code);
+      // The history window belonged to the workspace left.
+      window_.current = {};
+      await connectServer();
+    },
+    [connectServer],
+  );
+
+  const [demo, setDemoState] = useState(demoOn);
+
   const disconnect = useCallback(() => {
     latest.current = null;
     window_.current = {};
@@ -226,6 +263,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => serverActions({ current: () => latest.current!, refresh: async () => void (await connectServer()), ended: disconnect }),
     [connectServer, disconnect],
   );
+
+  // Demo mode is off: a demo workspace left open from an earlier visit must not stand in for a sign-in.
+  useEffect(() => {
+    if (!demoOn() && !flagged() && current.current) leaveWorkspace();
+    // Only on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!flagged()) return;
@@ -254,6 +298,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         restoring,
         departmentIds: remote?.departmentIds ?? {},
         connectServer,
+        demo,
+        // Switching it off puts any demo selection away; switching it on leaves a real sign-in as it is.
+        setDemo: (on: boolean) => {
+          rememberDemo(on);
+          setDemoState(on);
+          if (!on && !remote && current.current) leaveWorkspace();
+        },
+        serverWorkspaces: remote?.workspaces ?? [],
+        switchWorkspace,
         history: remote?.history ?? null,
         historyLoading,
         loadHistory,

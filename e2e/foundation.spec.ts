@@ -27,7 +27,7 @@ const SIDEBARS: Record<string, string[]> = {
 
 async function sidebar(page: Page, workspace: string, user: string) {
   await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(() => (localStorage.clear(), localStorage.setItem("stockly-demo", "1")));
   await page.reload();
   await page.getByRole("button", { name: new RegExp(workspace) }).click();
   await page.locator("label", { hasText: user }).click();

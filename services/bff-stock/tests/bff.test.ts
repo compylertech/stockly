@@ -29,16 +29,24 @@ const core: typeof fetch = async (input, init) => {
     return ok({ tenants: codes.map((tenantCode) => ({ tenantCode, tenantName: tenantCode.toUpperCase(), tenantId: "t", firstName: "X" })) });
   }
   if (path.endsWith("/auth/login"))
-    return sent.password === "right" || sent.password === "auditor"
-      ? ok({ accessToken: sent.password === "auditor" ? "A9" : "A1", refreshToken: "R1", expiresIn: 3600 })
+    return sent.password === "right" || sent.password === "auditor" || (sent.password === "depotonly" && headers["x-tenant-id"] === "depot")
+      ? ok({
+          accessToken: sent.email.startsWith("plain") ? "AP" : sent.password === "auditor" ? "A9" : "A1",
+          refreshToken: headers["x-tenant-id"] === "depot" ? "R-depot" : "R1",
+          expiresIn: 3600,
+        })
       : fail(401, sent.password === "locked" ? "ACCOUNT_LOCKED" : "BAD_CREDENTIALS");
   if (path.endsWith("/credentials/reset-password")) return recorded.push(sent), sent.resetToken === "good" ? ok(null) : fail(400, "INVALID_TOKEN");
   if (path.endsWith("/auth/refresh"))
-    return sent.refreshToken === "R1" ? ok({ accessToken: (accessGood = "A2"), expiresIn: 3600 }) : fail(401, "TOKEN_REVOKED");
+    return sent.refreshToken === "R1" || sent.refreshToken === "R-depot" ? ok({ accessToken: (accessGood = "A2"), expiresIn: 3600 }) : fail(401, "TOKEN_REVOKED");
   if (path.endsWith("/auth/logout")) return ok(null);
-  if (token !== accessGood) return fail(401, "UNAUTHORIZED");
+  if (token !== accessGood && token !== "AP") return fail(401, "UNAUTHORIZED");
   if (path.endsWith("/workspace/stockly")) {
-    if (init?.method !== "POST") return ok({ name: "The Hotel" });
+    if (init?.method !== "POST")
+      return ok({
+        name: headers["x-tenant-id"] === "depot" ? "The Depot" : "The Hotel",
+        template: headers["x-tenant-id"] === "depot" ? "warehouse" : "hospitality",
+      });
     recorded.push(sent);
     return sent.name === "Taken" ? fail(400, "ALREADY_SET_UP") : new Response(null, { status: 204 });
   }
@@ -51,7 +59,12 @@ const core: typeof fetch = async (input, init) => {
   }
   if (path.includes("/inventory/items")) return recorded.push({ method: init?.method, ...sent }), ok({ id: "i" });
   if (path.endsWith("/auth/me"))
-    return ok({ name: "Esi", permissions: token === "A9" ? ["INVENTORY_WRITEOFF_REQUEST", "AUDIT_EVENT_READ"] : ["INVENTORY_WRITEOFF_REQUEST"] });
+    return ok({
+      name: "Esi",
+      roles: token === "AP" ? ["AUTH_REGULAR_USER"] : headers["x-tenant-id"] === "depot" ? ["STOCKLY_SUP"] : ["STOCKLY_KITCHEN"],
+      roleLabels: token === "AP" ? ["Regular user"] : headers["x-tenant-id"] === "depot" ? ["Supervisor"] : ["Kitchen cook"],
+      permissions: token === "A9" ? ["INVENTORY_WRITEOFF_REQUEST", "AUDIT_EVENT_READ"] : ["INVENTORY_WRITEOFF_REQUEST"],
+    });
   if (path.endsWith("/stock/snapshot"))
     return token === "A1" || token === "A9" ? ok({ items: [{ sku: "R" }], movements: [], movementsTotal: 7 }) : fail(403, "ACCESS_DENIED");
   if (path === "/api/v1/audit") {
@@ -195,24 +208,86 @@ describe("sign-in", () => {
     expect(calls[1]).toMatchObject({ path: "/api/v1/auth/login", tenant: "hotel" });
   });
 
-  it("asks which organisation when there are several, and signs in only there", async () => {
+  it("verifies the password everywhere, offers only the workspaces the person belongs to with their role, and signs in to the one chosen", async () => {
     const asked = await post("/api/bff/sign-in", { email: "ama@example.invalid", password: "right" });
     expect(await asked.json()).toEqual({
       choose: [
-        { code: "hotel", name: "HOTEL" },
-        { code: "depot", name: "DEPOT" },
+        { code: "hotel", name: "The Hotel", template: "hospitality", role: "Kitchen cook" },
+        { code: "depot", name: "The Depot", template: "warehouse", role: "Supervisor" },
       ],
     });
+    // Nobody is signed in yet, but the password was tried in both, so a wrong one is refused before anything is shown.
     expect(asked.headers.get("set-cookie")).toBeNull();
-    expect(calls.map((c) => c.path)).not.toContain("/api/v1/auth/login");
+    expect(
+      calls
+        .filter((c) => c.path === "/api/v1/auth/login")
+        .map((c) => c.tenant)
+        .sort(),
+    ).toEqual(["depot", "hotel"]);
 
     const chosen = await post("/api/bff/sign-in", { email: "ama@example.invalid", password: "right", organisation: "depot" });
-    const workspace = await (await fetch(base + "/api/bff/workspace", { headers: { cookie: cookieOf(chosen) } })).json();
-    expect(workspace).toMatchObject({ organisation: "depot", settings: { name: "The Hotel" } });
-    expect(calls.filter((c) => c.token).every((c) => c.tenant === "depot")).toBe(true);
+    const signedIn = await chosen.json();
+    expect(signedIn.workspaces).toEqual([
+      { code: "depot", name: "The Depot", template: "warehouse", role: "Supervisor", active: true },
+      { code: "hotel", name: "The Hotel", template: "hospitality", role: "Kitchen cook", active: false },
+    ]);
+    // The other one's means of opening is in the sealed cookie, never in what the page is told.
+    expect(JSON.stringify(signedIn)).not.toMatch(/R-hotel|R-depot|refresh/);
+    const jar = cookieOf(chosen);
+    const workspace = await (await fetch(base + "/api/bff/workspace", { headers: { cookie: jar } })).json();
+    expect(workspace).toMatchObject({ organisation: "depot", settings: { name: "The Depot" } });
 
     const other = await post("/api/bff/sign-in", { email: "ama@example.invalid", password: "right", organisation: "default" });
     expect(other.status).toBe(401);
+  });
+
+  it("shows a wrong password nothing, and a person who belongs nowhere an empty list", async () => {
+    const wrong = await post("/api/bff/sign-in", { email: "ama@example.invalid", password: "wrong" });
+    expect([wrong.status, (await wrong.json()).code]).toEqual([401, "BAD_CREDENTIALS"]);
+    expect(wrong.headers.get("set-cookie")).toBeNull();
+
+    const nowhere = await post("/api/bff/sign-in", { email: "plain@example.invalid", password: "right" });
+    expect(await nowhere.json()).toEqual({ choose: [] });
+    expect(nowhere.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("goes straight in when the password works in one workspace only, and so offers no other", async () => {
+    const only = await post("/api/bff/sign-in", { email: "ama@example.invalid", password: "depotonly" });
+    const body = await only.json();
+    expect(body.workspaces).toEqual([{ code: "depot", name: "The Depot", template: "warehouse", role: "Supervisor", active: true }]);
+    expect(only.headers.get("set-cookie")).not.toBeNull();
+  });
+
+  it("lists the person's workspaces and switches between them without asking for the password again", async () => {
+    const signedIn = await post("/api/bff/sign-in", { email: "ama@example.invalid", password: "right", organisation: "depot" });
+    const jar = cookieOf(signedIn);
+    const listed = await (await fetch(base + "/api/bff/workspaces", { headers: { cookie: jar, origin: base } })).json();
+    expect(listed.active).toBe("depot");
+    expect(listed.workspaces.map((w: any) => [w.code, w.active])).toEqual([
+      ["depot", true],
+      ["hotel", false],
+    ]);
+
+    const before = calls.length;
+    const moved = await post("/api/bff/switch", { organisation: "hotel" }, { cookie: jar });
+    const body = await moved.json();
+    expect(moved.status).toBe(200);
+    expect(body.workspaces.map((w: any) => [w.code, w.active])).toEqual([
+      ["hotel", true],
+      ["depot", false],
+    ]);
+    // No password was sent: the other workspace's refresh token was used.
+    expect(calls.slice(before).map((c) => c.path)).toContain("/api/v1/auth/refresh");
+    expect(calls.slice(before).map((c) => c.path)).not.toContain("/api/v1/auth/login");
+    const there = await (await fetch(base + "/api/bff/workspace", { headers: { cookie: cookieOf(moved) } })).json();
+    expect(there).toMatchObject({ organisation: "hotel", settings: { name: "The Hotel" } });
+
+    // Back again: what was left became one of the others.
+    const back = await post("/api/bff/switch", { organisation: "depot" }, { cookie: cookieOf(moved) });
+    expect(back.status).toBe(200);
+    expect((await post("/api/bff/switch", { organisation: "nowhere" }, { cookie: cookieOf(back) })).status).toBe(409);
+    expect((await post("/api/bff/switch", { organisation: "hotel" }, { cookie: "stk_session=forged" })).status).toBe(401);
+    expect((await post("/api/bff/switch", { organisation: "hotel" }, { cookie: cookieOf(moved), origin: "http://evil.example" })).status).toBe(403);
   });
 
   it("uses the configured organisation for someone the directory doesn't list", async () => {

@@ -66,7 +66,7 @@ test("a workspace of your own has no Switch to", async ({ page }) => {
   await page.getByRole("button", { name: /Elysium/ }).click();
   await signIn(page, "Efua Sarpong");
   await page.getByRole("button", { name: "Sign out" }).click();
-  await page.getByRole("button", { name: "All workspaces" }).click();
+  await page.getByRole("button", { name: "Back to templates" }).click();
   await page.getByRole("button", { name: "Create a workspace" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Organisation name").fill("Harbour Inn");

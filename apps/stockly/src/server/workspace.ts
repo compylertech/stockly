@@ -20,7 +20,7 @@ import {
   type Role,
   type WorkspaceState,
 } from "../lib/domain";
-import { type ServerWorkspace, type WriteOff } from "./api";
+import { type ServerWorkspace, type WorkspaceChoice, type WriteOff } from "./api";
 
 // How the server marks what made a movement when it wasn't plain use or receipt.
 const WRITE_OFF = "Write-off: ";
@@ -88,6 +88,8 @@ export interface ServerState {
   departmentIds: Record<string, string>;
   /** How much of the history came with it, against how much there is: a screen says so when it shows part. */
   history: { movements: number; movementsTotal: number; audit: number; auditTotal: number };
+  /** Every workspace the person belongs to, the open one marked. */
+  workspaces: WorkspaceChoice[];
 }
 
 /** Whether this person is the one to set the workspace up: nobody has yet, and they may do each part of it. */
@@ -233,13 +235,15 @@ export function serverState(data: ServerWorkspace): ServerState {
         ? REVERSAL_TYPE.key
         : w.reference
           ? "adjust"
-          : w.kind === "RECEIVE"
-            ? types.receive.key
-            : w.kind === "USE"
-              ? types.use.key
-              : w.kind === "RETURN"
-                ? types.ret.key
-                : types.writeOff.key,
+          : w.kind === "TRANSFER"
+            ? types.transfer.key
+            : w.kind === "RECEIVE"
+              ? types.receive.key
+              : w.kind === "USE"
+                ? types.use.key
+                : w.kind === "RETURN"
+                  ? types.ret.key
+                  : types.writeOff.key,
       ref: w.reference ?? "",
       qty: amount(w.itemId, w.quantity),
       from: w.locationId ?? "",
@@ -472,7 +476,7 @@ export function serverState(data: ServerWorkspace): ServerState {
             ...t,
             label: rule?.label || t.label,
             reason: rule?.reason ?? t.reason,
-            approval: name === "transfer" ? undefined : (rule?.approval ?? undefined),
+            approval: rule?.approval ?? undefined,
           };
         })
         .sort((x, y) => Number(role.perms.includes(y.perm)) - Number(role.perms.includes(x.perm))),
@@ -500,6 +504,7 @@ export function serverState(data: ServerWorkspace): ServerState {
     state,
     factors,
     departmentIds: Object.fromEntries(data.departments.map((d) => [d.name, d.id])),
+    workspaces: data.workspaces ?? [],
     history: {
       movements: data.movements.length,
       movementsTotal: Math.max(data.movementsTotal ?? 0, data.movements.length),

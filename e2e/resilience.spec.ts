@@ -6,7 +6,7 @@ test.use({ viewport: { width: 1440, height: 900 } });
 async function signIn(page: Page, user: string) {
   await page.goto("/");
   // The app loads after the page does, so wait for it before looking.
-  await expect(page.getByRole("heading", { name: /Choose a workspace|Sign in to your workspace/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Choose a template|Sign in to your workspace/ })).toBeVisible();
   if (await page.getByRole("button", { name: /Elysium/ }).isVisible()) await page.getByRole("button", { name: /Elysium/ }).click();
   await page.locator("label", { hasText: user }).click();
   await page.getByRole("button", { name: "Continue" }).click();

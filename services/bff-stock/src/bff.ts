@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 // The Stockly screens' own server. It signs people in against the core API and fetches what a screen needs.
 // It holds no rules: what someone may see or do is decided by the core API on every call.
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { cookie, open, readCookie, seal, type Session } from "./session.ts";
+import { cookie, open, readCookie, seal, type Session, type Workspace } from "./session.ts";
 
 export interface Config {
   backendUrl: string;
@@ -181,8 +181,19 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     ends,
   });
 
+  /** A cookie holds about 4 KB. The active workspace always fits; the others are dropped, last first, until it all does. */
+  const COOKIE_LIMIT = 3600;
+  function fit(session: Session): Session {
+    let next = session;
+    const codes = Object.keys(next.others ?? {});
+    while (seal(next, config.secret).length > COOKIE_LIMIT && codes.length) {
+      const { [codes.pop()!]: _dropped, ...rest } = next.others!;
+      next = { ...next, others: rest };
+    }
+    return next;
+  }
   const setSession = (res: ServerResponse, session: Session) =>
-    res.setHeader("set-cookie", cookie(seal(session, config.secret), Math.max(0, Math.floor((session.ends - now()) / 1000)), config.secureCookie));
+    res.setHeader("set-cookie", cookie(seal(fit(session), config.secret), Math.max(0, Math.floor((session.ends - now()) / 1000)), config.secureCookie));
   const clearSession = (res: ServerResponse) => res.setHeader("set-cookie", cookie("", 0, config.secureCookie));
 
   async function refresh(res: ServerResponse, session: Session): Promise<Session> {
@@ -192,7 +203,11 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       clearSession(res);
       throw signedOut();
     }
-    const next = toSession({ ...reply.data, refreshToken: reply.data.refreshToken ?? session.refresh }, session.ends, session.tenant);
+    const next = {
+      ...toSession({ ...reply.data, refreshToken: reply.data.refreshToken ?? session.refresh }, session.ends, session.tenant),
+      workspace: session.workspace,
+      others: session.others,
+    };
     setSession(res, next);
     return next;
   }
@@ -269,6 +284,21 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return ((reply.status === 200 && reply.data?.tenants) || []).map((t: any) => ({ code: String(t.tenantCode), name: String(t.tenantName) }));
   }
 
+  /** The workspaces a person belongs to are those where they hold a Stockly role, or administer the organisation. */
+  const belongs = (me: any) => (me.roles ?? []).some((r: string) => r.startsWith("STOCKLY_") || r === "ADMIN");
+  const roleName = (me: any): string => {
+    const names: string[] = me.roles ?? [];
+    const labels: string[] = me.roleLabels ?? names;
+    const at = names.findIndex((r) => r.startsWith("STOCKLY_"));
+    if (at >= 0) return labels[at] ?? names[at];
+    return names.includes("ADMIN") ? "Administrator" : (labels[0] ?? "");
+  };
+
+  /**
+   * Signing in. The password is tried in every organisation the email is registered in, and what comes back is only the workspaces
+   * the person belongs to, with their role in each. With one, they are signed in to it. With more, they say which (a second call
+   * with `organisation`) and every other one is kept in the cookie so they can switch without signing in again.
+   */
   async function signIn(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
     const key = address(req);
@@ -278,26 +308,95 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       throw new Refusal(400, "BAD_REQUEST", "Enter your email and password.");
 
     const listed = await organisations(email.trim());
-    // With more than one account the person says which; the password is tried only there, so a different password
-    // elsewhere never counts against that account.
-    if (listed.length > 1 && !organisation) return { choose: listed };
-    const codes = listed.length ? listed.map((o) => o.code) : [config.tenant];
-    const tenant = organisation === undefined ? codes[0] : codes.find((code) => code === organisation);
-    if (!tenant) throw new Refusal(401, "BAD_CREDENTIALS", SIGN_IN_REFUSALS.BAD_CREDENTIALS);
+    const known = listed.length ? listed : [{ code: config.tenant, name: config.tenant }];
+    if (organisation !== undefined && !known.some((o) => o.code === organisation)) throw new Refusal(401, "BAD_CREDENTIALS", SIGN_IN_REFUSALS.BAD_CREDENTIALS);
 
-    const reply = await core("POST", "/api/v1/auth/login", { tenant, body: { email: email.trim(), password } });
-    if (reply.status !== 200 || !reply.data?.accessToken) {
-      const message = SIGN_IN_REFUSALS[reply.code ?? ""];
-      if (!message) throw unavailable();
+    const tries = await Promise.all(
+      known.map(async (o) => ({ o, reply: await core("POST", "/api/v1/auth/login", { tenant: o.code, body: { email: email.trim(), password } }) })),
+    );
+    const worked = tries.filter((t) => t.reply.status === 200 && t.reply.data?.accessToken);
+    if (!worked.length) {
+      // Locked says more than wrong; anything the core could not answer is unavailable rather than a wrong password.
+      const refused = tries.map((t) => t.reply.code ?? "").filter((code) => SIGN_IN_REFUSALS[code]);
+      if (!refused.length) throw unavailable();
+      const code = refused.find((c) => c !== "BAD_CREDENTIALS") ?? "BAD_CREDENTIALS";
       failures.set(key, [...recentFailures(key), now()]);
-      throw new Refusal(401, reply.code!, message);
+      throw new Refusal(401, code, SIGN_IN_REFUSALS[code]);
     }
     failures.delete(key);
-    const session = toSession(reply.data, now() + config.sessionHours * 3600_000, tenant);
-    const me = await core("GET", "/api/v1/workflows/auth/me", { tenant, token: session.access });
-    if (me.status !== 200) throw unavailable();
+
+    // Who they are in each, and what that workspace is called.
+    const found = await Promise.all(
+      worked.map(async ({ o, reply }) => {
+        const access = reply.data.accessToken;
+        const [me, settings] = await Promise.all([
+          core("GET", "/api/v1/workflows/auth/me", { tenant: o.code, token: access }),
+          core("GET", "/api/v1/workflows/workspace/stockly", { tenant: o.code, token: access }),
+        ]);
+        return { o, data: reply.data, me: me.status === 200 ? me.data : null, settings: settings.status === 200 ? (settings.data ?? {}) : {} };
+      }),
+    );
+    const mine = found.filter((f) => f.me && belongs(f.me));
+    const describe = (f: (typeof found)[number]): Workspace => ({
+      code: f.o.code,
+      name: f.settings.name || f.o.name,
+      template: f.settings.template ?? null,
+      role: roleName(f.me),
+    });
+    if (!mine.length) return { choose: [] };
+    const chosen = organisation === undefined ? (mine.length === 1 ? mine[0] : null) : mine.find((f) => f.o.code === organisation);
+    if (!chosen) {
+      if (organisation !== undefined) return { choose: mine.map(describe) };
+      return { choose: mine.map(describe) };
+    }
+    const ends = now() + config.sessionHours * 3600_000;
+    const session: Session = {
+      ...toSession(chosen.data, ends, chosen.o.code),
+      workspace: describe(chosen),
+      others: Object.fromEntries(mine.filter((f) => f !== chosen).map((f) => [f.o.code, { ...describe(f), refresh: f.data.refreshToken }])),
+    };
     setSession(res, session);
-    return me.data;
+    return { ...chosen.me, workspaces: workspacesOf(session) };
+  }
+
+  /** The active workspace and the others the person can switch to. */
+  const workspacesOf = (session: Session) => [
+    ...(session.workspace ? [{ ...session.workspace, active: true }] : []),
+    ...Object.values(session.others ?? {}).map(({ refresh: _refresh, ...w }) => ({ ...w, active: false })),
+  ];
+
+  async function workspaces(req: IncomingMessage) {
+    const session = sessionOf(req);
+    return { active: session.tenant, workspaces: workspacesOf(session) };
+  }
+
+  /** Moving to another of the person's workspaces without signing out: the one left becomes one of the others. */
+  async function switchTo(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { organisation } = (await body(req)) ?? {};
+    if (typeof organisation !== "string" || !organisation) throw unreadable();
+    const session = sessionOf(req);
+    const target = session.others?.[organisation];
+    if (!target) throw new Refusal(409, "NOT_YOUR_WORKSPACE", "That isn't one of your workspaces here. Sign in again to open it.");
+    const reply = await core("POST", "/api/v1/auth/refresh", { tenant: organisation, body: { refreshToken: target.refresh } });
+    if (reply.status >= 500) throw unavailable();
+    const { [organisation]: opened, ...rest } = session.others!;
+    if (reply.status !== 200 || !reply.data?.accessToken) {
+      // Its access has lapsed: it is dropped, and the person signs in again to get it back.
+      setSession(res, { ...session, others: rest });
+      throw new Refusal(409, "SIGN_IN_AGAIN", "Your access to that workspace has run out. Sign in again to open it.");
+    }
+    const me = await core("GET", "/api/v1/workflows/auth/me", { tenant: organisation, token: reply.data.accessToken });
+    if (me.status !== 200) throw unavailable();
+    const { refresh: _kept, ...describe } = opened;
+    const leaving = session.workspace ? { [session.tenant]: { ...session.workspace, refresh: session.refresh } } : {};
+    const next: Session = {
+      ...toSession({ ...reply.data, refreshToken: reply.data.refreshToken ?? target.refresh }, session.ends, organisation),
+      workspace: describe,
+      others: { ...rest, ...leaving },
+    };
+    setSession(res, next);
+    return { ...me.data, workspaces: workspacesOf(next) };
   }
 
   async function signOut(req: IncomingMessage, res: ServerResponse) {
@@ -397,6 +496,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     ]);
     return {
       organisation: sessionOf(req).tenant,
+      workspaces: workspacesOf(sessionOf(req)),
       settings,
       me,
       ...snapshot,
@@ -1099,6 +1199,8 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/health": async () => ({ ok: true }),
     "POST /api/bff/sign-in": signIn,
     "POST /api/bff/sign-out": signOut,
+    "GET /api/bff/workspaces": workspaces,
+    "POST /api/bff/switch": switchTo,
     "GET /api/bff/me": (req, res) => asUser(req, res, "/api/v1/workflows/auth/me"),
     "GET /api/bff/workspace": workspace,
     "POST /api/bff/workspace-setup": setUp,

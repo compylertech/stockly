@@ -1,7 +1,23 @@
 // The sign-in tokens travel only inside an encrypted, HttpOnly cookie: scripts on the page never see them.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
+/** A workspace the person belongs to: what the picker shows. */
+export interface Workspace {
+  code: string;
+  name: string;
+  template: string | null;
+  /** Their role there, as people say it. */
+  role: string;
+}
+
 export interface Session {
+  /** The active workspace, as the picker shows it. */
+  workspace?: Workspace;
+  /**
+   * The person's other workspaces, with the means to open them without asking for the password again. Kept as small as can be: the
+   * cookie has a size limit, so past a few the later ones are left out and are opened by signing in again.
+   */
+  others?: Record<string, Workspace & { refresh: string }>;
   access: string;
   refresh: string;
   /** When the access token needs replacing (ms). */

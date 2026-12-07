@@ -15,7 +15,6 @@ import { Stock } from "./pages/stock/Stock";
 import { Settings } from "./pages/settings/Settings";
 import { SignIn } from "./pages/SignIn";
 import { SetPassword, invitationIn } from "./server/SetPassword";
-import { ServerPage } from "./server/ServerPage";
 
 const PAGES: [Page, ReactNode][] = [
   ["dashboard", <Overview />],
@@ -51,7 +50,8 @@ export function App() {
   return (
     <Routes>
       <Route path="/" element={<SignIn />} />
-      <Route path="/server" element={<ServerPage />} />
+      {/* Signing in to a real account is now the first screen. */}
+      <Route path="/server" element={<Navigate to="/" replace />} />
       {PAGES.map(([page, element]) => (
         <Route key={page} path={`/app/${page}`} element={<Guard page={page}>{element}</Guard>} />
       ))}

@@ -244,6 +244,8 @@ export interface HistoryWindow {
 }
 
 export interface ServerWorkspace {
+  /** The person's workspaces, the open one marked. */
+  workspaces?: WorkspaceChoice[];
   /** How many movements there are in all in the stretch asked for, however many came back. */
   movementsTotal?: number;
   /** How many audit entries there are in all in the stretch asked for. */
@@ -321,7 +323,16 @@ export interface WriteOff {
   /** The stock count a difference came from. */
   reference?: string | null;
   /** What was asked, for a movement: RECEIVE, USE, RETURN or WRITE_OFF. */
-  kind?: "RECEIVE" | "USE" | "RETURN" | "WRITE_OFF";
+  kind?: "RECEIVE" | "USE" | "RETURN" | "WRITE_OFF" | "TRANSFER";
+}
+
+/** A workspace the person belongs to, with their role in it. `active` marks the one they are in. */
+export interface WorkspaceChoice {
+  code: string;
+  name: string;
+  template: string | null;
+  role: string;
+  active?: boolean;
 }
 
 export interface Organisation {
@@ -369,7 +380,10 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 export const server = {
   me: () => call<Me>("me"),
   /** Someone with accounts in several organisations is first asked which. */
-  signIn: (email: string, password: string, organisation?: string) => call<Me | { choose: Organisation[] }>("sign-in", { email, password, organisation }),
+  signIn: (email: string, password: string, organisation?: string) =>
+    call<(Me & { workspaces: WorkspaceChoice[] }) | { choose: WorkspaceChoice[] }>("sign-in", { email, password, organisation }),
+  workspaces: () => call<{ active: string; workspaces: WorkspaceChoice[] }>("workspaces"),
+  switchTo: (organisation: string) => call<Me & { workspaces: WorkspaceChoice[] }>("switch", { organisation }),
   signOut: () => call<{ signedOut: boolean }>("sign-out", {}),
   /** The workspace, with the movements and audit entries of a stretch of history when one is asked for (instants in ms; `limit` movements at most). */
   workspace: (window: HistoryWindow = {}) => {

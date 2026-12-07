@@ -81,8 +81,10 @@ let railCollapsed = false;
 
 function Sidebar({ drawerOpen, onCloseDrawer }: { drawerOpen: boolean; onCloseDrawer: () => void }) {
   const { s, me, a, L, role } = useWs();
-  const { leaveWorkspace } = useStore();
+  const { leaveWorkspace, onServer, serverWorkspaces } = useStore();
   const navigate = useNavigate();
+  // A signed-in person with more than one workspace can move between them without signing out.
+  const mayMove = onServer && serverWorkspaces.length > 1;
   const [collapsed, setCollapsed] = useState(railCollapsed);
   const collapse = (next: boolean) => {
     railCollapsed = next;
@@ -155,11 +157,12 @@ function Sidebar({ drawerOpen, onCloseDrawer }: { drawerOpen: boolean; onCloseDr
         <button
           type="button"
           onClick={() => {
+            if (onServer) return mayMove ? navigate("/?switch=1") : undefined;
             leaveWorkspace();
             navigate("/");
           }}
-          title="Switch workspace"
-          aria-label={`Switch workspace (${s.cfg.name})`}
+          title={onServer && !mayMove ? s.cfg.name : "Switch workspace"}
+          aria-label={onServer && !mayMove ? s.cfg.name : `Switch workspace (${s.cfg.name})`}
           className={cx(
             "mx-3 mt-3 flex items-center gap-2.5 rounded-lg border border-border bg-[#FCFCFD] px-2.5 py-2 text-left hover:border-[#CBD5E1]",
             collapsed && "lg:mx-2 lg:justify-center lg:px-0",
@@ -170,7 +173,7 @@ function Sidebar({ drawerOpen, onCloseDrawer }: { drawerOpen: boolean; onCloseDr
             <span className="block truncate text-[13px] font-medium text-foreground">{s.cfg.name}</span>
             <span className="block truncate text-[11px] text-muted-foreground">{s.cfg.industry}</span>
           </span>
-          <ArrowLeftRight className={cx("h-3.5 w-3.5 shrink-0 text-muted-foreground", hideWhenCollapsed)} />
+          {(!onServer || mayMove) && <ArrowLeftRight className={cx("h-3.5 w-3.5 shrink-0 text-muted-foreground", hideWhenCollapsed)} />}
         </button>
 
         <nav aria-label="Pages" className="flex-1 overflow-y-auto px-3 pb-4">
@@ -223,6 +226,17 @@ function Sidebar({ drawerOpen, onCloseDrawer }: { drawerOpen: boolean; onCloseDr
             <div className="truncate text-sm font-medium text-foreground">{me.name}</div>
             <div className="truncate text-xs text-muted-foreground">{role.label}</div>
           </div>
+          {mayMove && (
+            <button
+              type="button"
+              onClick={() => navigate("/?switch=1")}
+              className="shrink-0 rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+              aria-label="Switch workspace"
+              title="Switch workspace"
+            >
+              <Repeat className="h-4 w-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -243,6 +257,7 @@ function Sidebar({ drawerOpen, onCloseDrawer }: { drawerOpen: boolean; onCloseDr
 
 function TopBar({ title, eyebrow, onMenu }: { title: string; eyebrow?: string; onMenu: () => void }) {
   const { s, me, can } = useWs();
+  const { onServer } = useStore();
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
@@ -272,6 +287,8 @@ function TopBar({ title, eyebrow, onMenu }: { title: string; eyebrow?: string; o
           <h1 className="font-display truncate text-lg leading-tight text-foreground">{title}</h1>
           {eyebrow && <div className="eyebrow hidden truncate sm:block">{eyebrow}</div>}
         </div>
+        {/* A demo session is not a real account, and the header says so. */}
+        {!onServer && <Pill tone="warning">Demo</Pill>}
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-3">
         <span className="hidden text-xs text-muted-foreground xl:inline">
