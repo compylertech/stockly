@@ -125,6 +125,11 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...sent });
     return sent.group === "empty" ? fail(400, "TAX_GROUP_EMPTY") : new Response(null, { status: 204 });
   }
+  if (path.includes("/admin/payment-providers/paystack")) {
+    if (init?.method === "GET") return ok({ keysInUse: "PLATFORM", activeMode: null, credentials: [] });
+    recorded.push({ method: init?.method, url: path, ...sent });
+    return ok({ keysInUse: "TENANT", activeMode: "TEST", credentials: [] });
+  }
   if (path.includes("/workflows/pos/floor") || path.endsWith("/workflows/pos/tabs") || path.includes("/workflows/pos/tabs/")) {
     if (init?.method === "GET") return ok(path.endsWith("/bill") ? { tabId: "tab1", shares: [] } : path.includes("/tabs") ? (path.endsWith("/tabs") ? [] : { id: "tab1", lines: [] }) : { areas: [], kpis: {} });
     recorded.push({ method: init?.method, url: path, ...sent });
@@ -843,6 +848,36 @@ describe("a session", () => {
       ["pay", { id, payer: 1, method: "MOBILE_MONEY", reference: "024", network: "ORANGE" }],
       ["otp", { id, paymentId: line, otp: "not a code!" }],
       ["check", { id, paymentId: "x" }],
+    ] as const) {
+      expect((await send(bad[0], bad[1])).status).toBe(400);
+    }
+  });
+
+  it("sets the workspace's Paystack keys, matching each to its mode, and tells where Paystack should post", async () => {
+    const jar = cookieOf(await signIn());
+    const send = (action: string, body: unknown) => post("/api/bff/payments/" + action, body, { cookie: jar });
+    const read = await (await fetch(base + "/api/bff/payments", { headers: { cookie: jar, origin: base } })).json();
+    expect(read).toMatchObject({ keysInUse: "PLATFORM" });
+    expect(read.webhookUrl).toMatch(/\/api\/v1\/webhooks\/paystack$/);
+    const keys = { mode: "TEST", publicKey: "pk_test_abcdef123456", secretKey: "sk_test_abcdef123456", junk: 1 };
+    expect((await send("save", { ...keys, activate: true })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "PUT", url: "/api/v1/admin/payment-providers/paystack/credentials/TEST", publicKey: "pk_test_abcdef123456", secretKey: "sk_test_abcdef123456", activate: true });
+    expect((await send("activate", { mode: "LIVE" })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ method: "POST", url: "/api/v1/admin/payment-providers/paystack/credentials/LIVE/activate" });
+    expect((await send("test", { mode: "TEST" })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ url: "/api/v1/admin/payment-providers/paystack/credentials/TEST/test" });
+    expect((await send("remove", { mode: "TEST" })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ method: "DELETE", url: "/api/v1/admin/payment-providers/paystack/credentials/TEST" });
+    expect((await send("deactivate", {})).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ url: "/api/v1/admin/payment-providers/paystack/deactivate" });
+    for (const bad of [
+      ["save", { mode: "TEST", publicKey: "pk_live_abcdef123456", secretKey: "sk_test_abcdef123456" }],
+      ["save", { mode: "LIVE", publicKey: "pk_live_abcdef123456", secretKey: "sk_test_abcdef123456" }],
+      ["save", { mode: "TEST", publicKey: "pk_test_ abc", secretKey: "sk_test_abcdef123456" }],
+      ["save", { mode: "TEST", publicKey: "pk_test_abcdef123456", secretKey: "" }],
+      ["save", { mode: "TEST", publicKey: "pk_test_abcdef123456", secretKey: "sk_test_abcdef123456", activate: "yes" }],
+      ["save", { mode: "SANDBOX", publicKey: "pk_test_abcdef123456", secretKey: "sk_test_abcdef123456" }],
+      ["activate", { mode: "x" }],
     ] as const) {
       expect((await send(bad[0], bad[1])).status).toBe(400);
     }

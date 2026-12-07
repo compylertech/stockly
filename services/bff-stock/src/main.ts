@@ -22,5 +22,6 @@ createServer(
     secureCookie: production,
     sessionHours: Number(env.SESSION_HOURS ?? 12),
     trustProxy: env.TRUST_PROXY === "true",
+    publicApiUrl: env.PUBLIC_API_URL || undefined,
   }),
 ).listen(port, host, () => console.log(`Stockly BFF on http://${host}:${port} → ${core}`));

@@ -1,4 +1,5 @@
 import { useSearchParams } from "react-router-dom";
+import { ServerPayments } from "../../server/ServerPayments";
 import { ServerRoles } from "../../server/ServerRoles";
 import { ServerStaff } from "../../server/ServerStaff";
 import { Notice, OrgMark, Pill, Tabs } from "../../components/ui";
@@ -26,7 +27,7 @@ function ServerSettings() {
   const { s } = useWs();
   const [params, setParams] = useSearchParams();
   const asked = params.get("tab");
-  const tab = asked === "team" || asked === "places" || asked === "roles" || asked === "rules" ? asked : "general";
+  const tab = asked === "team" || asked === "places" || asked === "roles" || asked === "rules" || asked === "payments" ? asked : "general";
   return (
     <AppLayout title="Workspace settings" eyebrow={s.cfg.name}>
       <div className="card-elevated">
@@ -40,6 +41,7 @@ function ServerSettings() {
               ["rules", "Movement rules"],
               ["roles", "Roles"],
               ["team", "Staff"],
+              ["payments", "Payments"],
             ]}
           />
         </div>
@@ -52,6 +54,8 @@ function ServerSettings() {
             <MovementRules />
           ) : tab === "roles" ? (
             <ServerRoles />
+          ) : tab === "payments" ? (
+            <ServerPayments />
           ) : (
             <ServerStaff bare />
           )}

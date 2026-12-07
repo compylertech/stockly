@@ -415,7 +415,27 @@ export interface StockReport {
   days: { day: string; used: number; writeOffs: number; shortfall: number }[];
 }
 
+/** What is stored for one mode of the workspace's Paystack keys. The secret key is never returned, only a hint of it. */
+export interface PaystackCredential {
+  mode: "TEST" | "LIVE";
+  publicKey: string;
+  secretKeyHint: string;
+  active: boolean;
+  updatedAt: string;
+}
+export interface PaystackSetup {
+  /** TENANT: the workspace's own account takes the money; PLATFORM: the platform's. */
+  keysInUse: "TENANT" | "PLATFORM";
+  activeMode: "TEST" | "LIVE" | null;
+  credentials: PaystackCredential[];
+  /** Where Paystack must post its webhooks. */
+  webhookUrl: string;
+}
+
 export const server = {
+  paystack: () => call<PaystackSetup>("payments"),
+  paystackAction: (action: "save" | "activate" | "test" | "deactivate" | "remove", change: Record<string, unknown>) =>
+    call<PaystackSetup & { ok?: boolean; message?: string }>("payments/" + action, change),
   report: (from: string, to: string, department: string, zone: string) =>
     call<StockReport>(
       "report?" + new URLSearchParams({ from, to, ...(department ? { department } : {}), ...(zone ? { zone } : {}) }).toString(),

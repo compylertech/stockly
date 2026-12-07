@@ -1422,3 +1422,111 @@ test("the report's totals, losses and charts come from the server's sums, and th
   expect(asked[0]).toMatch(/from=\d{4}-\d{2}-\d{2}T.*&to=\d{4}-\d{2}-\d{2}T/);
   expect(asked[0]).toContain("zone=");
 });
+
+test("the workspace's Paystack keys are set in Payments: test and live, which is in use, and where Paystack posts", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  let setup: any = { keysInUse: "PLATFORM", activeMode: null, credentials: [] };
+  const hint = (mode: string) => `sk_${mode.toLowerCase()}_...a1b2`;
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const me = {
+      userId: "u1",
+      email: "a@example.invalid",
+      name: "Ama Admin",
+      roles: ["STOCKLY_BOSS"],
+      permissions: ["AUTH_USER_WRITE", "HR_EMPLOYMENT_WRITE", "INVENTORY_LOCATION_ADMIN"],
+      departmentName: null,
+    };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (path === "staff") return reply(200, { roles: [], people: [], others: [] });
+    if (path === "payments") return reply(200, { ...setup, webhookUrl: "https://api.example.invalid/api/v1/webhooks/paystack" });
+    if (path.startsWith("payments/")) {
+      const action = path.replace("payments/", "");
+      sent.push({ action, ...body });
+      const withMode = (mode: string, active: boolean) => ({ mode, publicKey: body!.publicKey ?? `pk_${mode.toLowerCase()}_stored`, secretKeyHint: hint(mode), active, updatedAt: new Date().toISOString() });
+      if (action === "save") {
+        const make = withMode(body!.mode, setup.credentials.length === 0 || body!.activate === true);
+        setup = { keysInUse: "TENANT", activeMode: make.active ? body!.mode : setup.activeMode, credentials: [...setup.credentials.filter((c: any) => c.mode !== body!.mode), make].map((c: any) => (make.active && c.mode !== body!.mode ? { ...c, active: false } : c)) };
+      }
+      if (action === "activate") setup = { ...setup, activeMode: body!.mode, credentials: setup.credentials.map((c: any) => ({ ...c, active: c.mode === body!.mode })) };
+      if (action === "deactivate") setup = { keysInUse: "PLATFORM", activeMode: null, credentials: setup.credentials.map((c: any) => ({ ...c, active: false })) };
+      if (action === "test") return reply(200, { ...setup, ok: true, message: "Paystack accepted the key." });
+      return reply(200, setup);
+    }
+    return reply(200, {
+      organisation: "elysium",
+      settings: { name: "Elysium Test", short: "ET", template: "hospitality" },
+      me,
+      departments: [],
+      locations: [],
+      stocks: [],
+      items: [],
+      movements: [],
+      waiting: [],
+      mine: [],
+    });
+  });
+  await page.goto("/");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Payments" }).click();
+
+  await expect(page.getByText(/payments go through the platform's Paystack account/)).toBeVisible();
+  await expect(page.getByLabel("Webhook address")).toHaveText("https://api.example.invalid/api/v1/webhooks/paystack");
+  // The secret key is typed into a password box, and keys must match their mode before they can be saved.
+  await expect(page.getByLabel("Secret key").first()).toHaveAttribute("type", "password");
+  const testCard = page.getByRole("region", { name: "Test keys" });
+  await testCard.getByLabel("Public key").fill("pk_live_wrongmode123");
+  await testCard.getByLabel("Secret key").fill("sk_test_abcdef123456");
+  await expect(testCard.getByRole("button", { name: "Save keys" })).toBeDisabled();
+  await testCard.getByLabel("Public key").fill("pk_test_abcdef123456");
+  await testCard.getByRole("button", { name: "Save keys" }).click();
+  expect(sent.at(-1)).toEqual({ action: "save", mode: "TEST", publicKey: "pk_test_abcdef123456", secretKey: "sk_test_abcdef123456", activate: false });
+  await expect(page.getByText(/this workspace's own Paystack account.*test.*keys/)).toBeVisible();
+  await expect(testCard.getByText("In use")).toBeVisible();
+  await expect(testCard.getByText("Secret key sk_test_...a1b2")).toBeVisible();
+  // What was typed is gone, and the secret never comes back.
+  await expect(testCard.getByLabel("Secret key")).toHaveValue("");
+  await testCard.getByRole("button", { name: "Test connection" }).click();
+  await expect(testCard.getByText("✓ Paystack accepted the key.")).toBeVisible();
+
+  // Live keys ask for a second look before they are saved, and stay out of use until chosen.
+  const liveCard = page.getByRole("region", { name: "Live keys" });
+  await liveCard.getByLabel("Public key").fill("pk_live_abcdef123456");
+  await liveCard.getByLabel("Secret key").fill("sk_live_abcdef123456");
+  await liveCard.getByRole("button", { name: "Save live keys…" }).click();
+  await expect(liveCard.getByText(/customers will be charged real money/)).toBeVisible();
+  await liveCard.getByRole("button", { name: "Save keys" }).click();
+  expect(sent.at(-1)).toMatchObject({ action: "save", mode: "LIVE", activate: false });
+  await expect(liveCard.getByText("Not in use")).toBeVisible();
+  await liveCard.getByRole("button", { name: "Use these keys" }).click();
+  expect(sent.at(-1)).toEqual({ action: "activate", mode: "LIVE" });
+  await expect(page.getByText(/this workspace's own Paystack account.*live.*keys/)).toBeVisible();
+  await expect(testCard.getByText("Not in use")).toBeVisible();
+
+  await page.getByRole("button", { name: "Stop using these keys" }).click();
+  expect(sent.at(-1)).toEqual({ action: "deactivate" });
+  await expect(page.getByText(/payments go through the platform's Paystack account/)).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("someone who isn't an administrator is told so on the Payments tab", async ({ page }) => {
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const me = { userId: "u1", email: "a@example.invalid", name: "Ama Admin", roles: ["STOCKLY_BOSS"], permissions: ["AUTH_USER_WRITE", "HR_EMPLOYMENT_WRITE", "INVENTORY_LOCATION_ADMIN"], departmentName: null };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (path === "staff") return reply(200, { roles: [], people: [], others: [] });
+    if (path === "payments") return reply(403, { code: "NOT_ALLOWED", message: "Your role doesn't allow that." });
+    return reply(200, { organisation: "elysium", settings: { name: "Elysium Test", short: "ET", template: "hospitality" }, me, departments: [], locations: [], stocks: [], items: [], movements: [], waiting: [], mine: [] });
+  });
+  await page.goto("/");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Payments" }).click();
+  await expect(page.getByText("Only a system administrator can see or change the payment keys.")).toBeVisible();
+});

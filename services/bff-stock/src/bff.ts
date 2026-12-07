@@ -13,6 +13,8 @@ export interface Config {
   sessionHours: number;
   /** Take the caller's address from X-Forwarded-For. Only behind a proxy that sets it. */
   trustProxy: boolean;
+  /** The address Paystack should post webhooks to, when it is not the one this server reaches the core API by. */
+  publicApiUrl?: string;
 }
 
 const FAILURES_ALLOWED = 10;
@@ -80,6 +82,8 @@ const CHANGE_REFUSALS = [
   "NOT_WAITING",
   "PAYMENTS_STARTED",
   "PROVIDER_REFUSED",
+  "CREDENTIAL_ACTIVE",
+  "INVALID_PAYSTACK_KEY",
   "NOT_PROVIDER",
   "PAYMENT_NOT_FOUND",
   "LINE_NOT_SENT",
@@ -1118,6 +1122,29 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     if (!id || !UUID.test(id)) throw unreadable();
     return asUser(req, res, `${POS}/tabs/${id}/bill`);
   }
+  /**
+   * The workspace's own Paystack keys. The secret key goes to the core API and is never sent back: all that returns is a hint of it.
+   * Keys must match their mode (test keys for TEST, live keys for LIVE), and nothing else is passed on.
+   */
+  const PAYSTACK = "/api/v1/admin/payment-providers/paystack";
+  const MODES = ["TEST", "LIVE"];
+  const keyOf = (value: unknown, kind: "pk" | "sk", mode: string) =>
+    typeof value === "string" && new RegExp(`^${kind}_${mode.toLowerCase()}_[A-Za-z0-9]{8,200}$`).test(value);
+  async function payments(req: IncomingMessage, res: ServerResponse) {
+    const settings = await asUser(req, res, PAYSTACK);
+    // Where Paystack must post, for both the test and the live keys: one address, set in Paystack's own settings.
+    return { ...settings, webhookUrl: `${(config.publicApiUrl ?? config.backendUrl).replace(/\/$/, "")}/api/v1/webhooks/paystack` };
+  }
+  const paymentsAction = (name: "save" | "activate" | "test" | "deactivate" | "remove") => async (req: IncomingMessage, res: ServerResponse) => {
+    requireOwnPage(req);
+    const { mode, publicKey, secretKey, activate = false } = (await body(req)) ?? {};
+    if (name !== "deactivate" && !MODES.includes(mode)) throw unreadable();
+    if (name === "save" && (!keyOf(publicKey, "pk", mode) || !keyOf(secretKey, "sk", mode) || typeof activate !== "boolean")) throw unreadable();
+    const path = name === "deactivate" ? `${PAYSTACK}/deactivate` : name === "save" || name === "remove" ? `${PAYSTACK}/credentials/${mode}` : `${PAYSTACK}/credentials/${mode}/${name}`;
+    const method = name === "save" ? "PUT" : name === "remove" ? "DELETE" : "POST";
+    const send = name === "save" ? { publicKey, secretKey, activate } : {};
+    return asUser(req, res, path, send, method);
+  };
   async function addTill(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
     const { name } = (await body(req)) ?? {};
@@ -1436,6 +1463,12 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/pos/menu": (req, res) => asUser(req, res, POS + "/menu"),
     "GET /api/bff/pos/sales": (req, res) => asUser(req, res, POS + "/sales"),
     "POST /api/bff/pos/sales": sell,
+    "GET /api/bff/payments": payments,
+    "POST /api/bff/payments/save": paymentsAction("save"),
+    "POST /api/bff/payments/activate": paymentsAction("activate"),
+    "POST /api/bff/payments/test": paymentsAction("test"),
+    "POST /api/bff/payments/deactivate": paymentsAction("deactivate"),
+    "POST /api/bff/payments/remove": paymentsAction("remove"),
     "GET /api/bff/pos/floor": (req, res) => asUser(req, res, POS + "/floor"),
     "GET /api/bff/pos/tabs": (req, res) => asUser(req, res, POS + "/tabs"),
     "GET /api/bff/pos/tab": tabDetail,
