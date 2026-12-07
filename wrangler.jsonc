@@ -20,7 +20,7 @@
   "vars": {
     "BACKEND_URL": "https://projectx-api-prod.compyler.io",
     "PUBLIC_API_URL": "https://projectx-api-prod.compyler.io",
-    "TENANT": "default",
+    "TENANT": "elysium",
     "NODE_ENV": "production"
   },
 
