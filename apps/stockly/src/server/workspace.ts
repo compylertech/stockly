@@ -90,6 +90,8 @@ export interface ServerState {
   history: { movements: number; movementsTotal: number; audit: number; auditTotal: number };
   /** Every workspace the person belongs to, the open one marked. */
   workspaces: WorkspaceChoice[];
+  /** The person's account: who they are and what they hold, for deciding which apps of the suite they may open. */
+  account: { id: string; roles: string[]; permissions: string[] };
 }
 
 /** Whether this person is the one to set the workspace up: nobody has yet, and they may do each part of it. */
@@ -505,6 +507,7 @@ export function serverState(data: ServerWorkspace): ServerState {
     factors,
     departmentIds: Object.fromEntries(data.departments.map((d) => [d.name, d.id])),
     workspaces: data.workspaces ?? [],
+    account: { id: me.userId, roles: me.roles, permissions: me.permissions },
     history: {
       movements: data.movements.length,
       movementsTotal: Math.max(data.movementsTotal ?? 0, data.movements.length),

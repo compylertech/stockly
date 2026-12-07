@@ -1,7 +1,7 @@
 // The host: picks an app from the address, loads it, and survives it failing to load.
-import { Component, Suspense, lazy, useSyncExternalStore, type ReactNode } from "react";
+import { Component, Suspense, lazy, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import type { Suite, SuiteApp, SuiteAppId } from "@stockly/contracts";
-import { AppSwitcher } from "@stockly/ui";
+import { AppSwitcher, rememberRoute } from "@stockly/ui";
 
 // Every app is listed for everyone until sign-in moves into the shell.
 const APPS: SuiteApp[] = [
@@ -27,6 +27,13 @@ function subscribe(onChange: () => void) {
 export function App() {
   const current = useSyncExternalStore(subscribe, () => appFor(window.location.hash));
   const suite: Suite = { apps: APPS, current };
+  // Where a person was in each app, so the switcher can take them back there.
+  useEffect(() => {
+    const remember = () => rememberRoute(appFor(window.location.hash), window.location.hash);
+    remember();
+    window.addEventListener("hashchange", remember);
+    return () => window.removeEventListener("hashchange", remember);
+  }, []);
   const Remote = REMOTES[current];
   const name = APPS.find((a) => a.id === current)!.name;
 

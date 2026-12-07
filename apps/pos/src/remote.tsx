@@ -1,8 +1,8 @@
 // The till. Sales are made against the server: a dish's price is the catalogue's, and its ingredients leave stock in the
 // same step. A sale made while the server can't be reached waits on the till (lib/queue.ts) and is sent when it can.
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { RemoteProps } from "@stockly/contracts";
-import { AppSwitcher } from "@stockly/ui";
+import { appsFor, setSuiteIdentity } from "@stockly/ui";
 import { PosError, pos, type Me } from "./api";
 import { forget, recall, remember } from "./lib/queue";
 import { Sales } from "./Sales";
@@ -12,17 +12,27 @@ import { TaxSettings } from "./TaxSettings";
 import { CloseShift, OpenShift } from "./ShiftGate";
 import { useShift } from "./useShift";
 import { SignIn } from "./SignIn";
+import { TopBar, tabsFor, type PosTab } from "./TopBar";
 import { Till } from "./Till";
 import { useTillQueue } from "./useTillQueue";
 import "./styles.css";
 
+// The screen is in the address (#/pos/sales), so a reload, the back button and the app switcher all return to it.
+const subscribe = (onChange: () => void) => (window.addEventListener("hashchange", onChange), () => window.removeEventListener("hashchange", onChange));
+const tabOf = (hash: string): PosTab => (/^#\/pos\/(sales|shifts|retail|tax)(\/|\?|$)/.exec(hash)?.[1] as PosTab | undefined) ?? "till";
+
 export default function PosApp({ suite }: RemoteProps) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
-  const [tab, setTab] = useState<"till" | "sales" | "shifts" | "retail" | "tax">("till");
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState("");
   const queue = useTillQueue();
   const shifts = useShift();
+  const asked = useSyncExternalStore(subscribe, () => tabOf(window.location.hash));
+  // A screen the person may not use opens the till instead.
+  const tab = me && tabsFor(me).includes(asked) ? asked : "till";
+  useEffect(() => {
+    if (me) setSuiteIdentity({ user: me.userId, organisation: me.organisation, apps: appsFor(me) });
+  }, [me]);
 
   useEffect(() => {
     document.title = "POS · Stockly";
@@ -42,21 +52,7 @@ export default function PosApp({ suite }: RemoteProps) {
   const allowed = me?.permissions.includes("POS_SELL") || me?.permissions.includes("POS_MANAGE");
   return (
     <div data-app="pos">
-      <header className="flex h-14 items-center justify-between gap-3 border-b border-border bg-card px-4 sm:px-6">
-        <h1 className="font-display text-lg text-foreground">POS</h1>
-        <div className="flex items-center gap-3">
-          {me && (
-            <button
-              type="button"
-              className="text-sm text-muted-foreground hover:underline"
-              onClick={() => pos.signOut().finally(() => (void forget("me"), setMe(null)))}
-            >
-              Sign out
-            </button>
-          )}
-          <AppSwitcher suite={suite} />
-        </div>
-      </header>
+      <TopBar me={me ?? null} tab={tab} suite={suite} queue={queue} onSignOut={() => pos.signOut().finally(() => (void forget("me"), setMe(null)))} />
       <main className="px-4 py-6 sm:px-6">
         {error && (
           <p role="alert" className="mb-4 text-sm text-danger">
@@ -73,36 +69,6 @@ export default function PosApp({ suite }: RemoteProps) {
           </p>
         ) : (
           <div className="space-y-4">
-            <div role="tablist" className="flex gap-1 border-b border-border">
-              {(
-                (me.permissions.includes("POS_MANAGE") ? ["till", "sales", "shifts", "retail", "tax"] : ["till", "sales", "shifts"]) as (
-                  | "till"
-                  | "sales"
-                  | "shifts"
-                  | "retail"
-                  | "tax"
-                )[]
-              ).map((t) => (
-                <button
-                  key={t}
-                  role="tab"
-                  type="button"
-                  aria-selected={tab === t}
-                  onClick={() => setTab(t)}
-                  className={`px-4 py-2 text-sm font-medium ${tab === t ? "border-b-2 border-primary text-foreground" : "text-muted-foreground"}`}
-                >
-                  {t === "till" ? "Till" : t === "sales" ? "Sales" : t === "shifts" ? "Shifts" : t === "retail" ? "Retail items" : "Tax"}
-                </button>
-              ))}
-            </div>
-            <p
-              role="status"
-              className={`rounded-lg border px-3 py-2 text-sm ${queue.online ? "border-border" : "border-[#FEDF89] bg-[#FFFAEB] text-[#93370D]"}`}
-            >
-              <b>{queue.online ? "Connected" : "Offline"}</b> · {queue.waiting} sale{queue.waiting === 1 ? "" : "s"} to send
-              {queue.held > 0 && ` · ${queue.held} held for review`}
-              {queue.link === "signed-out" && queue.waiting > 0 && " · sign in again to send them"}
-            </p>
             {tab === "till" ? (
               shifts.shift === undefined ? (
                 <p className="text-sm text-muted-foreground">Loading…</p>

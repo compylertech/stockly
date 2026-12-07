@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { AppSwitcher } from "@stockly/ui";
+import { AppSwitcher, appsFor, setSuiteIdentity } from "@stockly/ui";
 import { ReportIssueDialog } from "../components/ReportIssueDialog";
 import { Avatar, Logo, OrgMark, Pill, cx } from "../components/ui";
 import { alerts, fBusinessDate, fRel, pageAccess, pageOfPath, pendingCount, type Labels, type Page } from "../lib/domain";
@@ -257,8 +257,12 @@ function Sidebar({ drawerOpen, onCloseDrawer }: { drawerOpen: boolean; onCloseDr
 
 function TopBar({ title, eyebrow, onMenu }: { title: string; eyebrow?: string; onMenu: () => void }) {
   const { s, me, can } = useWs();
-  const { onServer } = useStore();
+  const { onServer, account } = useStore();
   const [alertsOpen, setAlertsOpen] = useState(false);
+  // The suite's switcher needs to know whose routes to remember and which apps this person may open. A demo may open both.
+  useEffect(() => {
+    setSuiteIdentity({ user: account?.id ?? me.id, organisation: s.cfg.name, apps: account ? appsFor(account) : undefined });
+  }, [account, me.id, s.cfg.name]);
   const [reporting, setReporting] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const access = pageAccess(s, me);
@@ -307,6 +311,7 @@ function TopBar({ title, eyebrow, onMenu }: { title: string; eyebrow?: string; o
           </button>
         )}
         <ReportIssueDialog open={reporting} onClose={() => setReporting(false)} />
+        <AppSwitcher />
         <div ref={menu} className="relative">
           <button
             type="button"
@@ -341,7 +346,6 @@ function TopBar({ title, eyebrow, onMenu }: { title: string; eyebrow?: string; o
             </div>
           )}
         </div>
-        <AppSwitcher />
       </div>
     </header>
   );

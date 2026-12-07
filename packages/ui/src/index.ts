@@ -1,2 +1,2 @@
 export { AppSwitcher } from "./AppSwitcher";
-export { SuiteContext, useSuite } from "./suite";
+export { SuiteContext, appsFor, lastRoute, rememberRoute, setSuiteIdentity, useSuite, useSuiteIdentity, type SuiteIdentity } from "./suite";

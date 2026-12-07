@@ -4,6 +4,10 @@ export interface Me {
   email: string;
   name: string;
   permissions: string[];
+  roles?: string[];
+  /** The role as the workspace words it, when the server says. */
+  roleLabels?: string[];
+  organisation?: string;
 }
 export interface Organisation {
   code: string;

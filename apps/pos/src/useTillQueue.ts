@@ -9,13 +9,19 @@ export function useTillQueue() {
   const [sales, setSales] = useState<TillSale[]>([]);
   const [online, setOnline] = useState(navigator.onLine);
   const [link, setLink] = useState<TillLink | "unknown">("unknown");
+  const [sending, setSending] = useState(false);
   const waiting = sales.filter((s) => s.status === "waiting").length;
   const held = sales.filter((s) => s.status === "held").length;
 
   const refresh = useCallback(async () => setSales(await tillSales().catch(() => [])), []);
   const syncNow = useCallback(async () => {
-    setLink(await syncTill());
-    await refresh();
+    setSending(true);
+    try {
+      setLink(await syncTill());
+      await refresh();
+    } finally {
+      setSending(false);
+    }
   }, [refresh]);
 
   useEffect(() => {
@@ -33,5 +39,5 @@ export function useTillQueue() {
     return () => clearInterval(timer);
   }, [waiting, syncNow]);
 
-  return { sales, waiting, held, online: online && link !== "unreachable", link, refresh, syncNow };
+  return { sales, waiting, held, sending, online: online && link !== "unreachable", link, refresh, syncNow };
 }

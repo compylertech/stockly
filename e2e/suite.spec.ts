@@ -60,6 +60,34 @@ test("the switcher is accessible and fits a phone", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
+test("the switcher names the workspace, tints the current app, moves by arrow keys and returns focus", async ({ page }) => {
+  await signIn(page);
+  const grid = page.getByRole("button", { name: "Switch app" });
+  await grid.click();
+  const panel = page.getByRole("navigation", { name: "Apps" });
+  await expect(panel).toContainText("Same sign-in and workspace. You land where you left off.");
+  await expect(panel.getByRole("link", { name: /^Stockly/ })).toHaveAttribute("aria-current", "page");
+  await expect(panel.getByRole("link", { name: /^Stockly/ })).toContainText("Inventory");
+  await expect(panel.getByRole("link", { name: /^POS/ })).toContainText("Point of sale");
+  expect((await panel.boundingBox())!.width).toBeLessThanOrEqual(300);
+  await expect(panel.getByRole("link", { name: /^Stockly/ })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(panel.getByRole("link", { name: /^POS/ })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(grid).toBeFocused();
+});
+
+test("switching lands on the screen last used in the other app", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/#/app/stock");
+  await expect(page.locator("aside nav a").first()).toBeVisible();
+  await switchApp(page, "POS");
+  await expect(page).toHaveURL(/#\/pos$/);
+  await switchApp(page, "Stockly");
+  await expect(page).toHaveURL(/#\/app\/stock$/);
+});
+
 test.describe("without the offline cache", () => {
   // The cache would serve POS from disk, so there would be nothing to fail.
   test.use({ serviceWorkers: "block" });

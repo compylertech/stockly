@@ -161,20 +161,20 @@ test("keeps selling when the server can't be reached, survives a reload, and sen
   await expect(receipt).toBeVisible();
   await expect(receipt.getByText(/Saved on this till/)).toBeVisible();
   await expect(receipt.getByText("2 × Jollof rice")).toBeVisible();
-  await expect(page.getByText(/1 sale to send/)).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /1 sale to send/ })).toBeVisible();
   expect(sent).toHaveLength(0);
 
   // A reload with the server still away: the till knows who is signed in and what the menu was.
   await page.reload();
   await expect(page.getByText(/Offline\. This is the menu and prices as they were/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Add Jollof rice" })).toBeVisible();
-  await expect(page.getByText(/1 sale to send/)).toBeVisible();
-  await page.getByRole("tab", { name: "Sales" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /1 sale to send/ })).toBeVisible();
+  await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Sales", exact: true }).click();
   await expect(page.getByRole("list", { name: "Sales waiting" })).toContainText("2 × Jollof rice");
 
   // The server is back: the sale goes, once, with its time and the price the customer was shown.
   down = false;
-  await expect(page.getByText(/0 sales to send/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("status").filter({ hasText: "Online · all sales sent" })).toBeVisible({ timeout: 15_000 });
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ offline: true, lines: [{ recipeId: "d1", count: 2, price: 45 }], payments: [{ method: "CASH", amount: 100 }] });
   expect(sent[0].localReceipt).toMatch(/^[A-Z0-9]{4}-0001$/);
@@ -183,14 +183,14 @@ test("keeps selling when the server can't be reached, survives a reload, and sen
 
   // A sale the server won't take (no stock by the time it arrives) is kept and shown for a person to look at.
   down = true;
-  await page.getByRole("tab", { name: "Till" }).click();
+  await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Till", exact: true }).click();
   await page.getByRole("button", { name: "Add Jollof rice" }).click();
   await page.getByRole("button", { name: /Complete sale/ }).click();
   await page.getByRole("button", { name: "New sale" }).click();
   refuse = true;
   down = false;
-  await expect(page.getByText(/1 held for review/)).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("tab", { name: "Sales" }).click();
+  await expect(page.getByRole("button", { name: /1 sale not sent · Retry/ })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Sales", exact: true }).click();
   await expect(page.getByRole("list", { name: "Sales waiting" })).toContainText("Not enough Rice there");
 });
 
@@ -328,7 +328,7 @@ test("asks to void a sale, and an approver decides other people's requests but n
     return json(404, { code: "NOT_FOUND", message: "No such address." });
   });
   await page.goto("/#/pos");
-  await page.getByRole("tab", { name: "Sales" }).click();
+  await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Sales", exact: true }).click();
 
   // Someone else's request can be decided; one's own cannot.
   const list = page.getByRole("list", { name: "Waiting for a decision" });
@@ -430,7 +430,7 @@ test("a manager chooses the tax group and reads the tax collected, and a receipt
   await expect(receipt).toContainText("Total, tax included");
 
   await page.getByRole("button", { name: "New sale" }).click();
-  await page.getByRole("tab", { name: "Tax" }).click();
+  await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Tax", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   await page.getByLabel("Tax group").selectOption("GH");
   await expect(page.getByText(/NHIL 2.5%, VAT 15% \(on top of the taxes before it\)/)).toBeVisible();
@@ -478,7 +478,7 @@ test("refunds part of a sale: chooses how many of each, sees what it comes to, a
     return json(404, { code: "NOT_FOUND", message: "No such address." });
   });
   await page.goto("/#/pos");
-  await page.getByRole("tab", { name: "Sales" }).click();
+  await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Sales", exact: true }).click();
   await page.getByRole("button", { name: /R20261206-00001/ }).click();
   await page.getByRole("button", { name: "Void or refund" }).click();
   await page.getByLabel(/Refund/).check();
@@ -505,7 +505,7 @@ test("refunds part of a sale: chooses how many of each, sees what it comes to, a
   // After part of it went back: what was refunded shows, a void is off the table, and only what is left can be refunded.
   sale = { ...fresh, refunded: 60, lines: [line("i1", "Jollof rice", 2, 45, 1), line("i2", "Club beer", 3, 15, 1)] };
   await page.reload();
-  await page.getByRole("tab", { name: "Sales" }).click();
+  await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Sales", exact: true }).click();
   await expect(page.getByText("Part refunded")).toBeVisible();
   await page.getByRole("button", { name: /R20261206-00001/ }).click();
   await expect(page.getByText("1 refunded").first()).toBeVisible();
@@ -541,7 +541,7 @@ test("a manager puts a stock item on sale at the till, changes its price and tak
   });
   await page.goto("/#/pos");
   await expect(page.getByText("Bar · Retail")).toBeVisible();
-  await page.getByRole("tab", { name: "Retail items" }).click();
+  await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Retail items", exact: true }).click();
 
   // Those on sale come first. An item needs a price before it can be put on sale.
   const list = page.getByRole("list").filter({ has: page.getByRole("listitem", { name: "Bottled water" }) });
@@ -615,7 +615,7 @@ test("a manager adds, changes and retires tax rates, and builds a group from the
     return json(404, { code: "NOT_FOUND", message: "No such address." });
   });
   await page.goto("/#/pos");
-  await page.getByRole("tab", { name: "Tax" }).click();
+  await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Tax", exact: true }).click();
 
   await page.getByRole("button", { name: "Add a rate" }).click();
   const form = page.getByRole("form", { name: "New rate" });
@@ -674,7 +674,7 @@ test("someone without the tax rights does not see the rates screen", async ({ pa
     return json(404, { code: "NOT_FOUND", message: "No such address." });
   });
   await page.goto("/#/pos");
-  await page.getByRole("tab", { name: "Tax" }).click();
+  await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Tax", exact: true }).click();
   await expect(page.getByRole("region", { name: "Tax on sales" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Tax rates and groups" })).toHaveCount(0);
 });
@@ -707,7 +707,7 @@ test("a whole sale can be refunded with its ingredients put back in stock, and t
     return json(404, { code: "NOT_FOUND", message: "No such address." });
   });
   await page.goto("/#/pos");
-  await page.getByRole("tab", { name: "Sales" }).click();
+  await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Sales", exact: true }).click();
   await page.getByRole("button", { name: /R20261206-00001/ }).click();
   await page.getByRole("button", { name: "Void or refund" }).click();
   await page.getByLabel(/Refund/).check();
@@ -793,6 +793,6 @@ test("the till stops at what is left, offline too, and a sale that arrives after
 
   // The server takes it and says the stock was short: it shows on the sale.
   down = false;
-  await page.getByRole("tab", { name: "Sales" }).click();
+  await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Sales", exact: true }).click();
   await expect(page.getByText("Stock short")).toBeVisible();
 });

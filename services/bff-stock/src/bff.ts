@@ -1256,7 +1256,11 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "POST /api/bff/sign-out": signOut,
     "GET /api/bff/workspaces": workspaces,
     "POST /api/bff/switch": switchTo,
-    "GET /api/bff/me": (req, res) => asUser(req, res, "/api/v1/workflows/auth/me"),
+    "GET /api/bff/me": async (req, res) => ({
+      ...(await asUser(req, res, "/api/v1/workflows/auth/me")),
+      // The organisation the person is signed in to, for the top bar of each app.
+      organisation: sessionOf(req).workspace?.name ?? sessionOf(req).tenant,
+    }),
     "GET /api/bff/workspace": workspace,
     "GET /api/bff/report": report,
     "POST /api/bff/workspace-setup": setUp,

@@ -1,5 +1,67 @@
-import { createContext, useContext } from "react";
-import type { Suite } from "@stockly/contracts";
+import { createContext, useContext, useSyncExternalStore } from "react";
+import type { Suite, SuiteAppId } from "@stockly/contracts";
 
 export const SuiteContext = createContext<Suite | undefined>(undefined);
 export const useSuite = (): Suite | undefined => useContext(SuiteContext);
+
+// --- Who is signed in, which apps they may use, and where they were in each ---------------------------------------
+// Both apps and the shell are separate bundles, so this lives in the page (and in localStorage), not in a React tree.
+
+export interface SuiteIdentity {
+  /** The signed-in person's id: routes are remembered per person. */
+  user?: string;
+  /** Shown above the app tiles. */
+  organisation?: string;
+  /** The apps this person may use. Unknown (not signed in, or a demo) lists them all. */
+  apps?: SuiteAppId[];
+}
+
+let identity: SuiteIdentity = {};
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+
+/** Whether the same, so a screen can call this on every render without waking everyone. */
+const same = (a: SuiteIdentity, b: SuiteIdentity) =>
+  a.user === b.user && a.organisation === b.organisation && (a.apps ?? []).join() === (b.apps ?? []).join() && !!a.apps === !!b.apps;
+
+export function setSuiteIdentity(next: SuiteIdentity): void {
+  if (same(identity, next)) return;
+  identity = next;
+  // The screen the person is on now belongs to them from here on.
+  rememberRoute(currentApp(), window.location.hash);
+  emit();
+}
+
+export const useSuiteIdentity = (): SuiteIdentity =>
+  useSyncExternalStore(
+    (onChange) => (listeners.add(onChange), () => void listeners.delete(onChange)),
+    () => identity,
+  );
+
+/** What an account may use. Stockly is for anyone with a Stockly role or an administrator; the till needs a till right. */
+export function appsFor(me: { roles?: string[]; permissions: string[] }): SuiteAppId[] {
+  const apps: SuiteAppId[] = [];
+  if (me.roles === undefined || me.roles.includes("ADMIN") || me.roles.some((r) => r.startsWith("STOCKLY_"))) apps.push("stockly");
+  if (me.permissions.includes("POS_SELL") || me.permissions.includes("POS_MANAGE")) apps.push("pos");
+  return apps;
+}
+
+const currentApp = (): SuiteAppId => (/^#\/pos(\/|\?|$)/.test(window.location.hash) ? "pos" : "stockly");
+const key = (app: SuiteAppId) => `stockly-route:${identity.user ?? "anon"}:${app}`;
+
+/** The shell calls this on every address change: the screen last used in an app is where switching back lands. */
+export function rememberRoute(app: SuiteAppId, hash: string): void {
+  try {
+    if (/^#\/(app|pos)\//.test(hash)) localStorage.setItem(key(app), hash);
+  } catch {
+    /* No storage: the app opens on its first screen. */
+  }
+}
+
+export function lastRoute(app: SuiteAppId): string | undefined {
+  try {
+    return localStorage.getItem(key(app)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}

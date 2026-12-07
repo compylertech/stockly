@@ -61,6 +61,8 @@ interface Store {
   onServer: boolean;
   /** The server's department ids by name. Empty in a demo. */
   departmentIds: Record<string, string>;
+  /** The signed-in person's account on the server; null in a demo. */
+  account: { id: string; roles: string[]; permissions: string[] } | null;
   /** True while returning to the server after a reload. */
   restoring: boolean;
   /** Open the signed-in person's workspace from the server, unless they first need to set it up. */
@@ -297,6 +299,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         onServer: !!remote,
         restoring,
         departmentIds: remote?.departmentIds ?? {},
+        account: remote?.account ?? null,
         connectServer,
         demo,
         // Switching it off puts any demo selection away; switching it on leaves a real sign-in as it is.
