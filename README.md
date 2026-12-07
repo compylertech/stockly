@@ -96,7 +96,13 @@ The till keeps selling with no connection and sends its sales when the server is
 
 ## Deploy
 
-`npm run build`, then put `dist/` on any static host. Apps sit under `dist/remotes/`, and no server rewrites are needed. Offline use needs HTTPS (or `127.0.0.1`), and `sw.js` must not be cached for long by the host. Fonts load from Google Fonts.
+Everything runs on one Cloudflare Worker named `stockly` (`wrangler.jsonc`): it serves `dist/` (the shell at `/`, the apps under `/remotes/`) and runs the BFF at `/api/bff` (`worker/index.ts`, the same code as `services/bff-stock`). Cloudflare's build runs `npm run build` and then `npm run deploy`.
+
+Before the first deploy, set the session secret (32 or more random characters) in Workers → stockly → Settings → Variables and Secrets, or with `npx wrangler secret put SESSION_SECRET`. The core API address and tenant are plain variables in `wrangler.jsonc`. Without the secret, `/api/bff` answers "The server isn't set up yet" and nothing else is affected.
+
+Offline use needs HTTPS (or `127.0.0.1`), and `sw.js` must not be cached for long by the host. Open a till at `/#/pos`. Fonts load from Google Fonts.
+
+To try the Worker on this machine: `npm run build`, then `npx wrangler dev --ip 127.0.0.1 --var BACKEND_URL:http://127.0.0.1:8083 --var NODE_ENV:development`.
 
 If your hosts file maps `localhost` anywhere unusual, use `127.0.0.1`.
 

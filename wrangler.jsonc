@@ -2,8 +2,10 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   // One Worker for the whole suite. Cloudflare's build is tied to a single Worker name, so several configs deployed in turn overwrite each other.
   "name": "stockly",
-  "main": "./worker/index.js",
+  "main": "./worker/index.ts",
   "compatibility_date": "2026-12-07",
+  // The BFF is Node code: it needs Node's crypto and HTTP server modules.
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
 
   "routes": [
@@ -12,6 +14,15 @@
       "zone_name": "elysiumsuites.com"
     }
   ],
+
+  // The core API, and where Paystack posts. SESSION_SECRET is a secret, not a variable: set it with `wrangler secret put SESSION_SECRET`
+  // (32 or more random characters) or in Workers → stockly → Settings → Variables and Secrets.
+  "vars": {
+    "BACKEND_URL": "https://projectx-api-prod.compyler.io",
+    "PUBLIC_API_URL": "https://projectx-api-prod.compyler.io",
+    "TENANT": "default",
+    "NODE_ENV": "production"
+  },
 
   "assets": {
     "directory": "./dist",
