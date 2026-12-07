@@ -15,12 +15,16 @@ const LOW = 5;
 export function MenuGrid({
   items,
   inSale,
+  onTab = {},
   canPrice,
   onAdd,
   setPrice,
 }: {
   items: MenuItem[];
+  /** How many of each are new in the sale or on the tab (not sent yet). */
   inSale: Record<string, number>;
+  /** How many of each are already sent on a tab. Stock counts both. */
+  onTab?: Record<string, number>;
   canPrice: boolean;
   onAdd: (item: MenuItem) => void;
   setPrice: (item: MenuItem) => React.ReactNode;
@@ -34,7 +38,7 @@ export function MenuGrid({
     return [["All", items.length] as const, ...[...counts.entries()].sort((a, b) => (a[0] === "Retail" ? 1 : b[0] === "Retail" ? -1 : a[0].localeCompare(b[0])))];
   }, [items]);
   const shown = items.filter((m) => (chip === "All" || categoryOf(m) === chip) && (!query.trim() || `${m.name} ${m.department} ${m.code ?? ""}`.toLowerCase().includes(query.trim().toLowerCase())));
-  const addable = (m: MenuItem) => !m.waiting && m.price !== null && (m.available === undefined || (inSale[m.id] ?? 0) < m.available);
+  const addable = (m: MenuItem) => !m.waiting && m.price !== null && (m.available === undefined || (inSale[m.id] ?? 0) + (onTab[m.id] ?? 0) < m.available);
 
   /** A scanner types a code and presses Enter: that code's item goes in the sale; otherwise a single match does. */
   const onEnter = () => {
@@ -79,6 +83,7 @@ export function MenuGrid({
       <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
         {shown.map((m) => {
           const n = inSale[m.id] ?? 0;
+          const t = onTab[m.id] ?? 0;
           const out = m.available === 0;
           const low = m.available !== undefined && m.available <= LOW;
           const eyebrow = `${m.retail ? "RETAIL" : "RECIPE"}${m.department ? ` · ${m.department.toUpperCase()}` : ""}`;
@@ -109,7 +114,7 @@ export function MenuGrid({
                 aria-label={`Add ${m.name}`}
                 disabled={!addable(m)}
                 onClick={() => onAdd(m)}
-                className={`flex min-h-[104px] w-full flex-col justify-between gap-2 rounded-2xl bg-white p-3 text-left ${n ? "border-2 border-primary" : "border border-border hover:border-[#98A2B3]"} ${out ? "opacity-70" : ""} disabled:cursor-not-allowed`}
+                className={`flex min-h-[104px] w-full flex-col justify-between gap-2 rounded-2xl bg-white p-3 text-left ${n || t ? "border-2 border-primary" : "border border-border hover:border-[#98A2B3]"} ${out ? "opacity-70" : ""} disabled:cursor-not-allowed`}
               >
                 <span>
                   <span className="block text-[10px] font-semibold tracking-wide text-muted-foreground">{eyebrow}</span>
@@ -117,8 +122,8 @@ export function MenuGrid({
                 </span>
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="font-display text-base font-semibold">{money(m.price)}</span>
-                  {n > 0 ? (
-                    <span className="text-xs font-semibold text-primary">{n} in order</span>
+                  {n > 0 || t > 0 ? (
+                    <span className="text-xs font-semibold text-primary">{n > 0 ? (t > 0 || Object.keys(onTab).length ? `${n} new` : `${n} in order`) : `${t} on tab`}</span>
                   ) : out ? (
                     <span className="text-xs font-semibold text-danger">Out of stock</span>
                   ) : m.available !== undefined ? (

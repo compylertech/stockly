@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { PosError, pos, type Floor, type FloorTable, type TableState } from "./api";
+import { PosError, pos, type Floor, type FloorTable, type TabChip, type TabDetail, type TableState } from "./api";
 import { EditFloor } from "./EditFloor";
 import { Modal } from "./Modal";
+import { PickTable } from "./PickTable";
 import { money } from "./ShiftGate";
 
 /** How each state reads on the floor: its words, and its colours. */
@@ -25,6 +26,9 @@ export function Tables({ manager, online }: { manager: boolean; online: boolean 
   const [seating, setSeating] = useState<FloorTable | "walk-in" | null>(null);
   const [editing, setEditing] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [detail, setDetail] = useState<TabDetail | null>(null);
+  const [moving, setMoving] = useState(false);
+  const [merging, setMerging] = useState(false);
 
   const load = useCallback(
     () =>
@@ -45,6 +49,12 @@ export function Tables({ manager, online }: { manager: boolean; online: boolean 
   const table = floor?.areas.flatMap((a) => a.tables).find((t) => t.id === selected) ?? null;
   const tableArea = table ? floor?.areas.find((a) => a.tables.some((t) => t.id === table.id)) : undefined;
   const kpis = floor?.kpis;
+  // The selected table's tab, with its lines, refreshed with the floor.
+  const tabId = table?.tab?.id ?? null;
+  useEffect(() => {
+    if (!tabId) return setDetail(null);
+    void pos.tab(tabId).then(setDetail).catch(() => setDetail(null));
+  }, [tabId, floor]);
   const counts = useMemo(() => Object.fromEntries((floor?.areas ?? []).map((a) => [a.id, a.tables.length])), [floor]);
 
   const act = async (action: Parameters<typeof pos.floorAction>[0], change: Record<string, unknown>) => {
@@ -191,10 +201,37 @@ export function Tables({ manager, online }: { manager: boolean; online: boolean 
                   </div>
                   {table.tab ? (
                     <>
-                      <p className="text-sm text-muted-foreground">{table.tab.lines ? `${table.tab.lines} item${table.tab.lines === 1 ? "" : "s"} on the tab.` : "Nothing ordered yet."}</p>
+                      {detail && detail.id === table.tab.id && detail.lines.length ? (
+                        <ul aria-label="Tab lines" className="divide-y divide-border text-sm">
+                          {detail.lines.map((l) => (
+                            <li key={l.id} className={`flex justify-between gap-2 py-1.5 ${l.voided ? "line-through opacity-60" : ""}`}>
+                              <span>
+                                {l.qty} × {l.name}
+                                <span className={`block text-xs no-underline ${!l.sentAt && !l.voided ? "text-[#B54708]" : "text-muted-foreground"}`}>
+                                  {l.voided ? "Voided" : l.servedAt ? "Served" : l.sentAt ? "With the kitchen" : "New, not sent"}
+                                </span>
+                              </span>
+                              <span className="tabular-nums">{money(l.unitPrice * l.qty)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">Nothing ordered yet.</p>
+                      )}
                       <div className="flex items-baseline justify-between border-t border-border pt-3">
                         <span className="text-sm text-muted-foreground">Tab so far</span>
                         <span className="font-display text-2xl font-semibold">{money(table.tab.total)}</span>
+                      </div>
+                      <a href={`#/pos/tabs/${table.tab.id}`} className="flex h-11 w-full items-center justify-center rounded-xl bg-primary text-sm font-medium text-primary-foreground">
+                        Open tab
+                      </a>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button type="button" disabled={!online} onClick={() => setMoving(true)} className="h-11 rounded-xl border border-border text-sm disabled:opacity-50">
+                          Move
+                        </button>
+                        <button type="button" disabled={!online} onClick={() => setMerging(true)} className="h-11 rounded-xl border border-border text-sm disabled:opacity-50">
+                          Merge
+                        </button>
                       </div>
                       {!table.tab.lines && table.tab.status === "OPEN" && (
                         <button type="button" onClick={() => void act("tab-cancel", { id: table.tab!.id })} className="h-11 w-full rounded-xl border border-border text-sm">
@@ -228,10 +265,26 @@ export function Tables({ manager, online }: { manager: boolean; online: boolean 
             await load();
             const fresh = await pos.floor().catch(() => null);
             const seated = fresh?.areas.flatMap((a) => a.tables).find((t) => t.tab?.id === reply.tab?.id);
-            if (seated) (setSelected(seated.id), setArea(fresh!.areas.find((a) => a.tables.some((t) => t.id === seated.id))!.id));
+            // Straight to the new tab, to take the order.
+            if (reply.tab?.id) window.location.hash = `#/pos/tabs/${reply.tab.id}`;
+            else if (seated) (setSelected(seated.id), setArea(fresh!.areas.find((a) => a.tables.some((t) => t.id === seated.id))!.id));
           }}
         />
       )}
+      {moving && table?.tab && (
+        <PickTable
+          title={`Move ${table.label}`}
+          description="Choose a free table for this party. Their tab goes with them."
+          onClose={() => setMoving(false)}
+          onPick={async (tableId) => {
+            await pos.tabAction("move", { id: table.tab!.id, tableId });
+            setMoving(false);
+            setSelected(tableId);
+            await load();
+          }}
+        />
+      )}
+      {merging && table?.tab && <MergeDialog from={table.tab.id} label={table.label} onClose={() => setMerging(false)} onMerged={async () => (setMerging(false), setSelected(null), await load())} />}
       {editing && floor && <EditFloor floor={floor} onChange={load} onClose={() => setEditing(false)} />}
     </div>
   );
@@ -291,6 +344,55 @@ function SeatDialog({ table, onClose, onSeat }: { table: FloorTable | null; onCl
           {error}
         </p>
       )}
+    </Modal>
+  );
+}
+
+/** Merge a tab into another open one: its lines and guests go across, and its table is free. */
+function MergeDialog({ from, label, onClose, onMerged }: { from: string; label: string; onClose: () => void; onMerged: () => Promise<void> }) {
+  const [tabs, setTabs] = useState<TabChip[]>([]);
+  const [error, setError] = useState("");
+  useEffect(() => void pos.tabs().then((all) => setTabs(all.filter((t) => t.id !== from))).catch((e: PosError) => setError(e.message)), [from]);
+  return (
+    <Modal
+      title={`Merge ${label} into another tab`}
+      description="Everything on this tab moves to the one you choose, and this table is free."
+      onClose={onClose}
+      actions={
+        <button type="button" onClick={onClose} className="h-11 rounded-lg border border-border bg-white px-4 text-sm">
+          Cancel
+        </button>
+      }
+    >
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+      {!tabs.length && !error && <p className="text-sm text-muted-foreground">There is no other open tab.</p>}
+      <ul className="space-y-2">
+        {tabs.map((t) => (
+          <li key={t.id}>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await pos.tabAction("merge", { id: from, intoTabId: t.id });
+                  await onMerged();
+                } catch (e) {
+                  setError((e as PosError).message);
+                }
+              }}
+              className="flex w-full items-center justify-between rounded-xl border border-border bg-white px-4 py-3 text-left text-sm hover:border-primary"
+            >
+              <span>
+                <b>{t.label}</b> <span className="text-muted-foreground">tab {t.number}</span>
+              </span>
+              <span>{money(t.total)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </Modal>
   );
 }

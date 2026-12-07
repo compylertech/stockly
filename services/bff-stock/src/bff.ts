@@ -71,6 +71,14 @@ const CHANGE_REFUSALS = [
   "TAB_CLOSED",
   "TAB_HAS_ORDERS",
   "NO_TABLE",
+  "LINE_SENT",
+  "LINE_NOT_SENT",
+  "LINE_NOT_FOUND",
+  "NOT_SENT",
+  "NOTHING_TO_SEND",
+  "NOTHING_TO_BILL",
+  "ALREADY_VOID",
+  "SAME_TAB",
   "DISCOUNT_TOO_BIG",
   "DISCOUNT_NEEDS_MANAGER",
   "BAD_COUNT",
@@ -1028,6 +1036,44 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     const reply = await asUser(req, res, POS + asked.path, asked.send, asked.method);
     return name === "seat" || name === "walk-in" ? { tab: reply } : { done: true };
   };
+  /** What is on a tab. Each action names what it sends; nothing else is passed on. */
+  const TABS: Record<string, (b: any) => { method: string; path: string; send: unknown } | null> = {
+    add: (b) =>
+      UUID.test(b.id) && UUID.test(b.itemId) && (b.qty === undefined || between(b.qty, 1, 100)) && (b.note === undefined || b.note === null || text(b.note, 200))
+        ? { method: "POST", path: `/tabs/${b.id}/lines`, send: { itemId: b.itemId, ...(b.qty !== undefined && { qty: b.qty }), ...(b.note && { note: b.note }) } }
+        : null,
+    change: (b) =>
+      UUID.test(b.id) && UUID.test(b.lineId) && (b.qty !== undefined || b.note !== undefined) && (b.qty === undefined || between(b.qty, 0, 100)) && (b.note === undefined || b.note === null || typeof b.note === "string" && b.note.length <= 200)
+        ? { method: "PUT", path: `/tabs/${b.id}/lines/${b.lineId}`, send: { ...(b.qty !== undefined && { qty: b.qty }), ...(b.note !== undefined && { note: b.note ?? "" }) } }
+        : null,
+    send: (b) => (UUID.test(b.id) ? { method: "POST", path: `/tabs/${b.id}/send`, send: {} } : null),
+    serve: (b) => (UUID.test(b.id) && UUID.test(b.lineId) ? { method: "POST", path: `/tabs/${b.id}/lines/${b.lineId}/serve`, send: {} } : null),
+    void: (b) =>
+      UUID.test(b.id) && UUID.test(b.lineId) && typeof b.reason === "string" && b.reason.trim().length >= 3 && b.reason.length <= 200
+        ? { method: "POST", path: `/tabs/${b.id}/lines/${b.lineId}/void`, send: { reason: b.reason.trim() } }
+        : null,
+    guests: (b) => (UUID.test(b.id) && between(b.guests, 1, 200) ? { method: "POST", path: `/tabs/${b.id}/guests`, send: { guests: b.guests } } : null),
+    type: (b) => (UUID.test(b.id) && ["DINE_IN", "TAKEAWAY", "ROOM_SERVICE"].includes(b.orderType) ? { method: "POST", path: `/tabs/${b.id}/type`, send: { orderType: b.orderType } } : null),
+    bill: (b) => (UUID.test(b.id) ? { method: "POST", path: `/tabs/${b.id}/bill`, send: {} } : null),
+    move: (b) => (UUID.test(b.id) && UUID.test(b.tableId) ? { method: "POST", path: `/tabs/${b.id}/move`, send: { tableId: b.tableId } } : null),
+    merge: (b) => (UUID.test(b.id) && UUID.test(b.intoTabId) ? { method: "POST", path: `/tabs/${b.id}/merge`, send: { intoTabId: b.intoTabId } } : null),
+    hold: (b) =>
+      Array.isArray(b.lines) && b.lines.length >= 1 && b.lines.length <= 50 && b.lines.every((l: any) => l && UUID.test(l.itemId) && between(l.qty, 1, 100) && (l.note === undefined || l.note === null || text(l.note, 200)))
+        ? { method: "POST", path: "/tabs/hold", send: { lines: b.lines.map((l: any) => ({ itemId: l.itemId, qty: l.qty, ...(l.note && { note: l.note }) })) } }
+        : null,
+  };
+  const tabAction = (name: string) => async (req: IncomingMessage, res: ServerResponse) => {
+    requireOwnPage(req);
+    const asked = TABS[name]((await body(req)) ?? {});
+    if (!asked) throw unreadable();
+    const reply = await asUser(req, res, POS + asked.path, asked.send, asked.method);
+    return reply && typeof reply === "object" ? reply : { done: true };
+  };
+  async function tabDetail(req: IncomingMessage, res: ServerResponse) {
+    const id = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("id");
+    if (!id || !UUID.test(id)) throw unreadable();
+    return asUser(req, res, `${POS}/tabs/${id}`);
+  }
   async function addTill(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
     const { name } = (await body(req)) ?? {};
@@ -1347,6 +1393,9 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/pos/sales": (req, res) => asUser(req, res, POS + "/sales"),
     "POST /api/bff/pos/sales": sell,
     "GET /api/bff/pos/floor": (req, res) => asUser(req, res, POS + "/floor"),
+    "GET /api/bff/pos/tabs": (req, res) => asUser(req, res, POS + "/tabs"),
+    "GET /api/bff/pos/tab": tabDetail,
+    ...Object.fromEntries(Object.keys(TABS).map((name) => [`POST /api/bff/pos/tab/${name}`, tabAction(name)])),
     ...Object.fromEntries(Object.keys(FLOOR).map((name) => [`POST /api/bff/pos/floor/${name}`, floorAction(name)])),
     "GET /api/bff/pos/tills": (req, res) => asUser(req, res, POS + "/tills"),
     "GET /api/bff/pos/cashiers": (req, res) => asUser(req, res, POS + "/cashiers"),

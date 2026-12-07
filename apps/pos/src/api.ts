@@ -120,6 +120,43 @@ export interface Undo {
   detail?: string | null;
 }
 
+export interface TabLine {
+  id: string;
+  itemId: string;
+  name: string;
+  qty: number;
+  unitPrice: number;
+  note: string | null;
+  sentAt: string | null;
+  servedAt: string | null;
+  voided: boolean;
+  voidReason: string | null;
+}
+export interface TabDetail {
+  id: string;
+  number: string;
+  orderType: "DINE_IN" | "TAKEAWAY" | "ROOM_SERVICE";
+  guests: number;
+  status: "OPEN" | "BILLED" | "PAID" | "VOID";
+  tableId: string | null;
+  tableLabel: string | null;
+  area: string | null;
+  openedAt: string;
+  openedBy: string;
+  lines: TabLine[];
+  total: number;
+}
+/** One chip in the strip of open tabs. `held` tabs have no table. */
+export interface TabChip {
+  id: string;
+  number: string;
+  label: string;
+  total: number;
+  status: "OPEN" | "BILLED";
+  held: boolean;
+}
+export type TabAction = "add" | "change" | "send" | "serve" | "void" | "guests" | "type" | "bill" | "move" | "merge" | "hold";
+
 export type TableState = "FREE" | "ORDERING" | "FOOD_SENT" | "BILL_PRINTED" | "NEEDS_CLEARING";
 export interface FloorTab {
   id: string;
@@ -306,6 +343,10 @@ export const pos = {
   }) =>
     call<Receipt>("pos/sales", sale),
   floor: () => call<Floor>("pos/floor"),
+  tabs: () => call<TabChip[]>("pos/tabs"),
+  tab: (id: string) => call<TabDetail>("pos/tab?id=" + id),
+  tabAction: (action: TabAction, change: Record<string, unknown>) =>
+    call<{ done?: boolean; sent?: number; id?: string; voided?: boolean; waiting?: boolean }>("pos/tab/" + action, change),
   floorAction: (action: FloorAction, change: Record<string, unknown>) => call<{ done?: boolean; tab?: FloorTab }>("pos/floor/" + action, change),
   tills: () => call<Till[]>("pos/tills"),
   addTill: (name: string) => call<{ done: boolean }>("pos/tills", { name }),

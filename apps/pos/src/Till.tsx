@@ -1,24 +1,16 @@
 import { Printer } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { PosError, pos, type Customer, type Discount, type MenuItem, type Me, type Payment, type Receipt, type Shift } from "./api";
+import { PosError, pos, type Customer, type Discount, type MenuItem, type Me, type Payment, type Receipt, type Shift, type TabChip } from "./api";
 import { recall, recordTillSale, remember } from "./lib/queue";
 import { totalsOf, type TaxPart } from "./lib/sale";
 import { MenuGrid } from "./MenuGrid";
+import { PickTable } from "./PickTable";
 import { SalePanel } from "./SalePanel";
 import { money } from "./ShiftGate";
 import type { useTillQueue } from "./useTillQueue";
 
 const newId = () => crypto.randomUUID();
 const clock = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeStyle: "short" }).format(new Date(iso));
-
-/** A sale put aside for later: what was in it, with its discount and customer. */
-interface Held {
-  id: string;
-  at: number;
-  cart: Record<string, number>;
-  discount: Discount | null;
-  customer: Customer | null;
-}
 
 export function Till({
   me,
@@ -38,7 +30,8 @@ export function Till({
   const [cart, setCart] = useState<Record<string, number>>({});
   const [discount, setDiscount] = useState<Discount | null>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
-  const [held, setHeld] = useState<Held[]>([]);
+  const [held, setHeld] = useState<TabChip[]>([]);
+  const [placing, setPlacing] = useState(false);
   const [method, setMethod] = useState<Payment["method"]>("CASH");
   const [given, setGiven] = useState("");
   const [payer, setPayer] = useState("");
@@ -81,8 +74,9 @@ export function Till({
       });
   }, []);
 
-  useEffect(() => void recall<Held[]>("held").then((known) => known && setHeld(known.value)), []);
-  const keepHeld = (next: Held[]) => (setHeld(next), void remember("held", next));
+  // Sales put aside are tabs with no table, kept on the server so every till sees them.
+  const loadHeld = useCallback(() => pos.tabs().then((all) => setHeld(all.filter((t) => t.held))).catch(() => {}), []);
+  useEffect(() => void loadHeld(), [loadHeld]);
 
   const priced = useMemo(() => (menu ?? []).filter((m) => m.price !== null && !m.waiting), [menu]);
   const lines = useMemo(
@@ -122,18 +116,24 @@ export function Till({
     reset();
   };
 
-  const hold = () => {
-    keepHeld([...held, { id: newId(), at: Date.now(), cart, discount, customer }]);
-    reset();
+  /** The lines in the panel, as a tab with no table: new lines, waiting to be sent. */
+  const makeTab = async () => {
+    const reply = await pos.tabAction("hold", { lines: lines.map((l) => ({ itemId: l.item.id, qty: l.count })) });
+    return reply.id!;
   };
-  const resume = () => {
-    const [oldest, ...rest] = held;
-    if (!oldest) return;
-    keepHeld(rest);
-    setCart(oldest.cart);
-    setDiscount(oldest.discount);
-    setCustomer(oldest.customer);
-    setAttempt(newId());
+  const hold = async () => {
+    setError("");
+    try {
+      await makeTab();
+      reset();
+      await loadHeld();
+    } catch (e) {
+      setError(e instanceof PosError ? (e.code === "SERVER_UNAVAILABLE" ? "Holding a sale needs a connection." : e.message) : "That couldn't be done.");
+    }
+  };
+  const bringBack = () => {
+    const oldest = held[0];
+    if (oldest) window.location.hash = `#/pos/tabs/${oldest.id}`;
   };
 
   /** No connection: the sale goes on disk, under the till's own number, and is sent when the server can be reached. */
@@ -234,6 +234,19 @@ export function Till({
           Offline. This is the menu and prices as they were at {new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "short" }).format(staleAt)}.
         </p>
       )}
+      {placing && (
+        <PickTable
+          title="Put on a table"
+          description="The lines go on that table's tab, still to be sent to the kitchen."
+          onClose={() => setPlacing(false)}
+          onPick={async (tableId) => {
+            const id = await makeTab();
+            await pos.tabAction("move", { id, tableId });
+            reset();
+            window.location.hash = `#/pos/tabs/${id}`;
+          }}
+        />
+      )}
       <div className="grid gap-6 lg:grid-cols-[1fr_400px]">
         <MenuGrid
           items={menu ?? []}
@@ -256,10 +269,11 @@ export function Till({
           manager={manager}
           discountLimit={shift.discountLimit ?? 10}
           held={held.length}
+          onPutOnTable={() => setPlacing(true)}
           onChange={change_}
           onClear={reset}
           onHold={hold}
-          onResume={resume}
+          onResume={bringBack}
           onDiscount={(d) => (setDiscount(d), setAttempt(newId()))}
           onCustomer={setCustomer}
           onMethod={setMethod}

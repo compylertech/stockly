@@ -920,8 +920,15 @@ const QUICK_MENU = [
   { id: "r2", name: "Tonic water", department: "Bar", price: 15, retail: true, available: 9, code: "TON" },
 ];
 
-async function quickTill(page: import("@playwright/test").Page, options: { permissions?: string[]; sold?: Record<string, any>[]; discountLimit?: number } = {}) {
+const HELD_TAB = "11111111-1111-4111-8111-111111111111";
+
+async function quickTill(
+  page: import("@playwright/test").Page,
+  options: { permissions?: string[]; sold?: Record<string, any>[]; discountLimit?: number; tabCalls?: Record<string, any>[] } = {},
+) {
   const sold = options.sold ?? [];
+  const tabCalls = options.tabCalls ?? [];
+  const held: Record<string, any>[] = [];
   await page.route("**/api/bff/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -932,6 +939,19 @@ async function quickTill(page: import("@playwright/test").Page, options: { permi
     if (path === "pos/menu") return json(200, QUICK_MENU);
     if (path === "pos/tax")
       return json(200, { group: "GH", groups: [{ code: "GH", name: "Hotel", taxes: [{ name: "VAT", rate: 15, compound: false }] }] });
+    if (path === "pos/tabs") return json(200, held);
+    if (path === "pos/floor")
+      return json(200, { areas: [{ id: "a1", name: "Restaurant", tables: [{ id: "t7", label: "T7", seats: 4, status: "FREE", tab: null }, { id: "t8", label: "T8", seats: 2, status: "ORDERING", tab: null }] }], kpis: {} });
+    if (path === "pos/tab/hold") {
+      tabCalls.push({ action: "hold", ...body });
+      held.push({ id: HELD_TAB, number: "Q-0001", label: "Held", total: 85, status: "OPEN", held: true });
+      return json(200, { id: HELD_TAB });
+    }
+    if (path === "pos/tab/move") {
+      tabCalls.push({ action: "move", ...body });
+      held.length = 0;
+      return json(200, { done: true });
+    }
     if (path === "pos/sales" && route.request().method() === "GET") return json(200, []);
     if (path === "pos/sales") {
       sold.push(body);
@@ -1039,15 +1059,30 @@ test("a manager may give a bigger discount", async ({ page }) => {
   await expect(page.getByLabel("Total", { exact: true })).toHaveText("GH₵55.00");
 });
 
-test("a sale can be put on hold and brought back, cleared with a confirmation, and given a customer and a mobile money number", async ({ page }) => {
-  const sold = await quickTill(page);
+test("a sale is put on hold as a tab with no table, and can be put on a table", async ({ page }) => {
+  const tabCalls: Record<string, any>[] = [];
+  await quickTill(page, { tabCalls });
   await page.getByRole("button", { name: "Add Jollof rice" }).click();
   await page.getByRole("button", { name: "Hold" }).click();
+  expect(tabCalls.at(-1)).toEqual({ action: "hold", lines: [{ itemId: "d1", qty: 1 }] });
   await expect(page.getByText("Add something from the menu.")).toBeVisible();
   await expect(page.getByText("1 sale on hold")).toBeVisible();
-  await page.getByRole("button", { name: /1 sale on hold/ }).click();
-  await expect(page.getByLabel("Jollof rice count")).toHaveText("1");
 
+  await page.getByRole("button", { name: "Add Tomato stew" }).click();
+  await page.getByRole("button", { name: "Put on a table" }).click();
+  const picker = page.getByRole("dialog", { name: "Put on a table" });
+  // Only free tables are offered.
+  await expect(picker.getByRole("button", { name: "Table T7" })).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Table T8" })).toHaveCount(0);
+  await picker.getByRole("button", { name: "Table T7" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/pos/tabs/${HELD_TAB}$`));
+  expect(tabCalls.at(-2)).toEqual({ action: "hold", lines: [{ itemId: "d2", qty: 1 }] });
+  expect(tabCalls.at(-1)).toEqual({ action: "move", id: HELD_TAB, tableId: "t7" });
+});
+
+test("a sale can be cleared with a confirmation, and given a customer and a mobile money number", async ({ page }) => {
+  const sold = await quickTill(page);
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
   await page.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(page.getByText("Clear this sale?")).toBeVisible();
   await page.getByRole("button", { name: "Keep" }).click();
@@ -1114,13 +1149,35 @@ async function tablesPage(page: import("@playwright/test").Page, options: { perm
     if (path === "pos/shift") return json(200, { shift: options.shift === false ? null : OPEN_SHIFT });
     if (path === "pos/tills") return json(200, []);
     if (path === "pos/floor") return json(200, floorWith(options.areas));
+    if (path === "pos/tabs")
+      return json(200, options.areas.flatMap((a) => a.tables).filter((t) => t.tab).map((t) => ({ id: t.tab.id, number: t.tab.number, label: t.label, total: t.tab.total, status: "OPEN", held: false })));
+    if (path === "pos/tab") {
+      const id = new URL(route.request().url()).searchParams.get("id");
+      const t = options.areas.flatMap((a) => a.tables).find((x) => x.tab?.id === id);
+      return t ? json(200, { ...t.tab, tableId: t.id, tableLabel: t.label, area: "Restaurant", orderType: "DINE_IN", lines: t.lines ?? [] }) : json(404, { code: "TAB_NOT_FOUND", message: "That tab doesn't exist." });
+    }
+    if (path.startsWith("pos/tab/")) {
+      const action = path.replace("pos/tab/", "");
+      sent.push({ action, ...body });
+      if (action === "move") {
+        const from = options.areas.flatMap((a) => a.tables).find((t) => t.tab?.id === body.id)!;
+        const to = options.areas.flatMap((a) => a.tables).find((t) => t.id === body.tableId)!;
+        Object.assign(to, { tab: from.tab, status: from.status, lines: from.lines });
+        Object.assign(from, { tab: null, status: "FREE", lines: [] });
+      }
+      if (action === "merge") {
+        const from = options.areas.flatMap((a) => a.tables).find((t) => t.tab?.id === body.id)!;
+        Object.assign(from, { tab: null, status: "FREE", lines: [] });
+      }
+      return json(200, { done: true });
+    }
     if (path.startsWith("pos/floor/")) {
       const action = path.replace("pos/floor/", "");
       sent.push({ action, ...body });
       if (options.refuse?.[action]) return json(409, { code: "IN_USE", message: options.refuse[action] });
       if (action === "seat") {
         const target = options.areas.flatMap((a) => a.tables).find((t) => t.id === body.tableId);
-        target.tab = tab({ id: "tab-new", number: `${target.label}-0042`, guests: body.guests });
+        target.tab = tab({ id: "55555555-5555-4555-8555-555555555555", number: `${target.label}-0042`, guests: body.guests });
         target.status = "ORDERING";
         return json(200, { tab: target.tab });
       }
@@ -1197,12 +1254,16 @@ test("seating a party opens a tab, a walk-in finds a table, and a paid table is 
   await dialog.getByRole("button", { name: "Seat and open tab" }).click();
   await expect(dialog).toBeHidden();
   expect(sent.at(-1)).toEqual({ action: "seat", tableId: "t1", guests: 3 });
+  // Straight to the new tab, to take the order; back to the floor for the rest.
+  await expect(page).toHaveURL(/#\/pos\/tabs\/55555555-5555-4555-8555-555555555555$/);
+  await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Tables", exact: true }).click();
+  await page.getByRole("button", { name: "Table T1" }).click();
   await expect(page.getByRole("button", { name: "Table T1" })).toContainText("Ordering");
   await expect(page.getByRole("complementary", { name: "Table" })).toContainText("tab T1-0042");
 
   // A tab opened by mistake, with nothing ordered, can be cancelled.
   await page.getByRole("complementary", { name: "Table" }).getByRole("button", { name: "Cancel tab" }).click();
-  expect(sent.at(-1)).toEqual({ action: "tab-cancel", id: "tab-new" });
+  expect(sent.at(-1)).toEqual({ action: "tab-cancel", id: "55555555-5555-4555-8555-555555555555" });
   await expect(page.getByRole("button", { name: "Table T1" })).toContainText("Free");
 
   await page.getByRole("button", { name: "Table T5" }).click();
@@ -1213,6 +1274,51 @@ test("seating a party opens a tab, a walk-in finds a table, and a paid table is 
   await page.getByRole("button", { name: "Seat walk-in" }).click();
   await page.getByRole("dialog", { name: "Seat a walk-in" }).getByRole("button", { name: "Find a table" }).click();
   expect(sent.at(-1)).toMatchObject({ action: "walk-in", guests: 2 });
+});
+
+test("a table's panel lists its tab, opens it, moves it to a free table and merges it into another", async ({ page }) => {
+  const mk = (id: string, number: string, total: number) => tab({ id, number, guests: 3, openedAt: minutesAgo(20), total, lines: 2 });
+  const areas = [
+    {
+      id: "a1",
+      name: "Restaurant",
+      tables: [
+        T("t1", "T1", 4, "FOOD_SENT", {
+          tab: mk(TAB_ID, "T1-0007", 150),
+          lines: [
+            { id: "l1", itemId: "d1", name: "Jollof rice", qty: 2, unitPrice: 50, note: null, sentAt: minutesAgo(15), servedAt: minutesAgo(5), voided: false, voidReason: null },
+            { id: "l2", itemId: "d2", name: "Tomato stew", qty: 1, unitPrice: 50, note: null, sentAt: null, servedAt: null, voided: false, voidReason: null },
+          ],
+        }),
+        T("t2", "T2", 2, "ORDERING", { tab: mk(OTHER_TAB, "T2-0008", 40), lines: [] }),
+        T("t3", "T3", 6, "FREE"),
+      ],
+    },
+  ];
+  const sent = await tablesPage(page, { areas });
+  await page.getByRole("button", { name: "Table T1" }).click();
+  const side = page.getByRole("complementary", { name: "Table" });
+  const lines = side.getByRole("list", { name: "Tab lines" });
+  await expect(lines).toContainText("2 × Jollof rice");
+  await expect(lines).toContainText("Served");
+  await expect(lines).toContainText("New, not sent");
+  await expect(side.getByRole("link", { name: "Open tab" })).toHaveAttribute("href", `#/pos/tabs/${TAB_ID}`);
+
+  await side.getByRole("button", { name: "Move" }).click();
+  const move = page.getByRole("dialog", { name: "Move T1" });
+  // Only free tables are offered.
+  await expect(move.getByRole("button", { name: "Table T3" })).toBeVisible();
+  await expect(move.getByRole("button", { name: "Table T2" })).toHaveCount(0);
+  await move.getByRole("button", { name: "Table T3" }).click();
+  expect(sent.at(-1)).toEqual({ action: "move", id: TAB_ID, tableId: "t3" });
+  await expect(page.getByRole("button", { name: "Table T1" })).toContainText("Free");
+  await expect(page.getByRole("button", { name: "Table T3" })).toContainText("Food sent");
+
+  await side.getByRole("button", { name: "Merge" }).click();
+  const merge = page.getByRole("dialog", { name: "Merge T3 into another tab" });
+  await merge.getByRole("button", { name: /T2/ }).click();
+  expect(sent.at(-1)).toEqual({ action: "merge", id: TAB_ID, intoTabId: OTHER_TAB });
+  await expect(page.getByRole("button", { name: "Table T3" })).toContainText("Free");
 });
 
 test("only a manager edits the floor plan, adding and changing areas and tables", async ({ page }) => {
@@ -1327,4 +1433,162 @@ test("a manager closes a shift someone left open, or hands that till on, from th
   await page.getByRole("dialog", { name: "Till handed over" }).getByRole("button", { name: "Done" }).click();
   // Back at the Open a shift dialog, ready for the manager's own.
   await expect(page.getByRole("dialog", { name: "Open a shift" })).toBeVisible();
+});
+
+// --- POS-007: a party's tab -----------------------------------------------------------------------------------------
+
+const TAB_ID = "33333333-3333-4333-8333-333333333333";
+const OTHER_TAB = "44444444-4444-4444-8444-444444444444";
+
+async function tabPage(page: import("@playwright/test").Page, options: { manager?: boolean; sent: Record<string, any>[] }) {
+  const lines: any[] = [
+    { id: "l1", itemId: "d1", name: "Jollof rice", qty: 2, unitPrice: 85, note: null, sentAt: minutesAgo(30), servedAt: minutesAgo(18), voided: false, voidReason: null },
+    { id: "l2", itemId: "d2", name: "Tomato stew", qty: 1, unitPrice: 12, note: null, sentAt: minutesAgo(30), servedAt: null, voided: false, voidReason: null },
+  ];
+  const tab: any = { id: TAB_ID, number: "T7-0412", orderType: "DINE_IN", guests: 4, status: "OPEN", tableId: "t7", tableLabel: "T7", area: "Restaurant", openedAt: minutesAgo(45), openedBy: "Yaw Boateng" };
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    const live = lines.filter((l) => !l.voided);
+    if (path === "me") return json(200, { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: options.manager ? ["POS_SELL", "POS_MANAGE"] : ["POS_SELL"] });
+    if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
+    if (path === "pos/menu") return json(200, QUICK_MENU);
+    if (path === "pos/tax") return json(200, { group: "GH", groups: [{ code: "GH", name: "Hotel", taxes: [{ name: "VAT", rate: 15, compound: false }] }] });
+    if (path === "pos/tabs")
+      return json(200, [
+        { id: TAB_ID, number: "T7-0412", label: "T7", total: live.reduce((n, l) => n + l.qty * l.unitPrice, 0), status: tab.status, held: false },
+        { id: OTHER_TAB, number: "T9-0399", label: "T9", total: 175, status: "OPEN", held: false },
+      ]);
+    if (path === "pos/tab") return json(200, { ...tab, lines, total: live.reduce((n, l) => n + l.qty * l.unitPrice, 0) });
+    if (path.startsWith("pos/tab/")) {
+      const action = path.replace("pos/tab/", "");
+      options.sent.push({ action, ...body });
+      if (action === "add") {
+        const dish = QUICK_MENU.find((m) => m.id === body.itemId)!;
+        const same = lines.find((l) => l.itemId === dish.id && !l.sentAt && !l.voided);
+        if (same) same.qty += body.qty ?? 1;
+        else lines.push({ id: "n" + lines.length, itemId: dish.id, name: dish.name, qty: body.qty ?? 1, unitPrice: dish.price, note: null, sentAt: null, servedAt: null, voided: false, voidReason: null });
+        tab.status = "OPEN";
+      }
+      if (action === "change") {
+        const l = lines.find((x) => x.id === body.lineId)!;
+        if (body.qty === 0) lines.splice(lines.indexOf(l), 1);
+        else Object.assign(l, { ...(body.qty !== undefined && { qty: body.qty }), ...(body.note !== undefined && { note: body.note || null }) });
+      }
+      if (action === "send") {
+        const fresh = lines.filter((l) => !l.sentAt && !l.voided);
+        fresh.forEach((l) => (l.sentAt = new Date().toISOString()));
+        return json(200, { sent: fresh.length });
+      }
+      if (action === "serve") lines.find((l) => l.id === body.lineId).servedAt = new Date().toISOString();
+      if (action === "void") {
+        const l = lines.find((x) => x.id === body.lineId);
+        if (!options.manager && l.qty * l.unitPrice > 20) return json(200, { voided: false, waiting: true, approvalId: "a1" });
+        Object.assign(l, { voided: true, voidReason: body.reason });
+        return json(200, { voided: true, waiting: false });
+      }
+      if (action === "guests") tab.guests = body.guests;
+      if (action === "type") tab.orderType = body.orderType;
+      if (action === "bill") tab.status = "BILLED";
+      return json(200, { done: true });
+    }
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto(`/#/pos/tabs/${TAB_ID}`);
+  return tab;
+}
+
+test("a tab shows what went to the kitchen and what is new, sends the new lines, and locks them", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  await tabPage(page, { sent });
+  const strip = page.getByRole("navigation", { name: "Open tabs" });
+  await expect(strip.getByRole("link", { name: /T7 GH₵182/ })).toHaveAttribute("aria-current", "page");
+  await expect(strip.getByRole("link", { name: /T9 GH₵175/ })).toBeVisible();
+  await expect(strip.getByRole("link", { name: "Floor plan" })).toHaveAttribute("href", "#/pos/tables");
+  await expect(page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Tables", exact: true })).toHaveAttribute("aria-current", "page");
+
+  const panel = page.getByRole("complementary", { name: "Tab" });
+  await expect(panel).toContainText("Table T7");
+  await expect(panel).toContainText("Restaurant · seated");
+  await expect(panel).toContainText("tab #T7-0412");
+  await expect(panel.getByRole("region", { name: "Sent to kitchen" })).toContainText("Served");
+  await expect(panel.getByRole("region", { name: "Sent to kitchen" })).toContainText("With the kitchen");
+  await expect(panel.getByLabel("Tab total")).toHaveText("GH₵182.00");
+  await expect(panel.getByRole("button", { name: /Send to kitchen · 0 new/ })).toBeDisabled();
+  // A sent line has no steppers: only Void.
+  await expect(panel.getByRole("button", { name: "Fewer Jollof rice" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Add Tomato stew" }).click();
+  await page.getByRole("button", { name: "Add Tomato stew" }).click();
+  await expect(page.getByRole("button", { name: "Add Tomato stew" }).getByText("2 new")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add Jollof rice" }).getByText("2 on tab")).toBeVisible();
+  const fresh = panel.getByRole("region", { name: "New, not sent yet" });
+  await expect(fresh.getByLabel("Tomato stew count")).toHaveText("2");
+  await fresh.getByRole("button", { name: "More Tomato stew" }).click();
+  await fresh.getByRole("button", { name: "Add note" }).click();
+  await page.getByRole("dialog", { name: "Note for Tomato stew" }).getByLabel("Note").fill("no pepper");
+  await page.getByRole("button", { name: "Save note" }).click();
+  expect(sent.at(-1)).toEqual({ action: "change", id: TAB_ID, lineId: "n2", note: "no pepper" });
+  await expect(fresh).toContainText("Note: no pepper");
+
+  await panel.getByRole("button", { name: "More guests" }).click();
+  expect(sent.at(-1)).toEqual({ action: "guests", id: TAB_ID, guests: 5 });
+  await panel.getByRole("button", { name: "Takeaway" }).click();
+  expect(sent.at(-1)).toEqual({ action: "type", id: TAB_ID, orderType: "TAKEAWAY" });
+
+  await panel.getByRole("button", { name: /Send to kitchen · 3 new/ }).click();
+  await expect(page.getByText("1 line sent to the kitchen.")).toBeVisible();
+  await expect(fresh).toContainText("Add something from the menu.");
+  await expect(panel.getByRole("region", { name: "Sent to kitchen" }).getByRole("listitem", { name: "3 × Tomato stew" })).toContainText("no pepper");
+  await panel.getByRole("button", { name: "Mark served" }).first().click();
+  expect(sent.at(-1)).toMatchObject({ action: "serve", id: TAB_ID });
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("a sent line can only be voided with a reason, and a cashier's big void goes to a manager", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  await tabPage(page, { sent });
+  const panel = page.getByRole("complementary", { name: "Tab" });
+  // GH₵12.00 is under the limit: it is voided at once.
+  await panel.getByRole("button", { name: "Void Tomato stew" }).click();
+  const dialog = page.getByRole("dialog", { name: /Void 1 × Tomato stew/ });
+  await expect(dialog.getByRole("button", { name: "Void line" })).toBeDisabled();
+  await dialog.getByLabel("Reason").fill("Wrong dish");
+  await dialog.getByRole("button", { name: "Void line" }).click();
+  expect(sent.at(-1)).toEqual({ action: "void", id: TAB_ID, lineId: "l2", reason: "Wrong dish" });
+  await expect(panel.getByText("Voided: Wrong dish")).toBeVisible();
+  await expect(panel.getByLabel("Tab total")).toHaveText("GH₵170.00");
+
+  // GH₵170.00 is over it: the line stays and a manager is asked.
+  await panel.getByRole("button", { name: "Void Jollof rice" }).click();
+  const big = page.getByRole("dialog", { name: /Void 2 × Jollof rice/ });
+  await expect(big.getByText("Over GH₵20.00 needs a manager to agree")).toBeVisible();
+  await big.getByLabel("Reason").fill("Customer left");
+  await big.getByRole("button", { name: "Ask a manager to void" }).click();
+  await expect(page.getByText(/gone to a manager, and the line stays until one agrees/)).toBeVisible();
+  await expect(panel.getByLabel("Tab total")).toHaveText("GH₵170.00");
+});
+
+test("a manager voids a big line at once, and the bill prints and reopens when more is ordered", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  await tabPage(page, { sent, manager: true });
+  const panel = page.getByRole("complementary", { name: "Tab" });
+  await panel.getByRole("button", { name: "Void Jollof rice" }).click();
+  const dialog = page.getByRole("dialog", { name: /Void 2 × Jollof rice/ });
+  await expect(dialog.getByRole("button", { name: "Void line" })).toBeDisabled();
+  await dialog.getByLabel("Reason").fill("Sent to the wrong table");
+  await dialog.getByRole("button", { name: "Void line" }).click();
+  await expect(panel.getByLabel("Tab total")).toHaveText("GH₵12.00");
+
+  await panel.getByRole("button", { name: "Print bill" }).click();
+  expect(sent.at(-1)).toEqual({ action: "bill", id: TAB_ID });
+  const bill = page.getByRole("dialog", { name: "Bill · Table T7" });
+  await expect(bill.getByRole("article", { name: "Bill T7-0412" })).toContainText("1 × Tomato stew");
+  await expect(bill.getByRole("article")).toContainText("GH₵12.00");
+  await bill.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("navigation", { name: "Open tabs" }).getByRole("link", { name: /T7 GH₵12 · bill/ })).toBeVisible();
+  // Ordering more reopens it.
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  await expect(page.getByRole("navigation", { name: "Open tabs" }).getByRole("link", { name: /· bill/ })).toHaveCount(0);
 });

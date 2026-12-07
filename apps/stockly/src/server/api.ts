@@ -340,7 +340,7 @@ export interface TillRequest {
   id: string;
   orderId: string;
   number: string;
-  kind: "VOID" | "REFUND" | "SHIFT_DIFFERENCE";
+  kind: "VOID" | "REFUND" | "SHIFT_DIFFERENCE" | "TAB_VOID";
   reason: string;
   amount: number;
   method: string | null;

@@ -16,12 +16,14 @@ import { SignIn } from "./SignIn";
 import { TopBar, tabsFor, type PosTab } from "./TopBar";
 import { Till } from "./Till";
 import { Tables } from "./Tables";
+import { TabScreen } from "./TabScreen";
 import { useTillQueue } from "./useTillQueue";
 import "./styles.css";
 
 // The screen is in the address (#/pos/sales), so a reload, the back button and the app switcher all return to it.
 const subscribe = (onChange: () => void) => (window.addEventListener("hashchange", onChange), () => window.removeEventListener("hashchange", onChange));
-const tabOf = (hash: string): PosTab => (/^#\/pos\/(tables|sales|shifts|retail|tax)(\/|\?|$)/.exec(hash)?.[1] as PosTab | undefined) ?? "till";
+const tabIdOf = (hash: string): string | null => /^#\/pos\/tabs\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\/|\?|$)/i.exec(hash)?.[1] ?? null;
+const tabOf = (hash: string): PosTab => tabIdOf(hash) ? "tables" : (/^#\/pos\/(tables|sales|shifts|retail|tax)(\/|\?|$)/.exec(hash)?.[1] as PosTab | undefined) ?? "till";
 
 export default function PosApp({ suite }: RemoteProps) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -35,6 +37,7 @@ export default function PosApp({ suite }: RemoteProps) {
   const queue = useTillQueue();
   const shifts = useShift();
   const asked = useSyncExternalStore(subscribe, () => tabOf(window.location.hash));
+  const openTab = useSyncExternalStore(subscribe, () => tabIdOf(window.location.hash));
   // A screen the person may not use opens the till instead.
   const tab = me && tabsFor(me).includes(asked) ? asked : "till";
   useEffect(() => {
@@ -121,6 +124,8 @@ export default function PosApp({ suite }: RemoteProps) {
                 <>
                   {tab === "till" ? (
                     <Till me={me} queue={queue} shift={shifts.shift} onCloseShift={() => setClosing(true)} onNoShift={shifts.reload} />
+                  ) : openTab ? (
+                    <TabScreen id={openTab} me={me} online={queue.online} />
                   ) : (
                     <Tables manager={me.permissions.includes("POS_MANAGE")} online={queue.online} />
                   )}

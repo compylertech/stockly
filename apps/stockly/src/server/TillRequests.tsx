@@ -30,7 +30,9 @@ export function TillRequests() {
 
   /** What each request is called, and what approving it means. */
   const wording = (r: TillRequest) =>
-    r.kind === "SHIFT_DIFFERENCE"
+    r.kind === "TAB_VOID"
+      ? { name: "Void line", line: `Void ${r.number} · ${money(r.amount, s.cfg.currency)}`, done: `Void of ${r.number} approved.`, stands: `Rejected: ${r.number} stands.` }
+      : r.kind === "SHIFT_DIFFERENCE"
       ? { name: "Cash difference", line: `${r.amount < 0 ? "Short" : "Over"} ${money(Math.abs(r.amount), s.cfg.currency)} on ${r.number}`, done: `Difference on ${r.number} approved.`, stands: `Rejected: the difference on ${r.number} stands as recorded.` }
       : {
           name: r.kind === "VOID" ? "Void" : "Refund",

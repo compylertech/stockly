@@ -38,6 +38,7 @@ export function SalePanel(p: {
   onClear: () => void;
   onHold: () => void;
   onResume: () => void;
+  onPutOnTable: () => void;
   onDiscount: (d: Discount | null) => void;
   onCustomer: (c: Customer | null) => void;
   onMethod: (m: Payment["method"]) => void;
@@ -62,6 +63,14 @@ export function SalePanel(p: {
           <h2 className="font-display text-xl font-semibold">Quick sale</h2>
           <p className="text-xs text-muted-foreground">
             Takeaway · {items} item{items === 1 ? "" : "s"}
+            {!!p.lines.length && (
+              <>
+                {" · "}
+                <button type="button" onClick={p.onPutOnTable} className="font-semibold text-primary underline">
+                  Put on a table
+                </button>
+              </>
+            )}
           </p>
         </div>
         {confirmClear ? (
@@ -124,8 +133,8 @@ export function SalePanel(p: {
         </button>
       </div>
       {p.held > 0 && (
-        <button type="button" disabled={!!p.lines.length} onClick={p.onResume} className="w-full text-left text-xs text-primary underline disabled:text-muted-foreground disabled:no-underline">
-          {p.held} sale{p.held === 1 ? "" : "s"} on hold · {p.lines.length ? "put this one on hold or clear it to bring one back" : "bring the oldest back"}
+        <button type="button" onClick={p.onResume} className="w-full text-left text-xs text-primary underline">
+          {p.held} sale{p.held === 1 ? "" : "s"} on hold · open the oldest
         </button>
       )}
 
