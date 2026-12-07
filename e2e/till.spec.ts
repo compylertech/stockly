@@ -1601,7 +1601,7 @@ const evenShares = (total: number, n: number) => {
   return Array.from({ length: n }, (_, i) => (i === n - 1 ? cents(total) - each * (n - 1) : each) / 100);
 };
 
-async function billPage(page: import("@playwright/test").Page, calls: Record<string, any>[], options: { manager?: boolean } = {}) {
+async function billPage(page: import("@playwright/test").Page, calls: Record<string, any>[], options: { manager?: boolean; provider?: boolean; needsCode?: boolean } = {}) {
   const lines: any[] = [
     { id: "b1", itemId: "d1", name: "Jollof rice", qty: 2, unitPrice: 85, payer: 1 },
     { id: "b2", itemId: "d2", name: "Tomato stew", qty: 1, unitPrice: 70, payer: 1 },
@@ -1609,7 +1609,7 @@ async function billPage(page: import("@playwright/test").Page, calls: Record<str
     { id: "b4", itemId: "r2", name: "Tonic water", qty: 2, unitPrice: 15, payer: 1 },
     { id: "b5", itemId: "d5", name: "Chicken wings", qty: 1, unitPrice: 40, payer: 1 },
   ];
-  const state: any = { mode: "ONE", count: 1, payments: [] as any[], discount: null as any, done: false };
+  const state: any = { mode: "ONE", count: 1, payments: [] as any[], discount: null as any, done: false, approved: false };
   const total = () => lines.reduce((n, l) => n + l.qty * l.unitPrice, 0) - discountOff();
   const discountOff = () => (state.discount ? (state.discount.kind === "PERCENT" ? Math.round(lines.reduce((n, l) => n + l.qty * l.unitPrice, 0) * state.discount.value) / 100 : state.discount.value) : 0);
   const shares = () => {
@@ -1625,7 +1625,7 @@ async function billPage(page: import("@playwright/test").Page, calls: Record<str
   const view = () => {
     const mine = shares().map((s) => {
       const pay = state.payments.find((p: any) => p.payer === s.payer && p.status !== "FAILED");
-      return { ...s, status: pay?.status ?? null, method: pay?.method ?? null, paymentId: pay?.id ?? null, reference: pay?.reference ?? null, tendered: pay?.tendered ?? null };
+      return { ...s, status: pay?.status ?? null, method: pay?.method ?? null, paymentId: pay?.id ?? null, reference: pay?.reference ?? null, tendered: pay?.tendered ?? null, provider: !!pay?.reference?.includes(":") };
     });
     const paid = mine.filter((s) => s.status === "PAID").reduce((n, s) => n + s.amount, 0);
     return {
@@ -1676,15 +1676,25 @@ async function billPage(page: import("@playwright/test").Page, calls: Record<str
       if (action === "pay") {
         const s = shares().find((x) => x.payer === body.payer)!;
         const waiting = body.method === "MOBILE_MONEY";
-        state.payments.push({ id: "p" + state.payments.length, payer: body.payer, method: body.method, amount: s.amount, tendered: body.tendered ?? s.amount, reference: body.reference ?? null, status: waiting ? "WAITING" : "PAID" });
+        const viaProvider = waiting && options.provider && body.network;
+        state.payments.push({ id: "p" + state.payments.length, payer: body.payer, method: body.method, amount: s.amount, tendered: body.tendered ?? s.amount, reference: viaProvider ? `${body.network}:${body.reference}` : (body.reference ?? null), status: waiting ? "WAITING" : "PAID" });
         const all = shares().every((x) => state.payments.some((p: any) => p.payer === x.payer && p.status === "PAID"));
-        return json(200, all ? finish() : { completed: false, waiting, receipt: null, bill: view() });
+        return json(200, all ? finish() : { completed: false, waiting, receipt: null, bill: view(), prompt: viaProvider ? "Please complete the authorisation on your phone" : null, otp: !!(viaProvider && options.needsCode) });
       }
       if (action === "confirm") {
         state.payments.find((p: any) => p.id === body.paymentId).status = "PAID";
         const all = shares().every((x) => state.payments.some((p: any) => p.payer === x.payer && p.status === "PAID"));
         return json(200, all ? finish() : { completed: false, waiting: false, receipt: null, bill: view() });
       }
+      if (action === "check" || action === "otp") {
+        const pay = state.payments.find((p: any) => p.id === body.paymentId);
+        if (action === "otp" && body.otp === "123456") state.approved = true;
+        if (action === "check" && state.approved) pay.status = "PAID";
+        if (action === "otp" && state.approved) pay.status = "PAID";
+        const all = shares().every((x) => state.payments.some((p: any) => p.payer === x.payer && p.status === "PAID"));
+        return json(200, all ? finish() : { completed: false, waiting: pay.status === "WAITING", receipt: null, bill: view() });
+      }
+      if (action === "complete") return json(200, finish());
       if (action === "fail") {
         state.payments.find((p: any) => p.id === body.paymentId).status = "FAILED";
         return json(200, { completed: false, waiting: false, receipt: null, bill: view() });
@@ -1710,10 +1720,10 @@ test("one bill is paid in cash with change, and the paid tab shows its receipt",
   await expect(dialog.getByText("Change", { exact: true }).locator("xpath=following-sibling::span")).toHaveText("GH₵90.00");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await dialog.getByRole("button", { name: "Take GH₵410.00 cash" }).click();
-  expect(calls.at(-1)).toEqual({ action: "pay", id: TAB_ID, payer: 1, method: "CASH", tendered: 500 });
 
   const paid = page.getByRole("dialog", { name: "T7 is paid" });
   await expect(paid).toContainText("Stock for every item has been taken from Stockly and the tab is closed.");
+  expect(calls.at(-1)).toEqual({ action: "pay", id: TAB_ID, payer: 1, method: "CASH", tendered: 500 });
   await expect(paid.getByRole("article", { name: /Receipt R20261207-00042/ })).toBeVisible();
   await paid.getByRole("button", { name: "Back to tables" }).click();
   await expect(page).toHaveURL(/#\/pos\/tables$/);
@@ -1800,4 +1810,56 @@ test("a cashier is stopped over the discount limit on a tab", async ({ page }) =
   await discount.getByLabel("Reason").fill("Friend of the house");
   await expect(discount.getByRole("alert")).toContainText("needs a manager");
   await expect(discount.getByRole("button", { name: "Apply discount" })).toBeDisabled();
+});
+
+test("a mobile money payment prompts the customer's phone through Paystack, and the till completes the tab once the network approves", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  const state = await billPage(page, calls, { provider: true });
+  await page.getByRole("button", { name: "Bill and pay" }).click();
+  const dialog = page.getByRole("dialog", { name: "Bill and pay · Table T7" });
+  await dialog.getByRole("button", { name: "Mobile money" }).click();
+  await dialog.getByRole("button", { name: "Vodafone" }).click();
+  await dialog.getByLabel("Payer's mobile number").fill("020 555 0182");
+  await dialog.getByRole("button", { name: "Send GH₵410.00 request" }).click();
+  expect(calls.at(-1)).toEqual({ action: "pay", id: TAB_ID, payer: 1, method: "MOBILE_MONEY", reference: "020 555 0182", network: "VODAFONE" });
+  await expect(dialog.getByText("A prompt for GH₵410.00 has gone to 020 555 0182.")).toBeVisible();
+  await expect(dialog.getByText("Please complete the authorisation on your phone")).toBeVisible();
+  // The cashier is not asked to confirm anything: only to check, or to cancel the request.
+  await expect(dialog.getByRole("button", { name: "Customer approved" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Cancel request" })).toBeVisible();
+
+  // The customer approves on their phone: the till finds out by itself.
+  state.approved = true;
+  await expect(page.getByRole("dialog", { name: "T7 is paid" })).toBeVisible({ timeout: 15_000 });
+  expect(calls.some((c) => c.action === "check")).toBe(true);
+});
+
+test("a network that wants a voucher code asks for it, and a request can be cancelled", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  await billPage(page, calls, { provider: true, needsCode: true });
+  await page.getByRole("button", { name: "Bill and pay" }).click();
+  const dialog = page.getByRole("dialog", { name: "Bill and pay · Table T7" });
+  await dialog.getByRole("button", { name: "Mobile money" }).click();
+  await dialog.getByLabel("Payer's mobile number").fill("020 555 0182");
+  await dialog.getByRole("button", { name: "Send GH₵410.00 request" }).click();
+  await dialog.getByLabel("Voucher code").fill("123456");
+  await dialog.getByRole("button", { name: "Send code" }).click();
+  expect(calls.at(-1)).toEqual({ action: "otp", id: TAB_ID, paymentId: "p0", otp: "123456" });
+  await expect(page.getByRole("dialog", { name: "T7 is paid" })).toBeVisible();
+});
+
+test("a request the customer won't approve is cancelled and they pay another way", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  await billPage(page, calls, { provider: true });
+  await page.getByRole("button", { name: "Bill and pay" }).click();
+  const dialog = page.getByRole("dialog", { name: "Bill and pay · Table T7" });
+  await dialog.getByRole("button", { name: "Mobile money" }).click();
+  await dialog.getByLabel("Payer's mobile number").fill("024 555 0182");
+  await dialog.getByRole("button", { name: "Send GH₵410.00 request" }).click();
+  await dialog.getByRole("button", { name: "Cancel request" }).click();
+  expect(calls.at(-1)).toEqual({ action: "fail", id: TAB_ID, paymentId: "p0" });
+  await expect(dialog.getByRole("button", { name: "Take GH₵410.00 by card" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Card", exact: true }).click();
+  await dialog.getByRole("button", { name: "Take GH₵410.00 by card" }).click();
+  await expect(page.getByRole("dialog", { name: "T7 is paid" })).toBeVisible();
 });

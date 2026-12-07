@@ -12,6 +12,14 @@ const METHODS: [Method, string][] = [
   ["CARD", "Card"],
 ];
 const NAME: Record<Method, string> = { CASH: "Cash", MOBILE_MONEY: "Mobile money", CARD: "Card" };
+const NETWORKS = [
+  ["MTN", "MTN"],
+  ["VODAFONE", "Vodafone"],
+  ["AIRTELTIGO", "AirtelTigo"],
+] as const;
+/** A recorded mobile money payment reads "MTN:0245550182" once Paystack was asked: show the network and the number. */
+const phoneOf = (reference: string | null) => (reference && reference.includes(":") ? reference.replace(":", " · ") : reference);
+const numberOf = (reference: string | null) => (reference && reference.includes(":") ? reference.slice(reference.indexOf(":") + 1) : reference);
 
 /**
  * Bill and pay: one bill, split evenly, or by item, and a payment from each payer. The tab becomes a sale only when everyone has
@@ -23,6 +31,11 @@ export function BillAndPay({ tab, tax, online, onClose, onFinished }: { tab: Tab
   const [method, setMethod] = useState<Method>("CASH");
   const [given, setGiven] = useState("");
   const [number, setNumber] = useState("");
+  const [network, setNetwork] = useState<(typeof NETWORKS)[number][0]>("MTN");
+  // What the network last said, and whether it wants a voucher code from the customer.
+  const [prompt, setPrompt] = useState("");
+  const [code, setCode] = useState("");
+  const [needsCode, setNeedsCode] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -78,6 +91,9 @@ export function BillAndPay({ tab, tax, online, onClose, onFinished }: { tab: Tab
     if (!result) return;
     setBill(result.bill);
     if (result.completed && result.receipt) setReceipt(result.receipt);
+    setPrompt(result.prompt ?? "");
+    setNeedsCode(!!result.otp);
+    setCode("");
     setGiven("");
     setNumber("");
   };
@@ -88,9 +104,26 @@ export function BillAndPay({ tab, tax, online, onClose, onFinished }: { tab: Tab
         payer,
         method,
         ...(method === "CASH" && given !== "" && { tendered: tendered }),
-        ...(method === "MOBILE_MONEY" && { reference: number.trim() }),
+        ...(method === "MOBILE_MONEY" && { reference: number.trim(), network }),
       }),
     ).then(settle);
+
+  const waiting = bill?.shares.find((s) => s.status === "WAITING");
+
+  // A prompt on a customer's phone: ask the network every few seconds whether it was approved.
+  const waitingId = waiting?.provider ? waiting.paymentId : null;
+  useEffect(() => {
+    if (!waitingId || receipt) return;
+    const timer = setInterval(() => void pos.billAction<BillResult>("check", { id: tab.id, paymentId: waitingId }).then(settle).catch(() => {}), 4000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waitingId, receipt, tab.id]);
+  // Everyone has paid but the sale wasn't made (the network approved while the till was away): make it now.
+  const unsold = !!bill && !bill.orderId && bill.shares.length > 0 && bill.shares.every((s) => s.status === "PAID");
+  useEffect(() => {
+    if (unsold && !receipt) void pos.billAction<BillResult>("complete", { id: tab.id }).then(settle).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unsold, receipt]);
 
   if (receipt)
     return (
@@ -115,7 +148,6 @@ export function BillAndPay({ tab, tax, online, onClose, onFinished }: { tab: Tab
       </Modal>
     );
 
-  const waiting = bill?.shares.find((s) => s.status === "WAITING");
   const action =
     method === "CASH" ? `Take ${money(share?.amount ?? 0)} cash` : method === "MOBILE_MONEY" ? `Send ${money(share?.amount ?? 0)} request` : `Take ${money(share?.amount ?? 0)} by card`;
   const ready = !busy && !!share && share.status === null && (method !== "CASH" || tendered >= share.amount) && (method !== "MOBILE_MONEY" || /^[0-9+() -]{9,20}$/.test(number.trim())) && online;
@@ -213,7 +245,7 @@ export function BillAndPay({ tab, tax, online, onClose, onFinished }: { tab: Tab
                       </span>
                       <span className="block text-xs text-muted-foreground">
                         {s.method
-                          ? `${NAME[s.method]}${s.method === "CASH" && s.tendered ? ` · ${money(s.tendered)} given${s.tendered > s.amount ? `, ${money(s.tendered - s.amount)} change` : ""}` : s.reference ? ` · ${s.reference}` : ""}`
+                          ? `${NAME[s.method]}${s.method === "CASH" && s.tendered ? ` · ${money(s.tendered)} given${s.tendered > s.amount ? `, ${money(s.tendered - s.amount)} change` : ""}` : s.reference ? ` · ${phoneOf(s.reference)}` : ""}`
                           : "Choose how they pay"}
                       </span>
                     </span>
@@ -235,7 +267,37 @@ export function BillAndPay({ tab, tax, online, onClose, onFinished }: { tab: Tab
           </div>
 
           <div className="space-y-4">
-            {waiting ? (
+            {waiting && waiting.provider ? (
+              <div className="space-y-3 rounded-xl bg-[#EFF8FF] p-4 text-sm text-[#175CD3]">
+                <p className="font-semibold">
+                  A prompt for {money(waiting.amount)} has gone to {numberOf(waiting.reference)}.
+                </p>
+                <p>{prompt || `Ask ${waiting.label} to approve it on their phone. This updates by itself when they do.`}</p>
+                {needsCode && (
+                  <div className="flex gap-2">
+                    <input
+                      aria-label="Voucher code"
+                      className="h-11 flex-1 rounded-lg border border-[#B2DDFF] bg-white px-3 text-sm"
+                      inputMode="numeric"
+                      value={code}
+                      maxLength={12}
+                      onChange={(e) => setCode(e.target.value.replace(/[^0-9A-Za-z]/g, ""))}
+                    />
+                    <button type="button" disabled={busy || !code} onClick={() => void act(() => pos.billAction<BillResult>("otp", { id: tab.id, paymentId: waiting.paymentId, otp: code })).then(settle)} className="h-11 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-50">
+                      Send code
+                    </button>
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <button type="button" disabled={busy} onClick={() => void act(() => pos.billAction<BillResult>("check", { id: tab.id, paymentId: waiting.paymentId })).then(settle)} className="h-11 flex-1 rounded-lg bg-primary text-sm font-medium text-primary-foreground">
+                    Check now
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => void act(() => pos.billAction<BillResult>("fail", { id: tab.id, paymentId: waiting.paymentId })).then((r) => (settle(r), r && setPayer(waiting.payer)))} className="h-11 flex-1 rounded-lg border border-[#175CD3] bg-white text-sm">
+                    Cancel request
+                  </button>
+                </div>
+              </div>
+            ) : waiting ? (
               <div className="space-y-3 rounded-xl bg-[#EFF8FF] p-4 text-sm text-[#175CD3]">
                 <p className="font-semibold">
                   Waiting for {waiting.label} to approve {money(waiting.amount)} on {waiting.reference}.
@@ -292,6 +354,15 @@ export function BillAndPay({ tab, tax, online, onClose, onFinished }: { tab: Tab
                       <span className="text-muted-foreground">Change</span>
                       <span className="font-semibold">{money(change)}</span>
                     </div>
+                  </div>
+                )}
+                {method === "MOBILE_MONEY" && (
+                  <div role="group" aria-label="Network" className="grid grid-cols-3 gap-2">
+                    {NETWORKS.map(([key, label]) => (
+                      <button key={key} type="button" aria-pressed={network === key} onClick={() => setNetwork(key)} className={`h-10 rounded-xl border text-sm ${network === key ? "border-primary bg-primary-soft font-semibold text-[#0B5454]" : "border-border"}`}>
+                        {label}
+                      </button>
+                    ))}
                   </div>
                 )}
                 {method === "MOBILE_MONEY" && (

@@ -819,6 +819,14 @@ describe("a session", () => {
     expect(recorded.at(-1)).toEqual({ url: `/api/v1/workflows/pos/tabs/${id}/pay`, payer: 1, method: "CASH", tendered: 120 });
     expect((await send("pay", { id, payer: 2, method: "MOBILE_MONEY", reference: "024 555 0182" })).status).toBe(200);
     expect(recorded.at(-1)).toMatchObject({ payer: 2, method: "MOBILE_MONEY", reference: "024 555 0182" });
+    // A mobile money payment names its network, and the network's prompt is checked, answered with a code, or the tab completed.
+    expect((await send("pay", { id, payer: 3, method: "MOBILE_MONEY", reference: "024 555 0182", network: "MTN", junk: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ url: `/api/v1/workflows/pos/tabs/${id}/pay`, payer: 3, method: "MOBILE_MONEY", reference: "024 555 0182", network: "MTN" });
+    expect((await send("check", { id, paymentId: line })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ url: `/api/v1/workflows/pos/tabs/${id}/payments/${line}/check` });
+    expect((await send("otp", { id, paymentId: line, otp: "123456", junk: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ url: `/api/v1/workflows/pos/tabs/${id}/payments/${line}/otp`, otp: "123456" });
+    expect((await send("complete", { id })).status).toBe(200);
     expect((await send("confirm", { id, paymentId: line })).status).toBe(200);
     expect(recorded.at(-1)).toMatchObject({ url: `/api/v1/workflows/pos/tabs/${id}/payments/${line}/confirm` });
     expect((await send("fail", { id, paymentId: line })).status).toBe(200);
@@ -832,6 +840,9 @@ describe("a session", () => {
       ["pay", { id, payer: 1, method: "BARTER" }],
       ["pay", { id, payer: 1, method: "CASH", tendered: -5 }],
       ["confirm", { id, paymentId: "nope" }],
+      ["pay", { id, payer: 1, method: "MOBILE_MONEY", reference: "024", network: "ORANGE" }],
+      ["otp", { id, paymentId: line, otp: "not a code!" }],
+      ["check", { id, paymentId: "x" }],
     ] as const) {
       expect((await send(bad[0], bad[1])).status).toBe(400);
     }

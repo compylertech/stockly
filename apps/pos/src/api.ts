@@ -167,6 +167,8 @@ export interface BillShare {
   paymentId: string | null;
   reference: string | null;
   tendered: number | null;
+  /** Paystack was asked to prompt the customer's phone, so the network confirms it, not the cashier. */
+  provider: boolean;
 }
 export interface Bill {
   tabId: string;
@@ -190,8 +192,11 @@ export interface BillResult {
   waiting: boolean;
   receipt: Receipt | null;
   bill: Bill;
+  /** What the network said to do next, and whether it wants a voucher code. */
+  prompt?: string | null;
+  otp?: boolean;
 }
-export type BillAction = "split" | "discount" | "discount-clear" | "pay" | "confirm" | "fail";
+export type BillAction = "split" | "discount" | "discount-clear" | "pay" | "confirm" | "fail" | "check" | "otp" | "complete";
 
 export type TableState = "FREE" | "ORDERING" | "FOOD_SENT" | "BILL_PRINTED" | "NEEDS_CLEARING";
 export interface FloorTab {

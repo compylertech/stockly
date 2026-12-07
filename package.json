@@ -12,7 +12,8 @@
     "build": "tsc --noEmit && npm run build -w @stockly/shell && npm run build -w @stockly/app && npm run build -w @stockly/pos && node scripts/sw.mjs",
     "preview": "npm run preview -w @stockly/shell --",
     "test": "npm test -w @stockly/app && npm test -w @stockly/bff",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "deploy": "wrangler deploy --config wrangler.shell.toml && wrangler deploy --config wrangler.app.toml && wrangler deploy --config wrangler.pos.toml"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.10",
