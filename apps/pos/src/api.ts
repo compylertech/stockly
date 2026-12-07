@@ -157,6 +157,42 @@ export interface TabChip {
 }
 export type TabAction = "add" | "change" | "send" | "serve" | "void" | "guests" | "type" | "bill" | "move" | "merge" | "hold";
 
+/** One payer's share of a tab and where it stands. */
+export interface BillShare {
+  payer: number;
+  label: string;
+  amount: number;
+  status: "PAID" | "WAITING" | null;
+  method: "CASH" | "CARD" | "MOBILE_MONEY" | null;
+  paymentId: string | null;
+  reference: string | null;
+  tendered: number | null;
+}
+export interface Bill {
+  tabId: string;
+  number: string;
+  mode: "ONE" | "EVEN" | "ITEM";
+  count: number;
+  list: number;
+  discount: number;
+  discountKind: "AMOUNT" | "PERCENT" | null;
+  discountValue: number | null;
+  discountReason: string | null;
+  total: number;
+  shares: BillShare[];
+  paid: number;
+  outstanding: number;
+  lines: { id: string; name: string; qty: number; total: number; payer: number }[];
+  orderId: string | null;
+}
+export interface BillResult {
+  completed: boolean;
+  waiting: boolean;
+  receipt: Receipt | null;
+  bill: Bill;
+}
+export type BillAction = "split" | "discount" | "discount-clear" | "pay" | "confirm" | "fail";
+
 export type TableState = "FREE" | "ORDERING" | "FOOD_SENT" | "BILL_PRINTED" | "NEEDS_CLEARING";
 export interface FloorTab {
   id: string;
@@ -344,6 +380,8 @@ export const pos = {
     call<Receipt>("pos/sales", sale),
   floor: () => call<Floor>("pos/floor"),
   tabs: () => call<TabChip[]>("pos/tabs"),
+  bill: (id: string) => call<Bill>("pos/bill?id=" + id),
+  billAction: <T = Bill>(action: BillAction, change: Record<string, unknown>) => call<T>("pos/bill/" + action, change),
   tab: (id: string) => call<TabDetail>("pos/tab?id=" + id),
   tabAction: (action: TabAction, change: Record<string, unknown>) =>
     call<{ done?: boolean; sent?: number; id?: string; voided?: boolean; waiting?: boolean }>("pos/tab/" + action, change),

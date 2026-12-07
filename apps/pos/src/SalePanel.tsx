@@ -242,7 +242,7 @@ export function SalePanel(p: {
   );
 }
 
-function DiscountModal({
+export function DiscountModal({
   current,
   list,
   manager,

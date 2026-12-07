@@ -1592,3 +1592,212 @@ test("a manager voids a big line at once, and the bill prints and reopens when m
   await page.getByRole("button", { name: "Add Jollof rice" }).click();
   await expect(page.getByRole("navigation", { name: "Open tabs" }).getByRole("link", { name: /· bill/ })).toHaveCount(0);
 });
+
+// --- POS-008: bill and pay ------------------------------------------------------------------------------------------
+
+const cents = (n: number) => Math.round(n * 100);
+const evenShares = (total: number, n: number) => {
+  const each = Math.floor(cents(total) / n);
+  return Array.from({ length: n }, (_, i) => (i === n - 1 ? cents(total) - each * (n - 1) : each) / 100);
+};
+
+async function billPage(page: import("@playwright/test").Page, calls: Record<string, any>[], options: { manager?: boolean } = {}) {
+  const lines: any[] = [
+    { id: "b1", itemId: "d1", name: "Jollof rice", qty: 2, unitPrice: 85, payer: 1 },
+    { id: "b2", itemId: "d2", name: "Tomato stew", qty: 1, unitPrice: 70, payer: 1 },
+    { id: "b3", itemId: "r1", name: "Club Beer 330 ml", qty: 4, unitPrice: 25, payer: 1 },
+    { id: "b4", itemId: "r2", name: "Tonic water", qty: 2, unitPrice: 15, payer: 1 },
+    { id: "b5", itemId: "d5", name: "Chicken wings", qty: 1, unitPrice: 40, payer: 1 },
+  ];
+  const state: any = { mode: "ONE", count: 1, payments: [] as any[], discount: null as any, done: false };
+  const total = () => lines.reduce((n, l) => n + l.qty * l.unitPrice, 0) - discountOff();
+  const discountOff = () => (state.discount ? (state.discount.kind === "PERCENT" ? Math.round(lines.reduce((n, l) => n + l.qty * l.unitPrice, 0) * state.discount.value) / 100 : state.discount.value) : 0);
+  const shares = () => {
+    if (state.mode === "ONE") return [{ payer: 1, label: "Whole bill", amount: total() }];
+    if (state.mode === "EVEN") return evenShares(total(), state.count).map((amount, i) => ({ payer: i + 1, label: `Guest ${i + 1}`, amount }));
+    const by: Record<number, number> = {};
+    lines.forEach((l) => (by[l.payer] = (by[l.payer] ?? 0) + l.qty * l.unitPrice));
+    const list = Object.values(by).reduce((a, b) => a + b, 0);
+    return Array.from({ length: state.count }, (_, i) => i + 1)
+      .filter((p) => by[p])
+      .map((p) => ({ payer: p, label: `Guest ${p}`, amount: Math.round((by[p] * total()) / list * 100) / 100 }));
+  };
+  const view = () => {
+    const mine = shares().map((s) => {
+      const pay = state.payments.find((p: any) => p.payer === s.payer && p.status !== "FAILED");
+      return { ...s, status: pay?.status ?? null, method: pay?.method ?? null, paymentId: pay?.id ?? null, reference: pay?.reference ?? null, tendered: pay?.tendered ?? null };
+    });
+    const paid = mine.filter((s) => s.status === "PAID").reduce((n, s) => n + s.amount, 0);
+    return {
+      tabId: TAB_ID, number: "T7-0412", mode: state.mode, count: state.count, list: total() + discountOff(), discount: discountOff(), discountKind: state.discount?.kind ?? null,
+      discountValue: state.discount?.value ?? null, discountReason: state.discount?.reason ?? null, total: total(), shares: mine, paid, outstanding: total() - paid,
+      lines: lines.map((l) => ({ id: l.id, name: l.name, qty: l.qty, total: l.qty * l.unitPrice, payer: l.payer })), orderId: state.done ? "o1" : null,
+    };
+  };
+  const finish = () => {
+    state.done = true;
+    return {
+      completed: true, waiting: false, bill: view(),
+      receipt: { id: "o1", number: "R20261207-00042", total: total(), paid: total(), change: 0, soldAt: new Date().toISOString(), cashier: "Kofi Cashier",
+        lines: lines.map((l) => ({ name: l.name, count: l.qty, unitPrice: l.unitPrice, total: l.qty * l.unitPrice })), payments: state.payments.filter((p: any) => p.status === "PAID").map((p: any) => ({ method: p.method, amount: p.amount })), alreadyRecorded: false },
+    };
+  };
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    if (path === "me") return json(200, { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: options.manager ? ["POS_SELL", "POS_MANAGE"] : ["POS_SELL"] });
+    if (path === "pos/shift") return json(200, { shift: { ...OPEN_SHIFT, discountLimit: 10 } });
+    if (path === "pos/menu") return json(200, QUICK_MENU);
+    if (path === "pos/tax") return json(200, { group: "GH", groups: [{ code: "GH", name: "Hotel", taxes: [{ name: "VAT", rate: 15, compound: false }] }] });
+    if (path === "pos/tabs") return json(200, [{ id: TAB_ID, number: "T7-0412", label: "T7", total: total(), status: "OPEN", held: false }]);
+    if (path === "pos/tab")
+      return json(200, { id: TAB_ID, number: "T7-0412", orderType: "DINE_IN", guests: 4, status: state.done ? "PAID" : "OPEN", tableId: "t7", tableLabel: "T7", area: "Restaurant", openedAt: minutesAgo(45), openedBy: "Yaw Boateng",
+        lines: lines.map((l) => ({ id: l.id, itemId: l.itemId, name: l.name, qty: l.qty, unitPrice: l.unitPrice, note: null, sentAt: minutesAgo(30), servedAt: minutesAgo(20), voided: false, voidReason: null })), total: total() });
+    if (path === "pos/bill") return json(200, view());
+    if (path.startsWith("pos/bill/")) {
+      const action = path.replace("pos/bill/", "");
+      calls.push({ action, ...body });
+      if (action === "split") {
+        if (state.payments.some((p: any) => p.status !== "FAILED")) return json(409, { code: "PAYMENTS_STARTED", message: "Someone has already paid: the bill can't be changed now." });
+        state.mode = body.mode;
+        state.count = body.mode === "ONE" ? 1 : body.count;
+        lines.forEach((l) => (l.payer = 1));
+        (body.assignments ?? []).forEach((a: any) => (lines.find((l) => l.id === a.lineId).payer = a.payer));
+        return json(200, view());
+      }
+      if (action === "discount") {
+        const manager = options.manager;
+        if (!manager && body.kind === "PERCENT" && body.value > 10) return json(409, { code: "DISCOUNT_NEEDS_MANAGER", message: "A discount over 10% needs a manager." });
+        state.discount = { kind: body.kind, value: body.value, reason: body.reason };
+        return json(200, view());
+      }
+      if (action === "discount-clear") return (state.discount = null), json(200, view());
+      if (action === "pay") {
+        const s = shares().find((x) => x.payer === body.payer)!;
+        const waiting = body.method === "MOBILE_MONEY";
+        state.payments.push({ id: "p" + state.payments.length, payer: body.payer, method: body.method, amount: s.amount, tendered: body.tendered ?? s.amount, reference: body.reference ?? null, status: waiting ? "WAITING" : "PAID" });
+        const all = shares().every((x) => state.payments.some((p: any) => p.payer === x.payer && p.status === "PAID"));
+        return json(200, all ? finish() : { completed: false, waiting, receipt: null, bill: view() });
+      }
+      if (action === "confirm") {
+        state.payments.find((p: any) => p.id === body.paymentId).status = "PAID";
+        const all = shares().every((x) => state.payments.some((p: any) => p.payer === x.payer && p.status === "PAID"));
+        return json(200, all ? finish() : { completed: false, waiting: false, receipt: null, bill: view() });
+      }
+      if (action === "fail") {
+        state.payments.find((p: any) => p.id === body.paymentId).status = "FAILED";
+        return json(200, { completed: false, waiting: false, receipt: null, bill: view() });
+      }
+    }
+    if (path.startsWith("pos/tab/")) return json(200, { done: true });
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto(`/#/pos/tabs/${TAB_ID}`);
+  return state;
+}
+
+test("one bill is paid in cash with change, and the paid tab shows its receipt", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  await billPage(page, calls);
+  await page.getByRole("button", { name: "Bill and pay" }).click();
+  const dialog = page.getByRole("dialog", { name: "Bill and pay · Table T7" });
+  await expect(dialog).toContainText("tab GH₵410.00 including");
+  await expect(dialog.getByRole("button", { name: "One bill" })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByRole("button", { name: "Whole bill GH₵410.00" })).toBeVisible();
+  await expect(dialog.getByRole("group", { name: "Quick amounts" }).getByRole("button")).toHaveText(["Exact", "GH₵420", "GH₵450", "GH₵500"]);
+  await dialog.getByLabel(/Cash received/).fill("500");
+  await expect(dialog.getByText("Change", { exact: true }).locator("xpath=following-sibling::span")).toHaveText("GH₵90.00");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await dialog.getByRole("button", { name: "Take GH₵410.00 cash" }).click();
+  expect(calls.at(-1)).toEqual({ action: "pay", id: TAB_ID, payer: 1, method: "CASH", tendered: 500 });
+
+  const paid = page.getByRole("dialog", { name: "T7 is paid" });
+  await expect(paid).toContainText("Stock for every item has been taken from Stockly and the tab is closed.");
+  await expect(paid.getByRole("article", { name: /Receipt R20261207-00042/ })).toBeVisible();
+  await paid.getByRole("button", { name: "Back to tables" }).click();
+  await expect(page).toHaveURL(/#\/pos\/tables$/);
+});
+
+test("a bill split four ways is paid in cash, mobile money and card, and completes only when mobile money is approved", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  await billPage(page, calls);
+  await page.getByRole("button", { name: "Bill and pay" }).click();
+  const dialog = page.getByRole("dialog", { name: "Bill and pay · Table T7" });
+  await dialog.getByRole("button", { name: "Split evenly" }).click();
+  await expect(dialog.getByText("Split 4 ways · GH₵102.50 each")).toBeVisible();
+  const payers = dialog.getByRole("list", { name: "Payers" });
+  await expect(payers.getByRole("button", { name: "Guest 1 GH₵102.50" })).toContainText("Now");
+
+  await dialog.getByLabel(/Cash received/).fill("110");
+  await dialog.getByRole("button", { name: "Take GH₵102.50 cash" }).click();
+  await expect(payers.getByRole("button", { name: "Guest 1 GH₵102.50" })).toContainText("GH₵110.00 given, GH₵7.50 change");
+  await expect(payers.getByRole("button", { name: "Guest 1 GH₵102.50" })).toContainText("Paid");
+  await expect(dialog.getByText("GH₵102.50 of GH₵410.00")).toBeVisible();
+  // Once someone has paid, the split is fixed.
+  await expect(dialog.getByRole("button", { name: "One bill" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "More payers" })).toBeDisabled();
+
+  await dialog.getByRole("button", { name: "Mobile money" }).click();
+  const send = dialog.getByRole("button", { name: "Send GH₵102.50 request" });
+  await expect(send).toBeDisabled();
+  await dialog.getByLabel("Payer's mobile number").fill("024 555 0182");
+  await send.click();
+  await expect(payers.getByRole("button", { name: "Guest 2 GH₵102.50" })).toContainText("Waiting for approval");
+  await expect(dialog.getByText(/Waiting for Guest 2 to approve GH₵102.50 on 024 555 0182/)).toBeVisible();
+
+  // The others can't pay while a request is out: it is settled first. It fails, and Guest 2 pays by card instead.
+  await dialog.getByRole("button", { name: "It didn't go through" }).click();
+  await expect(payers.getByRole("button", { name: "Guest 2 GH₵102.50" })).toContainText("Now");
+  await dialog.getByRole("button", { name: "Card", exact: true }).click();
+  await dialog.getByRole("button", { name: "Take GH₵102.50 by card" }).click();
+  await expect(payers.getByRole("button", { name: "Guest 2 GH₵102.50" })).toContainText("Paid");
+
+  await dialog.getByRole("button", { name: "Mobile money" }).click();
+  await dialog.getByLabel("Payer's mobile number").fill("055 123 4567");
+  await dialog.getByRole("button", { name: "Send GH₵102.50 request" }).click();
+  // Guest 4 is not asked until Guest 3's request is settled; the sale has not been made.
+  await expect(page.getByRole("dialog", { name: /is paid/ })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Customer approved" }).click();
+  await dialog.getByRole("button", { name: "Cash", exact: true }).click();
+  await dialog.getByLabel(/Cash received/).fill("110");
+  await dialog.getByRole("button", { name: "Take GH₵102.50 cash" }).click();
+  await expect(page.getByRole("dialog", { name: "T7 is paid" })).toBeVisible();
+  expect(calls.filter((c) => c.action === "pay").map((c) => [c.payer, c.method])).toEqual([[1, "CASH"], [2, "MOBILE_MONEY"], [2, "CARD"], [3, "MOBILE_MONEY"], [4, "CASH"]]);
+});
+
+test("a bill split by item gives each guest their own lines, and a discount on the tab comes off the total", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  await billPage(page, calls, { manager: true });
+  // A discount on the whole tab first: 10% of GH₵410.00.
+  await page.getByRole("button", { name: "Discount", exact: true }).click();
+  const discount = page.getByRole("dialog", { name: "Discount" });
+  await discount.getByLabel("Percent off").fill("10");
+  await discount.getByLabel("Reason").fill("Regular customers");
+  await discount.getByRole("button", { name: "Apply discount" }).click();
+  expect(calls.at(-1)).toEqual({ action: "discount", id: TAB_ID, kind: "PERCENT", value: 10, reason: "Regular customers" });
+  await expect(page.getByLabel("Tab total")).toHaveText("GH₵369.00");
+
+  await page.getByRole("button", { name: "Bill and pay" }).click();
+  const dialog = page.getByRole("dialog", { name: "Bill and pay · Table T7" });
+  await expect(dialog.getByText("Discount · Regular customers: −GH₵41.00")).toBeVisible();
+  await dialog.getByRole("button", { name: "By item" }).click();
+  await expect(dialog.getByLabel("Payer count")).toHaveText("2");
+  await dialog.getByLabel("Who pays Club Beer 330 ml").selectOption("2");
+  await dialog.getByLabel("Who pays Tonic water").selectOption("2");
+  // Guest 2 has the beer and the tonic: GH₵130.00 of GH₵410.00, less the discount, is GH₵117.00.
+  const payers = dialog.getByRole("list", { name: "Payers" });
+  await expect(payers.getByRole("button", { name: "Guest 1 GH₵252.00" })).toBeVisible();
+  await expect(payers.getByRole("button", { name: "Guest 2 GH₵117.00" })).toBeVisible();
+});
+
+test("a cashier is stopped over the discount limit on a tab", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  await billPage(page, calls);
+  await page.getByRole("button", { name: "Discount", exact: true }).click();
+  const discount = page.getByRole("dialog", { name: "Discount" });
+  await discount.getByLabel("Percent off").fill("25");
+  await discount.getByLabel("Reason").fill("Friend of the house");
+  await expect(discount.getByRole("alert")).toContainText("needs a manager");
+  await expect(discount.getByRole("button", { name: "Apply discount" })).toBeDisabled();
+});

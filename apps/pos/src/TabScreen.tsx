@@ -1,9 +1,11 @@
 import { Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { PosError, pos, type MenuItem, type Me, type TabChip, type TabDetail, type TabLine } from "./api";
+import { PosError, pos, type Bill, type MenuItem, type Me, type TabChip, type TabDetail, type TabLine } from "./api";
 import { totalsOf, type TaxPart } from "./lib/sale";
+import { BillAndPay } from "./BillAndPay";
 import { MenuGrid } from "./MenuGrid";
 import { Modal } from "./Modal";
+import { DiscountModal } from "./SalePanel";
 import { money } from "./ShiftGate";
 
 const clock = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeStyle: "short" }).format(new Date(iso));
@@ -17,7 +19,7 @@ const TYPES: [TabDetail["orderType"], string][] = [
  * A party's tab on the till: what has gone to the kitchen (locked, only voided with a reason), what is new and not sent yet, the menu to
  * add from, and the strip of every open tab. It refreshes every five seconds, so what another till adds shows here.
  */
-export function TabScreen({ id, me, online }: { id: string; me: Me; online: boolean }) {
+export function TabScreen({ id, me, online, discountLimit = 10 }: { id: string; me: Me; online: boolean; discountLimit?: number }) {
   const [tab, setTab] = useState<TabDetail | null>(null);
   const [chips, setChips] = useState<TabChip[]>([]);
   const [menu, setMenu] = useState<MenuItem[]>([]);
@@ -25,14 +27,17 @@ export function TabScreen({ id, me, online }: { id: string; me: Me; online: bool
   const [error, setError] = useState("");
   const [voiding, setVoiding] = useState<TabLine | null>(null);
   const [noting, setNoting] = useState<TabLine | null>(null);
-  const [bill, setBill] = useState(false);
+  const [billing, setBilling] = useState(false);
+  const [bill, setBill] = useState<Bill | null>(null);
+  const [paying, setPaying] = useState(false);
+  const [discounting, setDiscounting] = useState(false);
   const [notice, setNotice] = useState("");
   const manager = me.permissions.includes("POS_MANAGE");
 
   const load = useCallback(
     () =>
-      Promise.all([pos.tab(id), pos.tabs()])
-        .then(([t, c]) => (setTab(t), setChips(c), setError("")))
+      Promise.all([pos.tab(id), pos.tabs(), pos.bill(id).catch(() => null)])
+        .then(([t, c, b]) => (setTab(t), setChips(c), setBill(b), setError("")))
         .catch((e: PosError) => setError(e.code === "SERVER_UNAVAILABLE" ? "Tabs need a connection." : e.message)),
     [id],
   );
@@ -219,6 +224,12 @@ export function TabScreen({ id, me, online }: { id: string; me: Me; online: bool
             </section>
 
             <div className="space-y-1 border-t border-border pt-3 text-sm">
+              {!!bill?.discount && (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Discount{bill.discountReason ? ` · ${bill.discountReason}` : ""}</span>
+                  <span>−{money(bill.discount)}</span>
+                </div>
+              )}
               {totals.tax > 0 && (
                 <div className="flex justify-between text-xs text-muted-foreground">
                   <span>Includes tax</span>
@@ -228,7 +239,7 @@ export function TabScreen({ id, me, online }: { id: string; me: Me; online: bool
               <div className="flex items-baseline justify-between">
                 <span className="text-muted-foreground">Tab total</span>
                 <span aria-label="Tab total" className="font-display text-[32px] font-semibold leading-none">
-                  {money(totals.total)}
+                  {money(bill ? bill.total : totals.total)}
                 </span>
               </div>
             </div>
@@ -249,34 +260,61 @@ export function TabScreen({ id, me, online }: { id: string; me: Me; online: bool
                 type="button"
                 disabled={!live.length || !online}
                 onClick={async () => {
-                  if (await act("bill", {})) setBill(true);
+                  if (await act("bill", {})) setBilling(true);
                 }}
                 className="h-11 rounded-xl border border-border bg-white text-sm disabled:opacity-50"
               >
                 Print bill
               </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" disabled={!live.length || !online} onClick={() => setDiscounting(true)} className="h-11 rounded-xl border border-border bg-white text-sm disabled:opacity-50">
+                  {bill?.discount ? "Discount ✓" : "Discount"}
+                </button>
+                <button type="button" disabled={!live.length || !online} onClick={() => setPaying(true)} className="h-11 rounded-xl border border-primary bg-white text-sm font-semibold text-primary disabled:opacity-50">
+                  Bill and pay
+                </button>
+              </div>
             </div>
           </aside>
         </div>
       )}
 
+      {paying && tab && <BillAndPay tab={tab} tax={totals.tax} online={online} onClose={() => (setPaying(false), void load())} onFinished={() => (setPaying(false), (window.location.hash = "#/pos/tables"))} />}
+      {discounting && (
+        <DiscountModal
+          current={bill?.discountKind ? { kind: bill.discountKind, value: bill.discountValue ?? 0, reason: bill.discountReason ?? "" } : null}
+          list={bill?.list ?? totals.total}
+          manager={manager}
+          limit={discountLimit}
+          onClose={() => setDiscounting(false)}
+          onApply={async (d) => {
+            setDiscounting(false);
+            try {
+              await (d ? pos.billAction("discount", { id, kind: d.kind, value: d.value, reason: d.reason }) : pos.billAction("discount-clear", { id }));
+              await load();
+            } catch (e) {
+              setError((e as PosError).message);
+            }
+          }}
+        />
+      )}
       {voiding && tab && <VoidDialog line={voiding} manager={manager} onClose={() => setVoiding(null)} onVoid={async (reason) => {
         const reply = await act("void", { lineId: voiding.id, reason });
         setVoiding(null);
         if (reply?.waiting) setNotice("That is worth more than a cashier may void. It has gone to a manager, and the line stays until one agrees.");
       }} />}
       {noting && <NoteDialog line={noting} onClose={() => setNoting(null)} onSave={async (note) => (await act("change", { lineId: noting.id, note }), setNoting(null))} />}
-      {bill && tab && (
+      {billing && tab && (
         <Modal
           title={`Bill · ${tab.tableLabel ? `Table ${tab.tableLabel}` : tab.number}`}
           description="The bill is printed. Adding to the tab reopens it."
-          onClose={() => setBill(false)}
+          onClose={() => setBilling(false)}
           actions={
             <>
               <button type="button" onClick={() => window.print()} className="h-11 rounded-lg border border-border bg-white px-4 text-sm">
                 Print
               </button>
-              <button type="button" onClick={() => setBill(false)} className="h-11 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">
+              <button type="button" onClick={() => setBilling(false)} className="h-11 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">
                 Done
               </button>
             </>

@@ -125,7 +125,7 @@ export default function PosApp({ suite }: RemoteProps) {
                   {tab === "till" ? (
                     <Till me={me} queue={queue} shift={shifts.shift} onCloseShift={() => setClosing(true)} onNoShift={shifts.reload} />
                   ) : openTab ? (
-                    <TabScreen id={openTab} me={me} online={queue.online} />
+                    <TabScreen id={openTab} me={me} online={queue.online} discountLimit={shifts.shift.discountLimit ?? 10} />
                   ) : (
                     <Tables manager={me.permissions.includes("POS_MANAGE")} online={queue.online} />
                   )}

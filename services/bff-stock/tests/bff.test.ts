@@ -126,7 +126,7 @@ const core: typeof fetch = async (input, init) => {
     return sent.group === "empty" ? fail(400, "TAX_GROUP_EMPTY") : new Response(null, { status: 204 });
   }
   if (path.includes("/workflows/pos/floor") || path.endsWith("/workflows/pos/tabs") || path.includes("/workflows/pos/tabs/")) {
-    if (init?.method === "GET") return ok(path.includes("/tabs") ? (path.endsWith("/tabs") ? [] : { id: "tab1", lines: [] }) : { areas: [], kpis: {} });
+    if (init?.method === "GET") return ok(path.endsWith("/bill") ? { tabId: "tab1", shares: [] } : path.includes("/tabs") ? (path.endsWith("/tabs") ? [] : { id: "tab1", lines: [] }) : { areas: [], kpis: {} });
     recorded.push({ method: init?.method, url: path, ...sent });
     return path.includes("/tabs") && !path.includes("/cancel") ? ok({ id: "tab1", number: "T7-0001" }) : new Response(null, { status: 204 });
   }
@@ -795,6 +795,43 @@ describe("a session", () => {
       ["type", { id, orderType: "TELEPORT" }],
       ["merge", { id, intoTabId: "nope" }],
       ["hold", { lines: [] }],
+    ] as const) {
+      expect((await send(bad[0], bad[1])).status).toBe(400);
+    }
+  });
+
+  it("splits and pays a tab with only the fields each action names", async () => {
+    const jar = cookieOf(await signIn());
+    const id = "11111111-1111-4111-8111-111111111111";
+    const line = "22222222-2222-4222-8222-222222222222";
+    const send = (action: string, body: unknown) => post("/api/bff/pos/bill/" + action, body, { cookie: jar });
+    expect((await (await fetch(base + "/api/bff/pos/bill?id=" + id, { headers: { cookie: jar, origin: base } })).json()).tabId).toBe("tab1");
+    expect((await fetch(base + "/api/bff/pos/bill?id=x", { headers: { cookie: jar, origin: base } })).status).toBe(400);
+    expect((await send("split", { id, mode: "ITEM", count: 3, assignments: [{ lineId: line, payer: 2, junk: 1 }], junk: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: `/api/v1/workflows/pos/tabs/${id}/split`, mode: "ITEM", count: 3, assignments: [{ lineId: line, payer: 2 }] });
+    expect((await send("split", { id, mode: "ONE" })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: `/api/v1/workflows/pos/tabs/${id}/split`, mode: "ONE" });
+    expect((await send("discount", { id, kind: "PERCENT", value: 10, reason: " Regular " })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: `/api/v1/workflows/pos/tabs/${id}/discount`, kind: "PERCENT", value: 10, reason: "Regular" });
+    expect((await send("discount-clear", { id })).status).toBe(200);
+    expect((await send("pay", { id, payer: 1, method: "CASH", tendered: 120, junk: 1 })).status).toBe(200);
+    // The fake records what was sent over the verb, so `method` here is the payment's.
+    expect(recorded.at(-1)).toEqual({ url: `/api/v1/workflows/pos/tabs/${id}/pay`, payer: 1, method: "CASH", tendered: 120 });
+    expect((await send("pay", { id, payer: 2, method: "MOBILE_MONEY", reference: "024 555 0182" })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ payer: 2, method: "MOBILE_MONEY", reference: "024 555 0182" });
+    expect((await send("confirm", { id, paymentId: line })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ url: `/api/v1/workflows/pos/tabs/${id}/payments/${line}/confirm` });
+    expect((await send("fail", { id, paymentId: line })).status).toBe(200);
+    for (const bad of [
+      ["split", { id, mode: "THIRDS" }],
+      ["split", { id, mode: "EVEN", count: 1 }],
+      ["split", { id, mode: "ITEM", count: 3, assignments: [{ lineId: "x", payer: 1 }] }],
+      ["discount", { id, kind: "FREE", value: 1, reason: "abc" }],
+      ["discount", { id, kind: "AMOUNT", value: 5, reason: "x" }],
+      ["pay", { id, payer: 0, method: "CASH" }],
+      ["pay", { id, payer: 1, method: "BARTER" }],
+      ["pay", { id, payer: 1, method: "CASH", tendered: -5 }],
+      ["confirm", { id, paymentId: "nope" }],
     ] as const) {
       expect((await send(bad[0], bad[1])).status).toBe(400);
     }

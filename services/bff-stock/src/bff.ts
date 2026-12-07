@@ -72,6 +72,13 @@ const CHANGE_REFUSALS = [
   "TAB_HAS_ORDERS",
   "NO_TABLE",
   "LINE_SENT",
+  "ASSIGN_LINES",
+  "BAD_PAYER",
+  "NO_SUCH_PAYER",
+  "ALREADY_PAID",
+  "NUMBER_REQUIRED",
+  "NOT_WAITING",
+  "PAYMENTS_STARTED",
   "LINE_NOT_SENT",
   "LINE_NOT_FOUND",
   "NOT_SENT",
@@ -1074,6 +1081,37 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     if (!id || !UUID.test(id)) throw unreadable();
     return asUser(req, res, `${POS}/tabs/${id}`);
   }
+  /** Paying a tab. Each action names what it sends; nothing else is passed on. */
+  const BILL: Record<string, (b: any) => { path: string; send: unknown } | null> = {
+    split: (b) =>
+      UUID.test(b.id) && ["ONE", "EVEN", "ITEM"].includes(b.mode) && (b.count === undefined || b.count === null || between(b.count, 2, 30)) &&
+      (b.assignments === undefined || b.assignments === null || (Array.isArray(b.assignments) && b.assignments.length <= 100 && b.assignments.every((a: any) => a && UUID.test(a.lineId) && between(a.payer, 1, 30))))
+        ? { path: `/tabs/${b.id}/split`, send: { mode: b.mode, ...(b.count && { count: b.count }), ...(b.assignments && { assignments: b.assignments.map((a: any) => ({ lineId: a.lineId, payer: a.payer })) }) } }
+        : null,
+    discount: (b) =>
+      UUID.test(b.id) && ["AMOUNT", "PERCENT"].includes(b.kind) && money(b.value) && typeof b.reason === "string" && b.reason.trim().length >= 3 && b.reason.length <= 200
+        ? { path: `/tabs/${b.id}/discount`, send: { kind: b.kind, value: b.value, reason: b.reason.trim() } }
+        : null,
+    "discount-clear": (b) => (UUID.test(b.id) ? { path: `/tabs/${b.id}/discount/clear`, send: {} } : null),
+    pay: (b) =>
+      UUID.test(b.id) && between(b.payer, 1, 30) && ["CASH", "CARD", "MOBILE_MONEY"].includes(b.method) && (b.tendered === undefined || b.tendered === null || money(b.tendered)) &&
+      (b.reference === undefined || b.reference === null || text(b.reference, 40))
+        ? { path: `/tabs/${b.id}/pay`, send: { payer: b.payer, method: b.method, ...(b.tendered && { tendered: b.tendered }), ...(b.reference && { reference: b.reference }) } }
+        : null,
+    confirm: (b) => (UUID.test(b.id) && UUID.test(b.paymentId) ? { path: `/tabs/${b.id}/payments/${b.paymentId}/confirm`, send: {} } : null),
+    fail: (b) => (UUID.test(b.id) && UUID.test(b.paymentId) ? { path: `/tabs/${b.id}/payments/${b.paymentId}/fail`, send: {} } : null),
+  };
+  const billAction = (name: string) => async (req: IncomingMessage, res: ServerResponse) => {
+    requireOwnPage(req);
+    const asked = BILL[name]((await body(req)) ?? {});
+    if (!asked) throw unreadable();
+    return asUser(req, res, POS + asked.path, asked.send);
+  };
+  async function billView(req: IncomingMessage, res: ServerResponse) {
+    const id = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("id");
+    if (!id || !UUID.test(id)) throw unreadable();
+    return asUser(req, res, `${POS}/tabs/${id}/bill`);
+  }
   async function addTill(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
     const { name } = (await body(req)) ?? {};
@@ -1395,6 +1433,8 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/pos/floor": (req, res) => asUser(req, res, POS + "/floor"),
     "GET /api/bff/pos/tabs": (req, res) => asUser(req, res, POS + "/tabs"),
     "GET /api/bff/pos/tab": tabDetail,
+    "GET /api/bff/pos/bill": billView,
+    ...Object.fromEntries(Object.keys(BILL).map((name) => [`POST /api/bff/pos/bill/${name}`, billAction(name)])),
     ...Object.fromEntries(Object.keys(TABS).map((name) => [`POST /api/bff/pos/tab/${name}`, tabAction(name)])),
     ...Object.fromEntries(Object.keys(FLOOR).map((name) => [`POST /api/bff/pos/floor/${name}`, floorAction(name)])),
     "GET /api/bff/pos/tills": (req, res) => asUser(req, res, POS + "/tills"),
