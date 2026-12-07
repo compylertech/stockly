@@ -195,7 +195,7 @@ test("keeps selling when the server can't be reached, survives a reload, and sen
   await expect(page.getByRole("list", { name: "Sales waiting" })).toContainText("Not enough Rice there");
 });
 
-test("opens a shift, sells, and closes it with a blind count that needs a reason when it is off", async ({ page }) => {
+test("opens a shift, sells, and closes it by counting against what should be there, with a reason when it is off", async ({ page }) => {
   let shift: any = null;
   const calls: Record<string, any>[] = [];
   await page.route("**/api/bff/**", (route) => {
@@ -209,7 +209,7 @@ test("opens a shift, sells, and closes it with a blind count that needs a reason
     if (path === "pos/shift") return json(200, { shift });
     if (path === "pos/shift/open") {
       calls.push({ path, ...body });
-      shift = { ...OPEN_SHIFT, openingFloat: body.openingFloat, expectedCash: body.openingFloat };
+      shift = { ...OPEN_SHIFT, openingFloat: body.openingFloat, expectedCash: 80, differenceLimit: 20 };
       return json(200, { shift });
     }
     if (path === "pos/shift/close") {
@@ -241,19 +241,22 @@ test("opens a shift, sells, and closes it with a blind count that needs a reason
   expect(calls[0]).toEqual({ path: "pos/shift/open", tillId: "t1", openingFloat: 50, counts: { "50": 1 }, note: null });
 
   await page.getByRole("button", { name: "Close shift" }).click();
-  // The count is blind: what the sales say is not shown until it is in.
-  await expect(page.getByText(/should be there/)).toHaveCount(0);
-  await page.getByLabel(/Cash counted/).fill("75");
-  await page.getByRole("button", { name: "Close shift" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Say why" })).toBeVisible();
-  await page.getByLabel("Why is it different?").fill("Gave a refund from the drawer");
-  await page.getByRole("button", { name: "Close shift" }).click();
+  const closing = page.getByRole("dialog", { name: /Close shift/ });
+  // What the sales say should be there is beside the count, and moves as it is counted.
+  await expect(closing.getByRole("region", { name: "Shift summary" })).toContainText("Expected in drawer");
+  await closing.getByLabel("Number of GH₵50", { exact: true }).fill("1");
+  await closing.getByLabel("Number of GH₵20", { exact: true }).fill("1");
+  await closing.getByLabel("Number of GH₵5", { exact: true }).fill("1");
+  await expect(closing.getByRole("region", { name: "Shift summary" })).toContainText("Short");
+  await expect(closing.getByRole("button", { name: "Close shift" })).toBeDisabled();
+  await closing.getByLabel("Note on the difference").fill("Gave a refund from the drawer");
+  await closing.getByRole("button", { name: "Close shift" }).click();
   const summary = page.getByRole("article", { name: /Shift on Bar till/ });
-  await expect(summary).toContainText("Cash that should be there");
-  await expect(summary).toContainText("-GH");
+  await expect(summary).toContainText("Expected in drawer");
+  await expect(summary).toContainText("Short GH");
   await expect(summary).toContainText("Gave a refund from the drawer");
-  expect(calls.at(-1)).toMatchObject({ path: "pos/shift/close", id: "s1", countedCash: 75, note: "Gave a refund from the drawer" });
-  await summary.getByRole("button", { name: "Done" }).click();
+  expect(calls.at(-1)).toMatchObject({ path: "pos/shift/close", id: "s1", countedCash: 75, note: "Gave a refund from the drawer", counts: { "50": 1, "20": 1, "5": 1 }, leaveFloat: true });
+  await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("dialog", { name: "Open a shift" })).toBeVisible();
 });
 
@@ -308,6 +311,43 @@ test("opening a shift: counts the float by note and coin, shows who has each til
   await dialog.getByRole("button", { name: /^Open shift/ }).click();
   await expect(dialog).toBeHidden();
   expect(calls).toEqual([{ tillId: "t1", openingFloat: 150, counts: { "100": 1, "50": 1 }, note: "Took GH₵50 for change at the bar" }]);
+});
+
+test("closing far off the count goes to a supervisor, and the float can be taken out of the drawer", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  const shift = { ...OPEN_SHIFT, openingFloat: 100, expectedCash: 100, standingFloat: 100, differenceLimit: 20, cashSalesCount: 4, cashSales: 0, mobileMoney: 60, mobileMoneyCount: 2, cardCount: 1, card: 25 };
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    if (path === "me") return json(200, { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: ["POS_SELL"] });
+    if (path === "pos/menu") return json(200, []);
+    if (path === "pos/shift") return json(200, { shift });
+    if (path === "pos/shift/close") {
+      calls.push(body);
+      return json(200, { shift: { ...shift, closedAt: new Date().toISOString(), countedCash: body.countedCash, difference: body.countedCash - 100, note: body.note, approval: "PENDING", leftInDrawer: 0 } });
+    }
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  await page.getByRole("button", { name: "Close shift" }).click();
+  const closing = page.getByRole("dialog", { name: /Close shift/ });
+  await expect(closing.getByText("Short or over by more than GH₵20.00 goes to a supervisor for approval.")).toBeVisible();
+  await expect(closing.getByRole("region", { name: "Not in the drawer" })).toContainText("Mobile money (2)");
+  await expect(closing.getByRole("region", { name: "Not in the drawer" })).toContainText("Card (1)");
+  await closing.getByLabel("Number of GH₵50", { exact: true }).fill("1");
+  await expect(closing.getByText("Leave GH₵50.00 in the drawer as tomorrow's float")).toBeVisible();
+  await expect(closing.getByRole("region", { name: "Shift summary" })).toContainText("Short GH₵50.00");
+  await closing.getByLabel("Leave GH₵50.00 in the drawer").uncheck();
+  await closing.getByLabel("Note on the difference").fill("Took cash to the bank");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await closing.getByRole("button", { name: "Close shift" }).click();
+
+  expect(calls).toEqual([{ id: "s1", countedCash: 50, note: "Took cash to the bank", counts: { "50": 1 }, leaveFloat: false }]);
+  const report = page.getByRole("dialog", { name: "Shift closed" });
+  await expect(report.getByText("The difference has gone to a supervisor for approval.")).toBeVisible();
+  await expect(report.getByRole("button", { name: "Print report" })).toBeVisible();
+  await expect(report.getByRole("article")).toContainText("Short GH₵50.00");
 });
 
 test("cancelling the open-shift dialog leaves a way back to it", async ({ page }) => {

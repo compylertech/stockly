@@ -950,25 +950,29 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     const shift = await asUser(req, res, POS + "/shifts/current");
     return { shift: shift ?? null };
   }
+  /** A drawer counted by note and coin: a number of each of the cedi's own denominations, nothing else. */
+  function drawerCount(counts: unknown): Record<string, number> | null {
+    if (counts === null || counts === undefined) return null;
+    const DENOMINATIONS = ["200", "100", "50", "20", "10", "5", "2", "1", "0.5", "0.2", "0.1", "0.50", "0.20", "0.10"];
+    if (typeof counts !== "object" || Array.isArray(counts)) throw unreadable();
+    for (const [key, count] of Object.entries(counts))
+      if (!DENOMINATIONS.includes(key) || !Number.isInteger(count) || (count as number) < 0 || (count as number) > 100_000) throw unreadable();
+    return counts as Record<string, number>;
+  }
   async function openShift(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
     const { tillId, openingFloat, counts = null, note = null } = (await body(req)) ?? {};
     if (!UUID.test(tillId) || !cash(openingFloat, 1_000_000)) throw unreadable();
     if (!(note === null || (typeof note === "string" && note.length <= 300))) throw unreadable();
     // The drawer counted by note and coin: a number of each of the cedi's own denominations, nothing else.
-    const DENOMINATIONS = ["200", "100", "50", "20", "10", "5", "2", "1", "0.5", "0.2", "0.1", "0.50", "0.20", "0.10"];
-    if (counts !== null) {
-      if (typeof counts !== "object" || Array.isArray(counts)) throw unreadable();
-      for (const [key, count] of Object.entries(counts))
-        if (!DENOMINATIONS.includes(key) || !Number.isInteger(count) || (count as number) < 0 || (count as number) > 100_000) throw unreadable();
-    }
-    return { shift: await asUser(req, res, POS + "/shifts", { tillId, openingFloat, counts, note }) };
+    return { shift: await asUser(req, res, POS + "/shifts", { tillId, openingFloat, counts: drawerCount(counts), note }) };
   }
   async function closeShift(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
-    const { id, countedCash, note = null } = (await body(req)) ?? {};
+    const { id, countedCash, note = null, counts = null, leaveFloat = true } = (await body(req)) ?? {};
     if (!UUID.test(id) || !cash(countedCash, 100_000_000) || !(note === null || (typeof note === "string" && note.length <= 300))) throw unreadable();
-    return { shift: await asUser(req, res, `${POS}/shifts/${id}/close`, { countedCash, note }) };
+    if (typeof leaveFloat !== "boolean") throw unreadable();
+    return { shift: await asUser(req, res, `${POS}/shifts/${id}/close`, { countedCash, note, counts: drawerCount(counts), leaveFloat }) };
   }
   async function addTill(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);

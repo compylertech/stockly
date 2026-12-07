@@ -130,6 +130,19 @@ export interface Shift {
   lateSales: number;
   refunds?: number;
   voids?: number;
+  /** Cash taken and cash paid back, apart: the drawer should hold the float plus the first less the second. */
+  cashSales?: number;
+  cashSalesCount?: number;
+  cashRefunds?: number;
+  cashRefundsCount?: number;
+  cardCount?: number;
+  mobileMoneyCount?: number;
+  /** When the difference went to an approver: PENDING, APPROVED or REJECTED. */
+  approval?: "PENDING" | "APPROVED" | "REJECTED" | null;
+  leftInDrawer?: number | null;
+  /** What the workspace leaves in a drawer for the next shift, and how far a count may be off before an approver looks at it. */
+  standingFloat?: number;
+  differenceLimit?: number;
 }
 
 export interface TaxRate {
@@ -204,7 +217,8 @@ export const pos = {
   shift: () => call<{ shift: Shift | null }>("pos/shift"),
   openShift: (tillId: string, openingFloat: number, counts?: Record<string, number>, note?: string) =>
     call<{ shift: Shift }>("pos/shift/open", { tillId, openingFloat, counts: counts ?? null, note: note || null }),
-  closeShift: (id: string, countedCash: number, note: string | null) => call<{ shift: Shift }>("pos/shift/close", { id, countedCash, note }),
+  closeShift: (id: string, countedCash: number, note: string | null, counts?: Record<string, number>, leaveFloat = true) =>
+    call<{ shift: Shift }>("pos/shift/close", { id, countedCash, note, counts: counts ?? null, leaveFloat }),
   shifts: () => call<Shift[]>("pos/shifts"),
   undo: (body: {
     requestId: string;

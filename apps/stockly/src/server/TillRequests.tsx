@@ -28,12 +28,23 @@ export function TillRequests() {
   );
   useEffect(() => void load(), [load]);
 
+  /** What each request is called, and what approving it means. */
+  const wording = (r: TillRequest) =>
+    r.kind === "SHIFT_DIFFERENCE"
+      ? { name: "Cash difference", line: `${r.amount < 0 ? "Short" : "Over"} ${money(Math.abs(r.amount), s.cfg.currency)} on ${r.number}`, done: `Difference on ${r.number} approved.`, stands: `Rejected: the difference on ${r.number} stands as recorded.` }
+      : {
+          name: r.kind === "VOID" ? "Void" : "Refund",
+          line: `${r.kind === "VOID" ? "Void" : "Refund"} sale ${r.number} · ${money(r.amount, s.cfg.currency)}${r.method ? ` · ${r.method.replace("_", " ").toLowerCase()}` : ""}`,
+          done: `${r.kind === "VOID" ? "Void" : "Refund"} of ${r.number} approved.`,
+          stands: `Rejected: ${r.number} stands.`,
+        };
+
   const decide = async (r: TillRequest, approve: boolean) => {
     setBusy(true);
     setError("");
     try {
       await server.decideTill(r.id, approve, approve ? "" : note);
-      toast(approve ? `${r.kind === "VOID" ? "Void" : "Refund"} of ${r.number} approved.` : `Rejected: ${r.number} stands.`);
+      toast(approve ? wording(r).done : wording(r).stands);
       setRejecting(null);
       setNote("");
       await load();
@@ -46,18 +57,17 @@ export function TillRequests() {
 
   if (!requests?.length && !error) return null;
   return (
-    <Section title="Till voids and refunds" sub={`${requests?.length ?? 0} request${requests?.length === 1 ? "" : "s"} from the till`}>
+    <Section title="Till requests" sub={`${requests?.length ?? 0} request${requests?.length === 1 ? "" : "s"} from the till`}>
       <FormError>{error}</FormError>
       {requests && !requests.length && <Empty title="Nothing waiting" />}
       <ul aria-label="Till requests" className="divide-y divide-border">
         {(requests ?? []).map((r) => (
-          <li key={r.id} aria-label={`${r.kind === "VOID" ? "Void" : "Refund"} ${r.number}`} className="space-y-2 py-4">
+          <li key={r.id} aria-label={`${wording(r).name} ${r.number}`} className="space-y-2 py-4">
             <div className="flex flex-wrap items-center gap-3">
               <Avatar name={r.requestedBy} size={32} />
               <div className="min-w-48 flex-1">
                 <div className="text-sm font-medium">
-                  {r.kind === "VOID" ? "Void" : "Refund"} sale {r.number} · {money(r.amount, s.cfg.currency)}
-                  {r.method ? ` · ${r.method.replace("_", " ").toLowerCase()}` : ""}
+                  {wording(r).line}
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {r.requestedBy}: “{r.reason}”{r.detail ? ` · ${r.detail}` : ""}

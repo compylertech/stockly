@@ -15,3 +15,20 @@
     @tailwind utilities source(none);
   }
 }
+
+/* The shift report prints on its own: nothing else on the page. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .z-report,
+  .z-report * {
+    visibility: visible;
+  }
+  .z-report {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+}

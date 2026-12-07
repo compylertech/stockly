@@ -35,8 +35,8 @@ export function useShift() {
       setRemembered(false);
       await remember("shift", opened);
     },
-    async close(id: string, countedCash: number, note: string | null) {
-      const { shift: closed } = await pos.closeShift(id, countedCash, note);
+    async close(id: string, countedCash: number, note: string | null, counts?: Record<string, number>, leaveFloat = true) {
+      const { shift: closed } = await pos.closeShift(id, countedCash, note, counts, leaveFloat);
       // The screen keeps showing it, as a summary, until the cashier is done; `reload` then finds no shift open.
       await forget("shift");
       return closed;

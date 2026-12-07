@@ -1283,6 +1283,20 @@ test("the approvals page lists till voids and refunds, decides other people's, a
       mine: true,
       decisionNote: null,
     },
+    {
+      id: "a3",
+      orderId: "s1",
+      number: "Pool Bar shift",
+      kind: "SHIFT_DIFFERENCE",
+      reason: "Cash taken to the bank by mistake",
+      amount: -50,
+      method: null,
+      status: "PENDING",
+      requestedBy: "Kofi Cashier",
+      mine: false,
+      decisionNote: null,
+      detail: "Counted 50, expected 100.00 · Kofi Cashier",
+    },
   ];
   await page.route("**/api/bff/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
@@ -1324,6 +1338,14 @@ test("the approvals page lists till voids and refunds, decides other people's, a
   await expect(list.getByRole("listitem", { name: "Refund R20261206-00007" })).toContainText("Kofi Cashier: “Cold food” · 1 × Jollof rice");
   await expect(list.getByRole("listitem", { name: "Void R20261206-00008" })).toContainText("Yours: someone else decides");
   await expect(list.getByRole("listitem", { name: "Void R20261206-00008" }).getByRole("button", { name: "Approve" })).toHaveCount(0);
+
+  // A till that closed with its cash off by more than the limit asks too, in the same place.
+  const difference = list.getByRole("listitem", { name: "Cash difference Pool Bar shift" });
+  await expect(difference).toContainText("Short GH₵50.00 on Pool Bar shift");
+  await expect(difference).toContainText("Counted 50, expected 100.00");
+  await difference.getByRole("button", { name: "Approve" }).click();
+  expect(sent.at(-1)).toEqual({ id: "a3", approve: true, note: "" });
+  await expect(difference).toHaveCount(0);
 
   await list.getByRole("button", { name: "Reject" }).click();
   await expect(list.getByRole("button", { name: "Reject" }).last()).toBeDisabled();

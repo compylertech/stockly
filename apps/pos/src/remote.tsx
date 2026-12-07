@@ -9,7 +9,7 @@ import { Sales } from "./Sales";
 import { Retail } from "./Retail";
 import { Shifts } from "./Shifts";
 import { TaxSettings } from "./TaxSettings";
-import { CloseShift } from "./ShiftGate";
+import { CloseShiftModal } from "./CloseShiftModal";
 import { OpenShiftModal } from "./OpenShiftModal";
 import { useShift } from "./useShift";
 import { SignIn } from "./SignIn";
@@ -94,10 +94,10 @@ export default function PosApp({ suite }: RemoteProps) {
                   )}
                 </div>
               ) : closing ? (
-                <CloseShift
+                <CloseShiftModal
                   shift={shifts.shift}
                   waiting={queue.waiting}
-                  onClose={(counted, note) => shifts.close(shifts.shift!.id, counted, note)}
+                  onClose={(counted, note, counts, leave) => shifts.close(shifts.shift!.id, counted, note, counts, leave)}
                   onCancel={() => setClosing(false)}
                   onFinished={() => (setClosing(false), setOpening(true), void shifts.reload())}
                 />
