@@ -1067,3 +1067,183 @@ test("a sale can be put on hold and brought back, cleared with a confirmation, a
   await expect(page.getByRole("article", { name: /Receipt/ })).toBeVisible();
   expect(sold[0]).toMatchObject({ customer: { name: "Mr Owusu", phone: "024 555 0182" }, payments: [{ method: "MOBILE_MONEY", amount: 85, reference: "024 555 0182" }] });
 });
+
+// --- POS-006: the floor plan ---------------------------------------------------------------------------------------
+
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+const tab = (over: Record<string, unknown>) => ({
+  id: "tab-x",
+  number: "T-0001",
+  guests: 2,
+  openedAt: minutesAgo(10),
+  openedBy: "Yaw Boateng",
+  total: 0,
+  lines: 0,
+  unsent: 0,
+  waitingSince: null,
+  status: "OPEN",
+  ...over,
+});
+
+function floorWith(areas: any[]) {
+  const all = areas.flatMap((a) => a.tables);
+  const open = all.filter((t) => t.tab);
+  return {
+    areas,
+    kpis: {
+      tablesInUse: open.length,
+      tables: all.length,
+      guestsSeated: open.reduce((n, t) => n + t.tab.guests, 0),
+      longestWaitTable: open[0]?.label ?? null,
+      longestWaitSince: open[0]?.tab.openedAt ?? null,
+      openTabs: open.length,
+      openTabsTotal: open.reduce((n, t) => n + t.tab.total, 0),
+      waitingOnKitchen: open.filter((t) => t.tab.waitingSince).length,
+      oldestWaiting: open.find((t) => t.tab.waitingSince)?.tab.waitingSince ?? null,
+    },
+  };
+}
+
+async function tablesPage(page: import("@playwright/test").Page, options: { permissions?: string[]; shift?: boolean; areas: any[]; sent?: Record<string, any>[]; refuse?: Record<string, string> }) {
+  const sent = options.sent ?? [];
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    if (path === "me") return json(200, { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: options.permissions ?? ["POS_SELL"] });
+    if (path === "pos/shift") return json(200, { shift: options.shift === false ? null : OPEN_SHIFT });
+    if (path === "pos/tills") return json(200, []);
+    if (path === "pos/floor") return json(200, floorWith(options.areas));
+    if (path.startsWith("pos/floor/")) {
+      const action = path.replace("pos/floor/", "");
+      sent.push({ action, ...body });
+      if (options.refuse?.[action]) return json(409, { code: "IN_USE", message: options.refuse[action] });
+      if (action === "seat") {
+        const target = options.areas.flatMap((a) => a.tables).find((t) => t.id === body.tableId);
+        target.tab = tab({ id: "tab-new", number: `${target.label}-0042`, guests: body.guests });
+        target.status = "ORDERING";
+        return json(200, { tab: target.tab });
+      }
+      if (action === "table-free") options.areas.flatMap((a) => a.tables).find((t) => t.id === body.id).status = "FREE";
+      if (action === "tab-cancel") {
+        const t = options.areas.flatMap((a) => a.tables).find((x) => x.tab?.id === body.id);
+        t.tab = null;
+        t.status = "FREE";
+      }
+      return json(200, { done: true });
+    }
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos/tables");
+  return sent;
+}
+
+const T = (id: string, label: string, seats: number, status: string, extra: Record<string, unknown> = {}) => ({ id, label, seats, status, tab: null, ...extra });
+
+test("the floor plan shows every table's state, the totals, and a table's tab", async ({ page }) => {
+  const areas = [
+    {
+      id: "a1",
+      name: "Restaurant",
+      tables: [
+        T("t1", "T1", 2, "FREE"),
+        T("t2", "T2", 2, "FOOD_SENT", { tab: tab({ id: "k2", number: "T2-0003", guests: 2, openedAt: minutesAgo(35), total: 140, lines: 2, waitingSince: minutesAgo(12) }) }),
+        T("t6", "T6", 6, "BILL_PRINTED", { tab: tab({ id: "k6", number: "T6-0004", guests: 5, openedAt: minutesAgo(70), total: 520, lines: 4, status: "BILLED" }) }),
+        T("t4", "T4", 4, "ORDERING", { tab: tab({ id: "k4", number: "T4-0005", guests: 3, openedAt: minutesAgo(6), total: 0, lines: 0 }) }),
+        T("t5", "T5", 4, "NEEDS_CLEARING"),
+      ],
+    },
+    { id: "a2", name: "Pool deck", tables: [T("p1", "P1", 4, "FREE"), T("p2", "P2", 4, "FREE")] },
+  ];
+  await tablesPage(page, { areas });
+  await expect(page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Tables", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: "Tables", exact: true })).toBeVisible();
+
+  await expect(page.getByText("3 of 7")).toBeVisible();
+  await expect(page.getByText("Guests seated")).toBeVisible();
+  await expect(page.getByText("10", { exact: true })).toBeVisible();
+  await expect(page.getByText("GH₵660.00")).toBeVisible();
+  await expect(page.getByText("1 order", { exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Restaurant · 5" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Pool deck · 2" })).toBeVisible();
+
+  const t6 = page.getByRole("button", { name: "Table T6" });
+  await expect(t6).toContainText("Bill printed");
+  await expect(t6).toContainText("5 guests · 1 h 10 min · GH₵520.00");
+  await expect(page.getByRole("button", { name: "Table T2" })).toContainText("Food sent");
+  await expect(page.getByRole("button", { name: "Table T4" })).toContainText("Ordering");
+  await expect(page.getByRole("button", { name: "Table T5" })).toContainText("Needs clearing");
+  await expect(page.getByRole("button", { name: "Table T1" })).toContainText("Tap to seat guests");
+
+  await t6.click();
+  const side = page.getByRole("complementary", { name: "Table" });
+  await expect(side).toContainText("Table T6");
+  await expect(side).toContainText("5 guests");
+  await expect(side).toContainText("by Yaw Boateng");
+  await expect(side).toContainText("GH₵520.00");
+
+  await page.getByRole("tab", { name: "Pool deck · 2" }).click();
+  await expect(page.getByRole("button", { name: "Table P1" })).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("seating a party opens a tab, a walk-in finds a table, and a paid table is marked free", async ({ page }) => {
+  const areas = [{ id: "a1", name: "Restaurant", tables: [T("t1", "T1", 2, "FREE"), T("t5", "T5", 4, "NEEDS_CLEARING")] }];
+  const sent = await tablesPage(page, { areas });
+  await page.getByRole("button", { name: "Table T1" }).click();
+  const dialog = page.getByRole("dialog", { name: "Seat guests at T1" });
+  await expect(dialog.getByLabel("Guests", { exact: true })).toHaveText("2");
+  await dialog.getByRole("button", { name: "More guests" }).click();
+  await dialog.getByRole("button", { name: "Seat and open tab" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toEqual({ action: "seat", tableId: "t1", guests: 3 });
+  await expect(page.getByRole("button", { name: "Table T1" })).toContainText("Ordering");
+  await expect(page.getByRole("complementary", { name: "Table" })).toContainText("tab T1-0042");
+
+  // A tab opened by mistake, with nothing ordered, can be cancelled.
+  await page.getByRole("complementary", { name: "Table" }).getByRole("button", { name: "Cancel tab" }).click();
+  expect(sent.at(-1)).toEqual({ action: "tab-cancel", id: "tab-new" });
+  await expect(page.getByRole("button", { name: "Table T1" })).toContainText("Free");
+
+  await page.getByRole("button", { name: "Table T5" }).click();
+  await page.getByRole("button", { name: "Mark free" }).click();
+  expect(sent.at(-1)).toEqual({ action: "table-free", id: "t5" });
+  await expect(page.getByRole("button", { name: "Table T5" })).toContainText("Free");
+
+  await page.getByRole("button", { name: "Seat walk-in" }).click();
+  await page.getByRole("dialog", { name: "Seat a walk-in" }).getByRole("button", { name: "Find a table" }).click();
+  expect(sent.at(-1)).toMatchObject({ action: "walk-in", guests: 2 });
+});
+
+test("only a manager edits the floor plan, adding and changing areas and tables", async ({ page }) => {
+  const areas = [{ id: "a1", name: "Restaurant", tables: [T("t1", "T1", 2, "FREE"), T("t2", "T2", 4, "FREE")] }];
+  const sent = await tablesPage(page, { areas, permissions: ["POS_SELL", "POS_MANAGE"], refuse: { "table-remove": "Table T2 has a tab open. Settle it first." } });
+  await page.getByRole("button", { name: "Edit floor plan" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit floor plan" });
+  await dialog.getByLabel("New area").fill("Pool deck");
+  await dialog.getByRole("button", { name: "Add area" }).click();
+  expect(sent.at(-1)).toEqual({ action: "area", name: "Pool deck" });
+  await dialog.getByLabel("New table in Restaurant", { exact: true }).fill("T3");
+  await dialog.getByRole("button", { name: "Add table" }).click();
+  expect(sent.at(-1)).toEqual({ action: "table", areaId: "a1", label: "T3", seats: 4 });
+  await dialog.getByRole("button", { name: "More seats at T1" }).click();
+  expect(sent.at(-1)).toEqual({ action: "table-change", id: "t1", seats: 3 });
+  await dialog.getByRole("button", { name: "Move T2 up" }).click();
+  expect(sent.at(-1)).toEqual({ action: "table-move", id: "t2", direction: "up" });
+  await dialog.getByRole("button", { name: "Remove table T2" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("has a tab open");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("a cashier does not see Edit floor plan, an empty floor says so, and with no shift the shift dialog comes first", async ({ page }) => {
+  await tablesPage(page, { areas: [], shift: false });
+  await expect(page.getByRole("dialog", { name: "Open a shift" })).toBeVisible();
+});
+
+test("an empty floor and a cashier", async ({ page }) => {
+  await tablesPage(page, { areas: [] });
+  await expect(page.getByText("No tables yet")).toBeVisible();
+  await expect(page.getByText("A manager adds the areas and tables.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit floor plan" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Seat walk-in" })).toBeDisabled();
+});

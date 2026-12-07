@@ -58,6 +58,16 @@ const CHANGE_REFUSALS = [
   "SHIFT_OPEN",
   "TILL_BUSY",
   "FLOAT_MISMATCH",
+  "NAME_TAKEN",
+  "AREA_NOT_FOUND",
+  "AREA_NOT_EMPTY",
+  "TABLE_NOT_FOUND",
+  "TABLE_TAKEN",
+  "TABLE_IN_USE",
+  "TAB_NOT_FOUND",
+  "TAB_CLOSED",
+  "TAB_HAS_ORDERS",
+  "NO_TABLE",
   "DISCOUNT_TOO_BIG",
   "DISCOUNT_NEEDS_MANAGER",
   "BAD_COUNT",
@@ -990,6 +1000,31 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     if (typeof leaveFloat !== "boolean") throw unreadable();
     return { shift: await asUser(req, res, `${POS}/shifts/${id}/close`, { countedCash, note, counts: drawerCount(counts), leaveFloat }) };
   }
+  /** The floor of the till: areas, tables and seating. Each action names what it sends; nothing else is passed on. */
+  const between = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+  const FLOOR: Record<string, (b: any) => { method: string; path: string; send: unknown } | null> = {
+    area: (b) => (text(b.name, 60) ? { method: "POST", path: "/floor/areas", send: { name: b.name } } : null),
+    "area-rename": (b) => (UUID.test(b.id) && text(b.name, 60) ? { method: "PUT", path: `/floor/areas/${b.id}`, send: { name: b.name } } : null),
+    "area-remove": (b) => (UUID.test(b.id) ? { method: "DELETE", path: `/floor/areas/${b.id}`, send: {} } : null),
+    table: (b) => (UUID.test(b.areaId) && text(b.label, 20) && between(b.seats, 1, 100) ? { method: "POST", path: "/floor/tables", send: { areaId: b.areaId, label: b.label, seats: b.seats } } : null),
+    "table-change": (b) =>
+      UUID.test(b.id) && (b.label !== undefined || b.seats !== undefined) && (b.label === undefined || text(b.label, 20)) && (b.seats === undefined || between(b.seats, 1, 100))
+        ? { method: "PUT", path: `/floor/tables/${b.id}`, send: { ...(b.label !== undefined && { label: b.label }), ...(b.seats !== undefined && { seats: b.seats }) } }
+        : null,
+    "table-move": (b) => (UUID.test(b.id) && ["up", "down"].includes(b.direction) ? { method: "POST", path: `/floor/tables/${b.id}/move`, send: { direction: b.direction } } : null),
+    "table-remove": (b) => (UUID.test(b.id) ? { method: "DELETE", path: `/floor/tables/${b.id}`, send: {} } : null),
+    "table-free": (b) => (UUID.test(b.id) ? { method: "POST", path: `/floor/tables/${b.id}/free`, send: {} } : null),
+    seat: (b) => (UUID.test(b.tableId) && between(b.guests, 1, 200) ? { method: "POST", path: "/tabs", send: { tableId: b.tableId, guests: b.guests } } : null),
+    "walk-in": (b) => (between(b.guests, 1, 200) ? { method: "POST", path: "/tabs/walk-in", send: { guests: b.guests } } : null),
+    "tab-cancel": (b) => (UUID.test(b.id) ? { method: "POST", path: `/tabs/${b.id}/cancel`, send: {} } : null),
+  };
+  const floorAction = (name: string) => async (req: IncomingMessage, res: ServerResponse) => {
+    requireOwnPage(req);
+    const asked = FLOOR[name]((await body(req)) ?? {});
+    if (!asked) throw unreadable();
+    const reply = await asUser(req, res, POS + asked.path, asked.send, asked.method);
+    return name === "seat" || name === "walk-in" ? { tab: reply } : { done: true };
+  };
   async function addTill(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
     const { name } = (await body(req)) ?? {};
@@ -1308,6 +1343,8 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/pos/menu": (req, res) => asUser(req, res, POS + "/menu"),
     "GET /api/bff/pos/sales": (req, res) => asUser(req, res, POS + "/sales"),
     "POST /api/bff/pos/sales": sell,
+    "GET /api/bff/pos/floor": (req, res) => asUser(req, res, POS + "/floor"),
+    ...Object.fromEntries(Object.keys(FLOOR).map((name) => [`POST /api/bff/pos/floor/${name}`, floorAction(name)])),
     "GET /api/bff/pos/tills": (req, res) => asUser(req, res, POS + "/tills"),
     "POST /api/bff/pos/tills": addTill,
     "GET /api/bff/pos/shift": currentShift,

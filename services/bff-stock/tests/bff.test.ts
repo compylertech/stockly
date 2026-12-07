@@ -125,6 +125,11 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...sent });
     return sent.group === "empty" ? fail(400, "TAX_GROUP_EMPTY") : new Response(null, { status: 204 });
   }
+  if (path.includes("/workflows/pos/floor") || path.endsWith("/workflows/pos/tabs") || path.includes("/workflows/pos/tabs/")) {
+    if (init?.method === "GET") return ok({ areas: [], kpis: {} });
+    recorded.push({ method: init?.method, url: path, ...sent });
+    return path.includes("/tabs") && !path.includes("/cancel") ? ok({ id: "tab1", number: "T7-0001" }) : new Response(null, { status: 204 });
+  }
   if (path.includes("/workflows/pos/undo")) {
     if (init?.method === "GET") return ok([{ id: "a1", number: "R1", kind: "VOID" }]);
     recorded.push({ method: init?.method, url: path, ...sent });
@@ -713,6 +718,42 @@ describe("a session", () => {
       ["shift/close", { id, countedCash: 5, counts: { "500": 1 } }],
       ["shift/close", { id, countedCash: 5, leaveFloat: "yes" }],
       ["tills", { name: "" }],
+    ] as const) {
+      expect((await send(bad[0], bad[1])).status).toBe(400);
+    }
+  });
+
+  it("lays out the floor and seats parties with only their own fields", async () => {
+    const jar = cookieOf(await signIn());
+    const id = "11111111-1111-4111-8111-111111111111";
+    const send = (path: string, body: unknown) => post("/api/bff/pos/floor/" + path, body, { cookie: jar });
+    expect((await (await fetch(base + "/api/bff/pos/floor", { headers: { cookie: jar, origin: base } })).json()).areas).toBeDefined();
+    expect((await send("area", { name: "Pool deck", junk: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/pos/floor/areas", name: "Pool deck" });
+    expect((await send("area-rename", { id, name: "Terrace" })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "PUT", url: `/api/v1/workflows/pos/floor/areas/${id}`, name: "Terrace" });
+    expect((await send("table", { areaId: id, label: "T7", seats: 4 })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ method: "POST", url: "/api/v1/workflows/pos/floor/tables", areaId: id, label: "T7", seats: 4 });
+    expect((await send("table-change", { id, seats: 6 })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ method: "PUT", url: `/api/v1/workflows/pos/floor/tables/${id}`, seats: 6 });
+    expect((await send("table-move", { id, direction: "up" })).status).toBe(200);
+    expect((await send("table-remove", { id })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ method: "DELETE", url: `/api/v1/workflows/pos/floor/tables/${id}` });
+    expect((await send("table-free", { id })).status).toBe(200);
+    expect((await (await send("seat", { tableId: id, guests: 4, junk: 1 })).json()).tab).toBeDefined();
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/pos/tabs", tableId: id, guests: 4 });
+    expect((await send("walk-in", { guests: 2 })).status).toBe(200);
+    expect((await send("tab-cancel", { id })).status).toBe(200);
+    for (const bad of [
+      ["area", { name: "" }],
+      ["area-rename", { id: "x", name: "A" }],
+      ["table", { areaId: id, label: "T1", seats: 0 }],
+      ["table", { areaId: id, label: "T1", seats: 2.5 }],
+      ["table-change", { id }],
+      ["table-move", { id, direction: "sideways" }],
+      ["seat", { tableId: id, guests: 0 }],
+      ["seat", { tableId: "nope", guests: 2 }],
+      ["walk-in", { guests: 500 }],
     ] as const) {
       expect((await send(bad[0], bad[1])).status).toBe(400);
     }

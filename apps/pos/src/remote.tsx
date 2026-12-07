@@ -15,12 +15,13 @@ import { useShift } from "./useShift";
 import { SignIn } from "./SignIn";
 import { TopBar, tabsFor, type PosTab } from "./TopBar";
 import { Till } from "./Till";
+import { Tables } from "./Tables";
 import { useTillQueue } from "./useTillQueue";
 import "./styles.css";
 
 // The screen is in the address (#/pos/sales), so a reload, the back button and the app switcher all return to it.
 const subscribe = (onChange: () => void) => (window.addEventListener("hashchange", onChange), () => window.removeEventListener("hashchange", onChange));
-const tabOf = (hash: string): PosTab => (/^#\/pos\/(sales|shifts|retail|tax)(\/|\?|$)/.exec(hash)?.[1] as PosTab | undefined) ?? "till";
+const tabOf = (hash: string): PosTab => (/^#\/pos\/(tables|sales|shifts|retail|tax)(\/|\?|$)/.exec(hash)?.[1] as PosTab | undefined) ?? "till";
 
 export default function PosApp({ suite }: RemoteProps) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -72,7 +73,7 @@ export default function PosApp({ suite }: RemoteProps) {
           </p>
         ) : (
           <div className="space-y-4">
-            {tab === "till" ? (
+            {tab === "till" || tab === "tables" ? (
               shifts.shift === undefined ? (
                 <p className="text-sm text-muted-foreground">Loading…</p>
               ) : shifts.shift === null ? (
@@ -95,7 +96,11 @@ export default function PosApp({ suite }: RemoteProps) {
                 </div>
               ) : (
                 <>
-                  <Till me={me} queue={queue} shift={shifts.shift} onCloseShift={() => setClosing(true)} onNoShift={shifts.reload} />
+                  {tab === "till" ? (
+                    <Till me={me} queue={queue} shift={shifts.shift} onCloseShift={() => setClosing(true)} onNoShift={shifts.reload} />
+                  ) : (
+                    <Tables manager={me.permissions.includes("POS_MANAGE")} online={queue.online} />
+                  )}
                   {closing && (
                     <CloseShiftModal
                       shift={shifts.shift}

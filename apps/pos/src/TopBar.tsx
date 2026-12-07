@@ -6,12 +6,12 @@ import type { Me } from "./api";
 import { ConnectionPill } from "./ConnectionPill";
 import type { useTillQueue } from "./useTillQueue";
 
-export type PosTab = "till" | "sales" | "shifts" | "retail" | "tax";
-export const TAB_NAMES: Record<PosTab, string> = { till: "Till", sales: "Sales", shifts: "Shifts", retail: "Retail items", tax: "Tax" };
+export type PosTab = "till" | "tables" | "sales" | "shifts" | "retail" | "tax";
+export const TAB_NAMES: Record<PosTab, string> = { till: "Till", tables: "Tables", sales: "Sales", shifts: "Shifts", retail: "Retail items", tax: "Tax" };
 
 /** The tabs a person may use: the rest are not shown, never greyed. */
 export const tabsFor = (me: Me | null): PosTab[] =>
-  !me ? [] : me.permissions.includes("POS_MANAGE") ? ["till", "sales", "shifts", "retail", "tax"] : ["till", "sales", "shifts"];
+  !me ? [] : me.permissions.includes("POS_MANAGE") ? ["till", "tables", "sales", "shifts", "retail", "tax"] : ["till", "tables", "sales", "shifts"];
 
 const initials = (name: string) =>
   name

@@ -120,6 +120,59 @@ export interface Undo {
   detail?: string | null;
 }
 
+export type TableState = "FREE" | "ORDERING" | "FOOD_SENT" | "BILL_PRINTED" | "NEEDS_CLEARING";
+export interface FloorTab {
+  id: string;
+  number: string;
+  guests: number;
+  openedAt: string;
+  openedBy: string;
+  total: number;
+  lines: number;
+  unsent: number;
+  /** When the oldest order that has gone to the kitchen went, if it has not been served. */
+  waitingSince: string | null;
+  status: "OPEN" | "BILLED";
+}
+export interface FloorTable {
+  id: string;
+  label: string;
+  seats: number;
+  status: TableState;
+  tab: FloorTab | null;
+}
+export interface FloorArea {
+  id: string;
+  name: string;
+  tables: FloorTable[];
+}
+export interface Floor {
+  areas: FloorArea[];
+  kpis: {
+    tablesInUse: number;
+    tables: number;
+    guestsSeated: number;
+    longestWaitTable: string | null;
+    longestWaitSince: string | null;
+    openTabs: number;
+    openTabsTotal: number;
+    waitingOnKitchen: number;
+    oldestWaiting: string | null;
+  };
+}
+export type FloorAction =
+  | "area"
+  | "area-rename"
+  | "area-remove"
+  | "table"
+  | "table-change"
+  | "table-move"
+  | "table-remove"
+  | "table-free"
+  | "seat"
+  | "walk-in"
+  | "tab-cancel";
+
 export interface Till {
   id: string;
   name: string;
@@ -242,6 +295,8 @@ export const pos = {
     customer?: Customer | null;
   }) =>
     call<Receipt>("pos/sales", sale),
+  floor: () => call<Floor>("pos/floor"),
+  floorAction: (action: FloorAction, change: Record<string, unknown>) => call<{ done?: boolean; tab?: FloorTab }>("pos/floor/" + action, change),
   tills: () => call<Till[]>("pos/tills"),
   addTill: (name: string) => call<{ done: boolean }>("pos/tills", { name }),
   shift: () => call<{ shift: Shift | null }>("pos/shift"),
