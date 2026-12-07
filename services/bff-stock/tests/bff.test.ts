@@ -864,7 +864,7 @@ describe("a session", () => {
     const send = (action: string, body: unknown) => post("/api/bff/payments/" + action, body, { cookie: jar });
     const read = await (await fetch(base + "/api/bff/payments", { headers: { cookie: jar, origin: base } })).json();
     expect(read).toMatchObject({ keysInUse: "PLATFORM" });
-    expect(read.webhookUrl).toMatch(/\/api\/v1\/webhooks\/paystack$/);
+    expect(read.webhookUrl).toBe("https://projectx-api-prod.compyler.io/api/v1/webhooks/paystack");
     const keys = { mode: "TEST", publicKey: "pk_test_abcdef123456", secretKey: "sk_test_abcdef123456", junk: 1 };
     expect((await send("save", { ...keys, activate: true })).status).toBe(200);
     expect(recorded.at(-1)).toEqual({ method: "PUT", url: "/api/v1/admin/payment-providers/paystack/credentials/TEST", publicKey: "pk_test_abcdef123456", secretKey: "sk_test_abcdef123456", activate: true });

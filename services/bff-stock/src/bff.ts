@@ -190,6 +190,8 @@ class Refusal extends Error {
 
 const signedOut = () => new Refusal(401, "SIGNED_OUT", "Sign in to continue.");
 /** The core API answered, but hit a fault of its own (a 500): not the same as being unreachable, and worth telling apart. */
+/** Where Paystack posts to, unless PUBLIC_API_URL says otherwise: the live core API, as it is the one Paystack can reach. */
+const PUBLIC_API = "https://projectx-api-prod.compyler.io";
 const failed = () => new Refusal(502, "SERVER_ERROR", "The server hit an error and couldn't finish that. Nothing was changed. If it keeps happening, tell your administrator.");
 const unavailable = () => new Refusal(502, "SERVER_UNAVAILABLE", "The server couldn't be reached. Try again shortly.");
 
@@ -1151,7 +1153,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   async function payments(req: IncomingMessage, res: ServerResponse) {
     const settings = await asUser(req, res, PAYSTACK);
     // Where Paystack must post, for both the test and the live keys: one address, set in Paystack's own settings.
-    return { ...settings, webhookUrl: `${(config.publicApiUrl ?? config.backendUrl).replace(/\/$/, "")}/api/v1/webhooks/paystack` };
+    return { ...settings, webhookUrl: `${(config.publicApiUrl ?? PUBLIC_API).replace(/\/$/, "")}/api/v1/webhooks/paystack` };
   }
   const paymentsAction = (name: "save" | "activate" | "test" | "deactivate" | "remove") => async (req: IncomingMessage, res: ServerResponse) => {
     requireOwnPage(req);

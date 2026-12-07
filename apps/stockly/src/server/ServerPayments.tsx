@@ -225,9 +225,6 @@ function Webhook({ url }: { url: string }) {
           In Paystack, open <b>Settings › API Keys &amp; Webhooks</b> and paste this address as the webhook URL, once while you are on <b>Test</b> and again on <b>Live</b>. Until you do, the till
           still works: it asks Paystack whether a payment was approved every few seconds.
         </p>
-        {/^https?:\/\/(127\.0\.0\.1|localhost)/.test(url) && (
-          <Notice tone="warning">This address is only reachable from this computer. Paystack cannot post to it: use your server's public address.</Notice>
-        )}
       </div>
     </Section>
   );
