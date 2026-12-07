@@ -182,6 +182,14 @@ export interface Till {
   openSince?: string | null;
   /** What was in the drawer when the till was last closed. */
   lastClose?: { at: string; leftInDrawer: number } | null;
+  /** The shift open on it now, so a manager can close it or hand it on. */
+  openShiftId?: string | null;
+}
+/** Someone who may work a till, and whether they already have a shift open. */
+export interface Cashier {
+  id: string;
+  name: string;
+  busy: boolean;
 }
 export interface Shift {
   id: string;
@@ -212,6 +220,8 @@ export interface Shift {
   /** When the difference went to an approver: PENDING, APPROVED or REJECTED. */
   approval?: "PENDING" | "APPROVED" | "REJECTED" | null;
   leftInDrawer?: number | null;
+  /** Who the till was handed to when this shift ended. */
+  handedOverTo?: string | null;
   /** What the workspace leaves in a drawer for the next shift, and how far a count may be off before an approver looks at it. */
   standingFloat?: number;
   differenceLimit?: number;
@@ -302,8 +312,9 @@ export const pos = {
   shift: () => call<{ shift: Shift | null }>("pos/shift"),
   openShift: (tillId: string, openingFloat: number, counts?: Record<string, number>, note?: string) =>
     call<{ shift: Shift }>("pos/shift/open", { tillId, openingFloat, counts: counts ?? null, note: note || null }),
-  closeShift: (id: string, countedCash: number, note: string | null, counts?: Record<string, number>, leaveFloat = true) =>
-    call<{ shift: Shift }>("pos/shift/close", { id, countedCash, note, counts: counts ?? null, leaveFloat }),
+  closeShift: (id: string, countedCash: number, note: string | null, counts?: Record<string, number>, leaveFloat = true, handTo?: string | null) =>
+    call<{ shift: Shift }>("pos/shift/close", { id, countedCash, note, counts: counts ?? null, leaveFloat, ...(handTo && { handTo }) }),
+  cashiers: () => call<Cashier[]>("pos/cashiers"),
   shifts: () => call<Shift[]>("pos/shifts"),
   undo: (body: {
     requestId: string;

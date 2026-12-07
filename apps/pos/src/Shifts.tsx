@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { PosError, pos, type Shift } from "./api";
+import { CloseShiftModal } from "./CloseShiftModal";
 import { ShiftSummary, money } from "./ShiftGate";
 
-export function Shifts({ manager }: { manager: boolean }) {
+export function Shifts({ manager, ownShiftId }: { manager: boolean; ownShiftId?: string | null }) {
   const [shifts, setShifts] = useState<Shift[] | null>(null);
   const [open, setOpen] = useState<Shift | null>(null);
+  const [handling, setHandling] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [added, setAdded] = useState("");
@@ -22,6 +24,23 @@ export function Shifts({ manager }: { manager: boolean }) {
     return (
       <div className="space-y-4">
         <ShiftSummary shift={open} />
+        {manager && !open.closedAt && open.id !== ownShiftId && (
+          <div className="text-center">
+            <button type="button" onClick={() => setHandling(true)} className="h-10 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
+              Close or hand over
+            </button>
+          </div>
+        )}
+        {handling && (
+          <CloseShiftModal
+            others
+            shift={open}
+            waiting={0}
+            onClose={(counted, note, counts, leave, handTo) => pos.closeShift(open.id, counted, note, counts, leave, handTo).then((r) => r.shift)}
+            onCancel={() => setHandling(false)}
+            onFinished={() => (setHandling(false), setOpen(null), void load())}
+          />
+        )}
         <div className="text-center">
           <button type="button" onClick={() => setOpen(null)} className="h-10 rounded-md border border-border px-4 text-sm">
             Back to shifts

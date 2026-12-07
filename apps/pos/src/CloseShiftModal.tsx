@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { PosError, type Shift } from "./api";
+import { useEffect, useMemo, useState } from "react";
+import { PosError, pos, type Cashier, type Shift } from "./api";
 import { Modal } from "./Modal";
 import { DENOMINATIONS, DrawerCount, totalOf } from "./OpenShiftModal";
 import { money } from "./ShiftGate";
@@ -36,11 +36,14 @@ export function CloseShiftModal({
   onClose,
   onCancel,
   onFinished,
+  others = false,
 }: {
+  /** Someone else's shift, which a manager is closing or handing on for them. */
+  others?: boolean;
   shift: Shift;
   /** Sales on this till that have not reached the server: the count would be taken without them. */
   waiting: number;
-  onClose: (counted: number, note: string | null, counts: Record<string, number>, leaveFloat: boolean) => Promise<Shift>;
+  onClose: (counted: number, note: string | null, counts: Record<string, number>, leaveFloat: boolean, handTo: string | null) => Promise<Shift>;
   onCancel: () => void;
   onFinished: () => void;
 }) {
@@ -50,6 +53,12 @@ export function CloseShiftModal({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Shift | null>(null);
+  const [handTo, setHandTo] = useState("");
+  const [cashiers, setCashiers] = useState<Cashier[]>([]);
+  // Who the till can be passed to: only offered while the server can be reached.
+  useEffect(() => void pos.cashiers().then(setCashiers).catch(() => setCashiers([])), []);
+  const free = cashiers.filter((c) => !c.busy && c.name !== shift.cashier);
+  const handing = free.find((c) => c.id === handTo);
 
   const counted = useMemo(() => totalOf(counts), [counts]);
   const entered = Object.keys(counts).length > 0;
@@ -66,7 +75,7 @@ export function CloseShiftModal({
     setError("");
     try {
       const sent = Object.fromEntries(DENOMINATIONS.filter((d) => Number(counts[d.key] || 0) > 0).map((d) => [d.key, Number(counts[d.key])]));
-      setDone(await onClose(counted, note.trim() || null, sent, leave));
+      setDone(await onClose(counted, note.trim() || null, sent, leave, handing?.id ?? null));
     } catch (e) {
       setError((e as PosError).message);
     } finally {
@@ -76,8 +85,12 @@ export function CloseShiftModal({
 
   return (
     <Modal
-      title={`Close shift · ${shift.till}`}
-      description="Count the cash in the drawer. Mobile money and card are checked against the provider, not counted."
+      title={`${handing ? "Hand over" : "Close shift"} · ${shift.till}`}
+      description={
+        others
+          ? `This is ${shift.cashier}'s shift. Count the drawer, and either close it or hand the till on. Your name goes on the count.`
+          : "Count the cash in the drawer. Mobile money and card are checked against the provider, not counted."
+      }
       onClose={onCancel}
       dirty={entered}
       wide
@@ -88,7 +101,7 @@ export function CloseShiftModal({
             Cancel
           </button>
           <button type="button" disabled={!ready} onClick={() => void close()} className="h-11 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-50">
-            Close shift
+            {handing ? `Hand over to ${handing.name.split(" ")[0]}` : "Close shift"}
           </button>
         </>
       }
@@ -134,10 +147,29 @@ export function CloseShiftModal({
               <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} rows={2} className="mt-1 w-full rounded-lg border border-border bg-white px-3 py-2 text-sm" />
             </label>
           )}
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" checked={leave} onChange={(e) => setLeave(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--primary)]" />
-            <span>Leave {money(standing)} in the drawer as tomorrow's float</span>
-          </label>
+          {!!free.length && (
+            <label className="block text-sm font-medium">
+              Hand the till to
+              <select value={handTo} onChange={(e) => setHandTo(e.target.value)} className="mt-1 h-11 w-full rounded-lg border border-border bg-white px-3 text-sm">
+                <option value="">Nobody: just close the shift</option>
+                {free.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {handing ? (
+            <p className="rounded-lg bg-[#EFF8FF] px-3 py-2 text-sm text-[#175CD3]">
+              Everything counted, {money(counted)}, stays in the drawer. {handing.name}'s shift opens on {shift.till} with that as the float.
+            </p>
+          ) : (
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" checked={leave} onChange={(e) => setLeave(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--primary)]" />
+              <span>Leave {money(standing)} in the drawer as tomorrow's float</span>
+            </label>
+          )}
         </div>
       </div>
       {error && (
@@ -154,8 +186,8 @@ export function ShiftReportModal({ shift, onDone }: { shift: Shift; onDone: () =
   const result = verdict(shift.difference ?? 0);
   return (
     <Modal
-      title="Shift closed"
-      description={`${shift.till} · ${shift.cashier}`}
+      title={shift.handedOverTo ? "Till handed over" : "Shift closed"}
+      description={`${shift.till} · ${shift.cashier}${shift.handedOverTo ? ` → ${shift.handedOverTo}` : ""}`}
       onClose={onDone}
       status={
         shift.approval === "PENDING"

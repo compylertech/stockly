@@ -58,6 +58,9 @@ const CHANGE_REFUSALS = [
   "SHIFT_OPEN",
   "TILL_BUSY",
   "FLOAT_MISMATCH",
+  "HAND_TO_SELF",
+  "HAND_TO_BUSY",
+  "NOT_A_CASHIER",
   "NAME_TAKEN",
   "AREA_NOT_FOUND",
   "AREA_NOT_EMPTY",
@@ -995,10 +998,10 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   }
   async function closeShift(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
-    const { id, countedCash, note = null, counts = null, leaveFloat = true } = (await body(req)) ?? {};
+    const { id, countedCash, note = null, counts = null, leaveFloat = true, handTo = null } = (await body(req)) ?? {};
     if (!UUID.test(id) || !cash(countedCash, 100_000_000) || !(note === null || (typeof note === "string" && note.length <= 300))) throw unreadable();
-    if (typeof leaveFloat !== "boolean") throw unreadable();
-    return { shift: await asUser(req, res, `${POS}/shifts/${id}/close`, { countedCash, note, counts: drawerCount(counts), leaveFloat }) };
+    if (typeof leaveFloat !== "boolean" || !(handTo === null || UUID.test(handTo))) throw unreadable();
+    return { shift: await asUser(req, res, `${POS}/shifts/${id}/close`, { countedCash, note, counts: drawerCount(counts), leaveFloat, ...(handTo && { handTo }) }) };
   }
   /** The floor of the till: areas, tables and seating. Each action names what it sends; nothing else is passed on. */
   const between = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
@@ -1346,6 +1349,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/pos/floor": (req, res) => asUser(req, res, POS + "/floor"),
     ...Object.fromEntries(Object.keys(FLOOR).map((name) => [`POST /api/bff/pos/floor/${name}`, floorAction(name)])),
     "GET /api/bff/pos/tills": (req, res) => asUser(req, res, POS + "/tills"),
+    "GET /api/bff/pos/cashiers": (req, res) => asUser(req, res, POS + "/cashiers"),
     "POST /api/bff/pos/tills": addTill,
     "GET /api/bff/pos/shift": currentShift,
     "POST /api/bff/pos/shift/open": openShift,

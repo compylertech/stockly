@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { RemoteProps } from "@stockly/contracts";
 import { appsFor, setSuiteIdentity } from "@stockly/ui";
-import { PosError, pos, type Me } from "./api";
+import { PosError, pos, type Me, type Shift } from "./api";
 import { forget, recall, remember } from "./lib/queue";
 import { Sales } from "./Sales";
 import { Retail } from "./Retail";
@@ -28,6 +28,9 @@ export default function PosApp({ suite }: RemoteProps) {
   const [closing, setClosing] = useState(false);
   // With no shift open the till asks for one straight away; cancelling leaves the way back on the page.
   const [opening, setOpening] = useState(true);
+  // Someone else's shift that a manager is closing or handing on, from the Open a shift dialog.
+  const [handling, setHandling] = useState<Shift | null>(null);
+  const [tillsSeen, setTillsSeen] = useState(0);
   const [error, setError] = useState("");
   const queue = useTillQueue();
   const shifts = useShift();
@@ -83,9 +86,29 @@ export default function PosApp({ suite }: RemoteProps) {
                   <button type="button" onClick={() => setOpening(true)} className="h-11 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground">
                     Open a shift
                   </button>
-                  {opening && (
+                  {handling && (
+                    <CloseShiftModal
+                      others
+                      shift={handling}
+                      waiting={0}
+                      onClose={(counted, note, counts, leave, handTo) => pos.closeShift(handling.id, counted, note, counts, leave, handTo).then((r) => r.shift)}
+                      onCancel={() => setHandling(null)}
+                      onFinished={() => (setHandling(null), setTillsSeen((n) => n + 1), void shifts.reload())}
+                    />
+                  )}
+                  {opening && !handling && (
                     <OpenShiftModal
+                      key={tillsSeen}
                       me={me}
+                      onTakeOver={
+                        me.permissions.includes("POS_MANAGE")
+                          ? (id) =>
+                              void pos
+                                .shifts()
+                                .then((all) => setHandling(all.find((s) => s.id === id) ?? null))
+                                .catch(() => {})
+                          : undefined
+                      }
                       onClose={() => setOpening(false)}
                       onOpen={async (tillId, openingFloat, counts, note) => {
                         await shifts.open(tillId, openingFloat, counts, note);
@@ -105,7 +128,7 @@ export default function PosApp({ suite }: RemoteProps) {
                     <CloseShiftModal
                       shift={shifts.shift}
                       waiting={queue.waiting}
-                      onClose={(counted, note, counts, leave) => shifts.close(shifts.shift!.id, counted, note, counts, leave)}
+                      onClose={(counted, note, counts, leave, handTo) => shifts.close(shifts.shift!.id, counted, note, counts, leave, handTo)}
                       onCancel={() => setClosing(false)}
                       onFinished={() => (setClosing(false), setOpening(true), void shifts.reload())}
                     />
@@ -115,7 +138,7 @@ export default function PosApp({ suite }: RemoteProps) {
             ) : tab === "sales" ? (
               <Sales everyone={me.permissions.includes("POS_MANAGE")} queued={queue.sales} canDecide={me.permissions.includes("APPROVAL_REQUEST_DECIDE")} />
             ) : tab === "shifts" ? (
-              <Shifts manager={me.permissions.includes("POS_MANAGE")} />
+              <Shifts manager={me.permissions.includes("POS_MANAGE")} ownShiftId={shifts.shift?.id ?? null} />
             ) : tab === "retail" ? (
               <Retail />
             ) : (

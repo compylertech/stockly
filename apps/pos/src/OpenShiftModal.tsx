@@ -64,8 +64,11 @@ export function OpenShiftModal({
   me,
   onOpen,
   onClose,
+  onTakeOver,
 }: {
   me: Me;
+  /** A manager closing a shift left open, or handing its till on: asked with the shift's id. */
+  onTakeOver?: (shiftId: string) => void;
   onOpen: (tillId: string, openingFloat: number, counts: Record<string, number>, note: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -149,6 +152,11 @@ export function OpenShiftModal({
                       <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${busyTill ? "bg-muted text-secondary-foreground" : "bg-[#ECFDF3] text-[#067647]"}`}>
                         {busyTill ? t.openBy : "Free"}
                       </span>
+                      {busyTill && onTakeOver && t.openShiftId && (
+                        <button type="button" onClick={(e) => (e.preventDefault(), onTakeOver(t.openShiftId!))} className="ml-1 rounded-lg border border-border bg-white px-2 py-1 text-xs font-medium text-primary hover:bg-muted">
+                          Close or hand over
+                        </button>
+                      )}
                     </label>
                   );
                 })}

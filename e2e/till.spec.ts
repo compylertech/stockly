@@ -1247,3 +1247,84 @@ test("an empty floor and a cashier", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Edit floor plan" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Seat walk-in" })).toBeDisabled();
 });
+
+// --- Shift handover -------------------------------------------------------------------------------------------------
+
+const CASHIERS = [
+  { id: "c1", name: "Kofi Cashier", busy: true },
+  { id: "c2", name: "Ama Mensah", busy: false },
+  { id: "c3", name: "Yaw Boateng", busy: true },
+  { id: "c4", name: "Esi Owusu", busy: false },
+];
+
+test("the person on a till hands it to a colleague with a count, and the report says so", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  const shift = { ...OPEN_SHIFT, openingFloat: 100, expectedCash: 100, standingFloat: 100, differenceLimit: 20 };
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    if (path === "me") return json(200, { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: ["POS_SELL"] });
+    if (path === "pos/menu") return json(200, []);
+    if (path === "pos/shift") return json(200, { shift });
+    if (path === "pos/cashiers") return json(200, CASHIERS);
+    if (path === "pos/shift/close") {
+      calls.push(body);
+      return json(200, { shift: { ...shift, closedAt: new Date().toISOString(), countedCash: body.countedCash, difference: 0, leftInDrawer: body.countedCash, handedOverTo: "Ama Mensah" } });
+    }
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  await page.getByRole("button", { name: "Close shift" }).click();
+  // The dialog's name changes from "Close shift" to "Hand over" once someone is chosen, so it is found by being the only one.
+  const closing = page.getByRole("dialog");
+  // Only people free to take it, never the person handing over or anyone already on a till.
+  const choose = closing.getByLabel("Hand the till to");
+  await expect(choose.locator("option")).toHaveText(["Nobody: just close the shift", "Ama Mensah", "Esi Owusu"]);
+  await closing.getByLabel("Number of GH₵100", { exact: true }).fill("1");
+  await choose.selectOption({ label: "Ama Mensah" });
+  await expect(page.getByRole("dialog", { name: "Hand over · Bar till" })).toBeVisible();
+  await expect(closing.getByText(/Everything counted, GH₵100\.00, stays in the drawer\. Ama Mensah's shift opens/)).toBeVisible();
+  await expect(closing.getByText(/in the drawer as tomorrow's float/)).toHaveCount(0);
+  await closing.getByRole("button", { name: "Hand over to Ama" }).click();
+
+  expect(calls).toEqual([{ id: "s1", countedCash: 100, note: null, counts: { "100": 1 }, leaveFloat: true, handTo: "c2" }]);
+  const report = page.getByRole("dialog", { name: "Till handed over" });
+  await expect(report).toContainText("Bar till · Kofi Cashier → Ama Mensah");
+});
+
+test("a manager closes a shift someone left open, or hands that till on, from the Open a shift dialog", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  const left = { ...OPEN_SHIFT, id: "s9", till: "Main Bar", cashier: "Mawuli Tetteh", openingFloat: 200, expectedCash: 320, standingFloat: 200, differenceLimit: 20 };
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    if (path === "me") return json(200, { userId: "u1", email: "m@example.invalid", name: "Grace Manager", permissions: ["POS_SELL", "POS_MANAGE"] });
+    if (path === "pos/menu") return json(200, []);
+    if (path === "pos/shift") return json(200, { shift: null });
+    if (path === "pos/cashiers") return json(200, CASHIERS);
+    if (path === "pos/tills")
+      return json(200, [{ id: "t2", name: "Main Bar", active: true, openBy: "Mawuli Tetteh", openSince: "2026-12-06T16:00:00Z", lastClose: null, openShiftId: "s9" }]);
+    if (path === "pos/shifts") return json(200, [left]);
+    if (path === "pos/shift/close") {
+      calls.push(body);
+      return json(200, { shift: { ...left, closedAt: new Date().toISOString(), countedCash: body.countedCash, difference: body.countedCash - 320, note: body.note, leftInDrawer: body.countedCash, handedOverTo: "Esi Owusu" } });
+    }
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  const gate = page.getByRole("dialog", { name: "Open a shift" });
+  await gate.getByRole("button", { name: "Close or hand over" }).click();
+  const closing = page.getByRole("dialog");
+  await expect(closing).toContainText("This is Mawuli Tetteh's shift");
+  await closing.getByLabel("Number of GH₵200", { exact: true }).fill("1");
+  await closing.getByLabel("Number of GH₵100", { exact: true }).fill("1");
+  await closing.getByLabel("Note on the difference").fill("Mawuli went home; counted by the manager");
+  await closing.getByLabel("Hand the till to").selectOption({ label: "Esi Owusu" });
+  await closing.getByRole("button", { name: "Hand over to Esi" }).click();
+  expect(calls).toEqual([{ id: "s9", countedCash: 300, note: "Mawuli went home; counted by the manager", counts: { "200": 1, "100": 1 }, leaveFloat: true, handTo: "c4" }]);
+  await page.getByRole("dialog", { name: "Till handed over" }).getByRole("button", { name: "Done" }).click();
+  // Back at the Open a shift dialog, ready for the manager's own.
+  await expect(page.getByRole("dialog", { name: "Open a shift" })).toBeVisible();
+});

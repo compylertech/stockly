@@ -701,6 +701,10 @@ describe("a session", () => {
     expect(recorded.at(-1)).toEqual({ method: "POST", url: `/api/v1/workflows/pos/shifts/${id}/close`, countedCash: 120.5, note: "ok", counts: null, leaveFloat: true });
     expect((await send("shift/close", { id, countedCash: 100, counts: { "50": 2 }, leaveFloat: false, junk: 1 })).status).toBe(200);
     expect(recorded.at(-1)).toMatchObject({ countedCash: 100, counts: { "50": 2 }, leaveFloat: false });
+    // Handing the till to someone is a close that names them.
+    expect((await send("shift/close", { id, countedCash: 100, handTo: id })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ countedCash: 100, handTo: id });
+    expect((await send("shift/close", { id, countedCash: 100, handTo: "nobody" })).status).toBe(400);
     const short = await send("shift/close", { id, countedCash: 1 });
     expect([short.status, (await short.json()).code]).toEqual([409, "NOTE_REQUIRED"]);
     expect((await send("tills", { name: "Pool bar" })).status).toBe(200);
