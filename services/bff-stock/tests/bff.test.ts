@@ -13,6 +13,7 @@ let calls: { path: string; search: string; token?: string; tenant?: string }[];
 let accessGood: string;
 let recorded: Record<string, unknown>[];
 let clock: number;
+let coreFault = 0;
 
 const core: typeof fetch = async (input, init) => {
   const path = new URL(String(input)).pathname;
@@ -43,6 +44,7 @@ const core: typeof fetch = async (input, init) => {
       : fail(401, "TOKEN_REVOKED");
   if (path.endsWith("/auth/logout")) return ok(null);
   if (token !== accessGood && token !== "AP") return fail(401, "UNAUTHORIZED");
+  if (coreFault && path.endsWith("/pos/rooms")) return json(coreFault, { success: false, error: { code: "INTERNAL_ERROR", message: "stack trace here" } });
   if (path.endsWith("/workspace/stockly")) {
     if (init?.method !== "POST")
       return ok({
@@ -910,6 +912,13 @@ describe("a session", () => {
     expect(recorded.at(-1)).toEqual({ method: "PUT", url: `/api/v1/workflows/pos/tax/tills/${id}`, group: "NONE" });
     expect((await send("tax/till", { id: "x", group: "NONE" })).status).toBe(400);
     expect((await get("rooms")).status).toBe(200);
+    // A fault in the core API is told apart from the core being out of reach, and its detail is not passed on.
+    coreFault = 500;
+    const faulty = await get("rooms");
+    expect([faulty.status, (await faulty.json()).code]).toEqual([502, "SERVER_ERROR"]);
+    coreFault = 503;
+    expect((await (await get("rooms")).json()).code).toBe("SERVER_UNAVAILABLE");
+    coreFault = 0;
     const room = { id, payer: 1, method: "ROOM", bookingId: id, confirmBy: "CODE", code: "BK-1234", junk: 1 };
     expect((await send("bill/pay", room)).status).toBe(200);
     expect(recorded.at(-1)).toEqual({ url: `/api/v1/workflows/pos/tabs/${id}/pay`, payer: 1, method: "ROOM", bookingId: id, confirmBy: "CODE", code: "BK-1234" });

@@ -22,7 +22,8 @@ async function send(): Promise<TillLink> {
       await saveTillSale({ ...sale, status: "sent", serverNo: receipt.number });
     } catch (e) {
       const error = e as PosError;
-      if (error.code === "SERVER_UNAVAILABLE") return "unreachable";
+      // A server fault is not the sale's fault: keep it to send again later rather than hold it for review.
+      if (error.code === "SERVER_UNAVAILABLE" || error.code === "SERVER_ERROR") return "unreachable";
       if (error.code === "SIGNED_OUT" || error.code === "UNAUTHORIZED") return "signed-out";
       // The sale happened. The server's reason is kept for someone to deal with, and the rest go on.
       await saveTillSale({ ...sale, status: "held", problem: error.message });

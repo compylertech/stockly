@@ -189,6 +189,8 @@ class Refusal extends Error {
 }
 
 const signedOut = () => new Refusal(401, "SIGNED_OUT", "Sign in to continue.");
+/** The core API answered, but hit a fault of its own (a 500): not the same as being unreachable, and worth telling apart. */
+const failed = () => new Refusal(502, "SERVER_ERROR", "The server hit an error and couldn't finish that. Nothing was changed. If it keeps happening, tell your administrator.");
 const unavailable = () => new Refusal(502, "SERVER_UNAVAILABLE", "The server couldn't be reached. Try again shortly.");
 
 interface Reply {
@@ -285,6 +287,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     }
     if (reply.status === 403) throw new Refusal(403, "NOT_ALLOWED", "Your role doesn't allow that.");
     if (send !== undefined && reply.code && CHANGE_REFUSALS.includes(reply.code)) throw new Refusal(409, reply.code, reply.message ?? "That couldn't be done.");
+    if (reply.status === 500 || reply.status === 501) throw failed();
     if (reply.status < 200 || reply.status >= 300) throw unavailable();
     return reply.data;
   }
