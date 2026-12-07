@@ -1,10 +1,9 @@
 // The till. Sales are made against the server: a dish's price is the catalogue's, and its ingredients leave stock in the
-// same step. Selling while offline is still only the trial in OfflineTrial.tsx, which is not part of this screen.
+// same step. A sale made while the server can't be reached waits on the till (lib/queue.ts) and is sent when it can.
 import { useEffect, useState } from "react";
 import type { RemoteProps } from "@stockly/contracts";
 import { AppSwitcher } from "@stockly/ui";
 import { PosError, pos, type Me } from "./api";
-import { OfflineTrial } from "./OfflineTrial";
 import { forget, recall, remember } from "./lib/queue";
 import { Sales } from "./Sales";
 import { Retail } from "./Retail";
@@ -142,7 +141,6 @@ export default function PosApp({ suite }: RemoteProps) {
             )}
           </div>
         )}
-        <OfflineTrial />
       </main>
     </div>
   );

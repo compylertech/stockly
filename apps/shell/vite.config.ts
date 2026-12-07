@@ -3,7 +3,6 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { moduleParseIdleTimeout, shared } from "../../scripts/federation";
-import { standInPlugin } from "../../scripts/stand-in.mjs";
 
 // Built, every app sits under one origin. In development each has its own server.
 const DEV_PORTS = { stockly: 5174, pos: 5175 };
@@ -24,7 +23,6 @@ export default defineConfig(({ command }) => {
     plugins: [
       react(),
       tailwindcss(),
-      standInPlugin(),
       federation({ name: "shell", remotes: { stockly: remote("stockly"), pos: remote("pos") }, shared, dts: false, moduleParseIdleTimeout }),
     ],
   };

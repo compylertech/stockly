@@ -3,7 +3,6 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { moduleParseIdleTimeout, shared } from "../../scripts/federation";
-import { standInPlugin } from "../../scripts/stand-in.mjs";
 
 export default defineConfig({
   base: "./",
@@ -12,7 +11,6 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    standInPlugin(),
     federation({ name: "pos", filename: "remoteEntry.js", exposes: { "./App": "./src/remote.tsx" }, shared, dts: false, moduleParseIdleTimeout }),
   ],
 });

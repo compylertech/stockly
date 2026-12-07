@@ -2,7 +2,7 @@
 
 Multi-organisation inventory and asset portal, and the first app in a small suite. Client-side only: state lives in the browser behind a store interface that a backend can replace.
 
-The suite is built with Module Federation: a **shell** loads each app at run time and an app switcher at the top right moves between them. **Stockly** is complete as a demo and runs against the server; **POS** is a till (menu, cash/card/mobile money, receipts, price setting) that keeps selling offline and sends its sales when the server is back; the older offline trial stays on the same screen.
+The suite is built with Module Federation: a **shell** loads each app at run time and an app switcher at the top right moves between them. **Stockly** is complete as a demo and runs against the server; **POS** is a till (menu, cash/card/mobile money, receipts, price setting) that keeps selling offline and sends its sales when the server is back.
 
 ## Run
 
@@ -24,11 +24,11 @@ One app can run on its own, without the switcher: `npm run dev -w @stockly/app` 
 | --- | --- |
 | `apps/shell` | The host: picks an app from the address, loads it, copes when one fails |
 | `apps/stockly` | The inventory app. `src/remote.tsx` is what the shell loads |
-| `apps/pos` | The till (`remote.tsx`, `Till.tsx`, `Sales.tsx`, `api.ts`), plus the offline trial (`OfflineTrial.tsx`, `lib/queue.ts`, `lib/sync.ts`) |
+| `apps/pos` | The till (`remote.tsx`, `Till.tsx`, `Sales.tsx`, `api.ts`), with its offline queue (`lib/queue.ts`, `lib/tillSync.ts`) |
 | `packages/ui` | App switcher and shared look (`base.css`) |
 | `packages/contracts` | Types the shell and apps agree on. Apps never import each other |
 | `services/bff-stock` | Staff sign-in and server reads for Stockly |
-| `scripts/` | Shared federation settings, the combined dev server, the service worker generator, the stand-in server |
+| `scripts/` | Shared federation settings, the combined dev server, the service worker generator |
 | `e2e/` | Browser tests for the whole suite |
 
 Inside `apps/stockly`:
@@ -85,11 +85,9 @@ BACKEND_URL=http://127.0.0.1:8083 npm run dev     # starts the BFF with everythi
 
 It needs core API changes that are **not deployed yet** (`auth/me`, the stock workflows, `workspace/stockly` and its set-up, migrations V186–V196). In production the BFF and the built apps must share one address, with `/api/bff` routed to the BFF.
 
-## Offline trial
+## Offline
 
-POS can record **test** sales with no connection and send them later. It is a trial of the approach, not a POS: no money, no stock, and the server is a stand-in that keeps sales in memory (`scripts/stand-in.mjs`).
-
-To try it: `npm run build && npm run preview`, open <http://127.0.0.1:4173/#/pos>, then stop the server and reload. The service worker is only registered in a built app, not in `npm run dev`.
+The till keeps selling with no connection and sends its sales when the server is back. To try it: `npm run build && npm run preview`, open <http://127.0.0.1:4173/#/pos>, then stop the server and reload. The service worker is only registered in a built app, not in `npm run dev`.
 
 - The shell and POS are cached as one matched set; every file is checked against the build's list before the set is used. Stockly is not cached.
 - A new version takes over only after every tab of the suite has closed. This applies to the shell for Stockly users too.
