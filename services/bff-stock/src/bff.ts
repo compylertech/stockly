@@ -82,6 +82,7 @@ const CHANGE_REFUSALS = [
   "NOT_WAITING",
   "PAYMENTS_STARTED",
   "PROVIDER_REFUSED",
+  "ALREADY_YOURS",
   "CREDENTIAL_ACTIVE",
   "INVALID_PAYSTACK_KEY",
   "NOT_PROVIDER",
@@ -1018,6 +1019,13 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     // The drawer counted by note and coin: a number of each of the cedi's own denominations, nothing else.
     return { shift: await asUser(req, res, POS + "/shifts", { tillId, openingFloat, counts: drawerCount(counts), note }) };
   }
+  /** A manager continues someone else's open shift as their own, without a count. */
+  async function takeOver(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { id } = (await body(req)) ?? {};
+    if (!UUID.test(id)) throw unreadable();
+    return { shift: await asUser(req, res, `${POS}/shifts/${id}/take-over`, {}) };
+  }
   async function closeShift(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
     const { id, countedCash, note = null, counts = null, leaveFloat = true, handTo = null } = (await body(req)) ?? {};
@@ -1482,6 +1490,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/pos/shift": currentShift,
     "POST /api/bff/pos/shift/open": openShift,
     "POST /api/bff/pos/shift/close": closeShift,
+    "POST /api/bff/pos/shift/take-over": takeOver,
     "GET /api/bff/pos/tax": (req, res) => asUser(req, res, POS + "/tax"),
     "POST /api/bff/pos/tax": setTax,
     "GET /api/bff/pos/tax/report": taxReport,

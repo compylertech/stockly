@@ -399,6 +399,7 @@ export const pos = {
   closeShift: (id: string, countedCash: number, note: string | null, counts?: Record<string, number>, leaveFloat = true, handTo?: string | null) =>
     call<{ shift: Shift }>("pos/shift/close", { id, countedCash, note, counts: counts ?? null, leaveFloat, ...(handTo && { handTo }) }),
   cashiers: () => call<Cashier[]>("pos/cashiers"),
+  takeOver: (id: string) => call<{ shift: Shift }>("pos/shift/take-over", { id }),
   shifts: () => call<Shift[]>("pos/shifts"),
   undo: (body: {
     requestId: string;

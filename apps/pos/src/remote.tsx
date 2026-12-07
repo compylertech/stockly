@@ -11,6 +11,7 @@ import { Shifts } from "./Shifts";
 import { TaxSettings } from "./TaxSettings";
 import { CloseShiftModal } from "./CloseShiftModal";
 import { OpenShiftModal } from "./OpenShiftModal";
+import { TakeOverModal } from "./TakeOverModal";
 import { useShift } from "./useShift";
 import { SignIn } from "./SignIn";
 import { TopBar, tabsFor, type PosTab } from "./TopBar";
@@ -32,6 +33,7 @@ export default function PosApp({ suite }: RemoteProps) {
   const [opening, setOpening] = useState(true);
   // Someone else's shift that a manager is closing or handing on, from the Open a shift dialog.
   const [handling, setHandling] = useState<Shift | null>(null);
+  const [taking, setTaking] = useState<Shift | null>(null);
   const [tillsSeen, setTillsSeen] = useState(0);
   const [error, setError] = useState("");
   const queue = useTillQueue();
@@ -99,10 +101,26 @@ export default function PosApp({ suite }: RemoteProps) {
                       onFinished={() => (setHandling(null), setTillsSeen((n) => n + 1), void shifts.reload())}
                     />
                   )}
-                  {opening && !handling && (
+                  {taking && (
+                    <TakeOverModal
+                      shift={taking}
+                      onCancel={() => setTaking(null)}
+                      onTaken={() => (setTaking(null), setOpening(false), void shifts.reload())}
+                    />
+                  )}
+                  {opening && !handling && !taking && (
                     <OpenShiftModal
                       key={tillsSeen}
                       me={me}
+                      onContinue={
+                        me.permissions.includes("POS_MANAGE")
+                          ? (id) =>
+                              void pos
+                                .shifts()
+                                .then((all) => setTaking(all.find((s) => s.id === id) ?? null))
+                                .catch(() => {})
+                          : undefined
+                      }
                       onTakeOver={
                         me.permissions.includes("POS_MANAGE")
                           ? (id) =>
@@ -143,7 +161,7 @@ export default function PosApp({ suite }: RemoteProps) {
             ) : tab === "sales" ? (
               <Sales everyone={me.permissions.includes("POS_MANAGE")} queued={queue.sales} canDecide={me.permissions.includes("APPROVAL_REQUEST_DECIDE")} />
             ) : tab === "shifts" ? (
-              <Shifts manager={me.permissions.includes("POS_MANAGE")} ownShiftId={shifts.shift?.id ?? null} />
+              <Shifts manager={me.permissions.includes("POS_MANAGE")} ownShiftId={shifts.shift?.id ?? null} onTaken={() => void shifts.reload()} />
             ) : tab === "retail" ? (
               <Retail />
             ) : (

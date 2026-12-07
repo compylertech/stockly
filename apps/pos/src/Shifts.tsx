@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { PosError, pos, type Shift } from "./api";
 import { CloseShiftModal } from "./CloseShiftModal";
+import { TakeOverModal } from "./TakeOverModal";
 import { ShiftSummary, money } from "./ShiftGate";
 
-export function Shifts({ manager, ownShiftId }: { manager: boolean; ownShiftId?: string | null }) {
+export function Shifts({ manager, ownShiftId, onTaken }: { manager: boolean; ownShiftId?: string | null; onTaken?: () => void }) {
   const [shifts, setShifts] = useState<Shift[] | null>(null);
   const [open, setOpen] = useState<Shift | null>(null);
   const [handling, setHandling] = useState(false);
+  const [taking, setTaking] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [added, setAdded] = useState("");
@@ -25,12 +27,18 @@ export function Shifts({ manager, ownShiftId }: { manager: boolean; ownShiftId?:
       <div className="space-y-4">
         <ShiftSummary shift={open} />
         {manager && !open.closedAt && open.id !== ownShiftId && (
-          <div className="text-center">
+          <div className="flex flex-wrap justify-center gap-2 text-center">
+            {!ownShiftId && (
+              <button type="button" onClick={() => setTaking(true)} className="h-10 rounded-md border border-primary bg-white px-4 text-sm font-medium text-primary">
+                Take over
+              </button>
+            )}
             <button type="button" onClick={() => setHandling(true)} className="h-10 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
               Close or hand over
             </button>
           </div>
         )}
+        {taking && <TakeOverModal shift={open} onCancel={() => setTaking(false)} onTaken={() => (setTaking(false), setOpen(null), onTaken?.())} />}
         {handling && (
           <CloseShiftModal
             others

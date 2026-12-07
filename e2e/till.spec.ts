@@ -1863,3 +1863,59 @@ test("a request the customer won't approve is cancelled and they pay another way
   await dialog.getByRole("button", { name: "Take GH₵410.00 by card" }).click();
   await expect(page.getByRole("dialog", { name: "T7 is paid" })).toBeVisible();
 });
+
+// --- A manager takes over a shift left open -------------------------------------------------------------------------
+
+test("a manager takes over a shift someone left open, without a count, and carries on; a cashier is not offered it", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  let mine: any = null;
+  const left = { ...OPEN_SHIFT, id: "s9", till: "Main Bar", cashier: "Mawuli Tetteh", openingFloat: 200, expectedCash: 320 };
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    if (path === "me") return json(200, { userId: "u1", email: "m@example.invalid", name: "Grace Manager", permissions: ["POS_SELL", "POS_MANAGE"] });
+    if (path === "pos/menu") return json(200, []);
+    if (path === "pos/shift") return json(200, { shift: mine });
+    if (path === "pos/cashiers") return json(200, []);
+    if (path === "pos/tills") return json(200, [{ id: "t2", name: "Main Bar", active: true, openBy: "Mawuli Tetteh", openSince: "2026-12-06T16:00:00Z", lastClose: null, openShiftId: "s9" }]);
+    if (path === "pos/shifts") return json(200, [left]);
+    if (path === "pos/shift/take-over") {
+      calls.push(body);
+      mine = { ...OPEN_SHIFT, id: "s10", till: "Main Bar", cashier: "Grace Manager", openingFloat: 320, expectedCash: 320 };
+      return json(200, { shift: mine });
+    }
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  const gate = page.getByRole("dialog", { name: "Open a shift" });
+  await gate.getByRole("button", { name: "Take over", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Take over Main Bar" });
+  await expect(dialog).toContainText("Mawuli Tetteh's shift has been open since");
+  await expect(dialog).toContainText("The drawer is not counted. The sales say it should hold GH₵320.00");
+  await expect(dialog).toContainText("the difference is yours");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await dialog.getByRole("button", { name: "Take over this shift" }).click();
+  expect(calls).toEqual([{ id: "s9" }]);
+  // Now on the till, as the manager's own shift.
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByText(/Main Bar/).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Close shift" })).toBeVisible();
+});
+
+test("a cashier cannot take over someone else's shift", async ({ page }) => {
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (path === "me") return json(200, { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: ["POS_SELL"] });
+    if (path === "pos/menu") return json(200, []);
+    if (path === "pos/shift") return json(200, { shift: null });
+    if (path === "pos/tills") return json(200, [{ id: "t2", name: "Main Bar", active: true, openBy: "Mawuli Tetteh", openSince: "2026-12-06T16:00:00Z", lastClose: null, openShiftId: "s9" }]);
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  const gate = page.getByRole("dialog", { name: "Open a shift" });
+  await expect(gate.getByText("Mawuli Tetteh")).toBeVisible();
+  await expect(gate.getByRole("button", { name: "Take over" })).toHaveCount(0);
+  await expect(gate.getByRole("button", { name: "Close or hand over" })).toHaveCount(0);
+});

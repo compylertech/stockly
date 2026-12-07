@@ -712,6 +712,10 @@ describe("a session", () => {
     expect((await send("shift/close", { id, countedCash: 100, handTo: "nobody" })).status).toBe(400);
     const short = await send("shift/close", { id, countedCash: 1 });
     expect([short.status, (await short.json()).code]).toEqual([409, "NOTE_REQUIRED"]);
+    // A manager continues someone else's shift: only its id goes through.
+    expect((await send("shift/take-over", { id, junk: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: `/api/v1/workflows/pos/shifts/${id}/take-over` });
+    expect((await send("shift/take-over", { id: "nope" })).status).toBe(400);
     expect((await send("tills", { name: "Pool bar" })).status).toBe(200);
     expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/pos/tills", name: "Pool bar" });
     for (const bad of [
