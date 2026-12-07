@@ -678,3 +678,121 @@ test("someone without the tax rights does not see the rates screen", async ({ pa
   await expect(page.getByRole("region", { name: "Tax on sales" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Tax rates and groups" })).toHaveCount(0);
 });
+
+test("a whole sale can be refunded with its ingredients put back in stock, and the request says so", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  const sale = {
+    id: "o1",
+    number: "R20261206-00001",
+    total: 90,
+    paid: 90,
+    change: 0,
+    soldAt: new Date().toISOString(),
+    cashier: "Kofi Cashier",
+    lines: [{ id: "i1", name: "Jollof rice", count: 2, unitPrice: 45, total: 90, refunded: 0 }],
+    payments: [{ method: "CASH", amount: 90 }],
+    alreadyRecorded: false,
+    status: "COMPLETED",
+  };
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    if (path === "me") return json(200, { userId: "u1", email: "k@example.invalid", name: "Kofi", permissions: ["POS_SELL"] });
+    if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
+    if (path === "pos/menu") return json(200, []);
+    if (path === "pos/sales") return json(200, [sale]);
+    if (path === "pos/undo/mine") return json(200, []);
+    if (path === "pos/undo") return sent.push(body), json(200, { asked: true });
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  await page.getByRole("tab", { name: "Sales" }).click();
+  await page.getByRole("button", { name: /R20261206-00001/ }).click();
+  await page.getByRole("button", { name: "Void or refund" }).click();
+  await page.getByLabel(/Refund/).check();
+  const putBack = page.getByLabel(/Put the ingredients back in stock/);
+  await expect(putBack).toBeEnabled();
+  await putBack.check();
+  await page.getByLabel("Why?").fill("Never made");
+  await page.getByRole("button", { name: "Ask for approval" }).click();
+  await expect(page.getByText("Asked for approval to take back R20261206-00001.")).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ kind: "REFUND", restock: true, reason: "Never made" });
+
+  // Taking one of the two off the refund makes it part of a line: the option goes off by itself.
+  await page.getByRole("button", { name: /R20261206-00001/ }).click();
+  await page.getByRole("button", { name: "Void or refund" }).click();
+  await page.getByLabel(/Refund/).check();
+  await page.getByLabel(/Put the ingredients back in stock/).check();
+  await page.getByRole("button", { name: "Fewer Jollof rice to refund" }).click();
+  await expect(page.getByLabel(/Put the ingredients back in stock/)).toBeDisabled();
+  await expect(page.getByLabel(/Put the ingredients back in stock/)).not.toBeChecked();
+});
+
+test("the till stops at what is left, offline too, and a sale that arrives after the stock has gone is shown as short", async ({ page }) => {
+  const menu = [{ id: "d1", name: "Jollof rice", department: "Kitchen", price: 45, available: 3 }];
+  let down = false;
+  const short = "Jollof rice: Rice short by 50";
+  await page.route("**/api/bff/**", (route) => {
+    if (down) return route.abort("connectionrefused");
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (path === "me") return json(200, { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: ["POS_SELL"] });
+    if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
+    if (path === "pos/menu") return json(200, menu);
+    if (path === "pos/sales" && route.request().method() === "GET")
+      return json(200, [
+        {
+          id: "o1",
+          number: "R1",
+          total: 90,
+          paid: 90,
+          change: 0,
+          soldAt: new Date().toISOString(),
+          cashier: "Kofi",
+          lines: [],
+          payments: [],
+          alreadyRecorded: false,
+          status: "COMPLETED",
+          stockShort: short,
+        },
+      ]);
+    if (path === "pos/sales")
+      return json(200, {
+        id: "o1",
+        number: "R20261206-00001",
+        total: 90,
+        paid: 90,
+        change: 0,
+        soldAt: new Date().toISOString(),
+        cashier: "Kofi",
+        lines: [],
+        payments: [],
+        alreadyRecorded: false,
+        stockShort: short,
+      });
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  await expect(page.getByText("3 left")).toBeVisible();
+  const add = page.getByRole("button", { name: "Add Jollof rice" });
+  await add.click();
+  await page.getByRole("button", { name: "More Jollof rice" }).click();
+  await add.click();
+  // Three are in the sale and three were left: no more can be added.
+  await expect(add).toBeDisabled();
+
+  // Offline, two are sold: the till remembers that only one is left.
+  await page.getByRole("button", { name: "Fewer Jollof rice" }).click();
+  down = true;
+  await page.getByLabel(/Cash received/).fill("90");
+  await page.getByRole("button", { name: /Complete sale/ }).click();
+  await page.getByRole("button", { name: "New sale" }).click();
+  await page.reload();
+  await expect(page.getByText("1 left")).toBeVisible();
+
+  // The server takes it and says the stock was short: it shows on the sale.
+  down = false;
+  await page.getByRole("tab", { name: "Sales" }).click();
+  await expect(page.getByText("Stock short")).toBeVisible();
+});

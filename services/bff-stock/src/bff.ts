@@ -31,6 +31,11 @@ const CHANGE_REFUSALS = [
   "ALREADY_EXISTS",
   "ROLE_EXISTS",
   "NO_PRICE",
+  "WHOLE_LINE_ONLY",
+  "IN_USE",
+  "HAS_HISTORY",
+  "DEPARTMENT_NOT_FOUND",
+  "STORE_NOT_FOUND",
   "DUPLICATE_RESOURCE",
   "VALIDATION_ERROR",
   "PRICE_REQUIRED",
@@ -440,6 +445,25 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return { from, to, limit };
   }
 
+  /** The period's figures, added up by the core. Only a range, a department name and a time zone name go through. */
+  function report(req: IncomingMessage, res: ServerResponse) {
+    const { from, to } = historyWindow(req);
+    if (!from || !to) throw unreadable();
+    const query = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
+    const word = (name: string, pattern: RegExp) => {
+      const value = query.get(name);
+      if (value === null || value === "") return null;
+      if (value.length > 80 || !pattern.test(value)) throw unreadable();
+      return value;
+    };
+    const department = word("department", /^[^\u0000-\u001f]+$/);
+    const zone = word("zone", /^[A-Za-z0-9_+\-/]+$/);
+    const params = new URLSearchParams({ from, to });
+    if (department) params.set("department", department);
+    if (zone) params.set("zone", zone);
+    return asUser(req, res, "/api/v1/workflows/stock/report?" + params.toString());
+  }
+
   const AUDIT_PAGE = 200;
   const AUDIT_MOST = 5_000;
 
@@ -713,6 +737,12 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   const LISTS = ["units", "spaceKinds", "assetCategories", "assetPlaces", "issueAreas"];
 
   const rolesAt = "/api/v1/workflows/workspace/stockly/roles";
+  const settingsRemove = changeAt("/api/v1/workflows/workspace/stockly", "DELETE");
+  const entry = (v: unknown) => text(v, 60);
+  /** The lists as they will stand afterwards, sent with a rename or a removal so the two are saved together. */
+  const wholeLists = (lists: any) =>
+    !!lists && typeof lists === "object" && LISTS.every((k) => Array.isArray(lists[k]) && lists[k].length <= 100 && lists[k].every(entry));
+  const pickLists = (lists: any) => Object.fromEntries(LISTS.map((k) => [k, lists[k]]));
   const roleChange = changeAt(rolesAt);
   const roleEdit = changeAt(rolesAt, "PUT");
   const roleRemove = changeAt(rolesAt, "DELETE");
@@ -745,10 +775,11 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   /** Asks to void or refund a sale. Nothing changes until someone else approves. */
   async function undo(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
-    const { requestId, orderId, kind, reason, method = null, lines = null } = (await body(req)) ?? {};
+    const { requestId, orderId, kind, reason, method = null, lines = null, restock = false } = (await body(req)) ?? {};
     if (!UUID.test(requestId) || !UUID.test(orderId) || !["VOID", "REFUND"].includes(kind)) throw unreadable();
     if (typeof reason !== "string" || reason.trim().length < 3 || reason.length > 200) throw unreadable();
     if (!(method === null || ["CASH", "CARD", "MOBILE_MONEY"].includes(method))) throw unreadable();
+    if (typeof restock !== "boolean" || (restock && kind !== "REFUND")) throw unreadable();
     // Only a refund can cover part of a sale: which lines, and how many of each.
     if (
       lines !== null &&
@@ -766,6 +797,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       kind,
       reason: reason.trim(),
       ...(kind === "REFUND" && { method }),
+      ...(restock && { restock: true }),
       ...(lines && lines.length && { lines: lines.map((l: any) => ({ itemId: l.itemId, count: l.count })) }),
     });
     return { asked: true };
@@ -864,7 +896,13 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
         country: country.trim().toUpperCase(),
       });
     }
+    await noteTaxes(req, res);
     return { done: true };
+  }
+
+  /** Tells the core to note the taxes now in force, so a sale made offline just before a change is taxed as it was. A failure here is not the person's. */
+  async function noteTaxes(req: IncomingMessage, res: ServerResponse) {
+    await asUser(req, res, POS + "/tax/snapshot", {}).catch(() => {});
   }
 
   async function taxGroups(req: IncomingMessage, res: ServerResponse) {
@@ -901,6 +939,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
         taxConfigurationIds: [...new Set(rateIds)],
       });
     }
+    await noteTaxes(req, res);
     return { done: true };
   }
 
@@ -968,6 +1007,22 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
         : null,
     ),
     "POST /api/bff/roles/remove": roleRemove(({ key }) => (typeof key === "string" && roleKey.test(key) ? { path: "/" + key, send: {} } : null)),
+    "POST /api/bff/settings/department-rename": settingsChange(({ id, name }) =>
+      UUID.test(id) && text(name, 120) ? { path: `/departments/${id}`, send: { name } } : null,
+    ),
+    "POST /api/bff/settings/department-remove": settingsRemove(({ id }) => (UUID.test(id) ? { path: `/departments/${id}`, send: {} } : null)),
+    "POST /api/bff/settings/store-rename": settingsChange(({ id, name }) =>
+      UUID.test(id) && text(name, 120) ? { path: `/stores/${id}`, send: { name } } : null,
+    ),
+    "POST /api/bff/settings/store-remove": settingsRemove(({ id }) => (UUID.test(id) ? { path: `/stores/${id}`, send: {} } : null)),
+    "POST /api/bff/settings/list-rename": settingsAdd(({ list, from, to, lists }) =>
+      LISTS.includes(list) && entry(from) && entry(to) && wholeLists(lists)
+        ? { path: "/lists/rename", send: { list, from, to, lists: pickLists(lists) } }
+        : null,
+    ),
+    "POST /api/bff/settings/list-remove": settingsAdd(({ list, value, lists }) =>
+      LISTS.includes(list) && entry(value) && wholeLists(lists) ? { path: "/lists/remove", send: { list, value, lists: pickLists(lists) } } : null,
+    ),
     "POST /api/bff/settings/lists": settingsChange(({ lists }) =>
       lists && typeof lists === "object" && LISTS.every((k) => Array.isArray(lists[k]) && lists[k].length <= 100 && lists[k].every((v: unknown) => text(v, 60)))
         ? { path: "/lists", send: Object.fromEntries(LISTS.map((k) => [k, lists[k]])) }
@@ -1203,6 +1258,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "POST /api/bff/switch": switchTo,
     "GET /api/bff/me": (req, res) => asUser(req, res, "/api/v1/workflows/auth/me"),
     "GET /api/bff/workspace": workspace,
+    "GET /api/bff/report": report,
     "POST /api/bff/workspace-setup": setUp,
     "GET /api/bff/staff": (req, res) => asUser(req, res, STAFF),
     "POST /api/bff/staff": invite,

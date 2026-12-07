@@ -78,6 +78,13 @@ export function Till({ me, queue, onNoShift }: { me: Me; queue: ReturnType<typeo
       payments,
       total,
     });
+    // What was sold comes off what the till thinks is left, so the next customer isn't promised it too.
+    const sold = new Map(lines.map((l) => [l.item.id, l.count]));
+    const reduced = (menu ?? []).map((m) =>
+      m.available !== undefined && sold.has(m.id) ? { ...m, available: Math.max(0, m.available - sold.get(m.id)!) } : m,
+    );
+    setMenu(reduced);
+    void remember("menu", reduced);
     finish(
       {
         id: saved.id,
@@ -160,12 +167,19 @@ export function Till({ me, queue, onNoShift }: { me: Me; queue: ReturnType<typeo
                 )
               ) : (
                 <div className="flex items-center justify-between">
-                  <span className="font-medium">{money(m.price)}</span>
+                  <span className="font-medium">
+                    {money(m.price)}
+                    {m.available !== undefined && m.available <= 5 && (
+                      <span className="block text-xs font-normal text-muted-foreground">{m.available === 0 ? "None left" : `${m.available} left`}</span>
+                    )}
+                  </span>
                   <button
                     type="button"
                     aria-label={`Add ${m.name}`}
+                    // The till doesn't sell what it hasn't got: online it is what the stores hold, offline what it held when last told, less what it has sold since.
+                    disabled={m.available !== undefined && (cart[m.id] ?? 0) >= m.available}
                     onClick={() => change_(m.id, 1)}
-                    className="flex h-10 w-10 items-center justify-center rounded-md bg-primary text-primary-foreground"
+                    className="flex h-10 w-10 items-center justify-center rounded-md bg-primary text-primary-foreground disabled:opacity-40"
                   >
                     <Plus className="h-4 w-4" />
                   </button>
@@ -309,6 +323,11 @@ export function ReceiptView({ receipt, onDone, note }: { receipt: Receipt; onDon
         </p>
         {receipt.alreadyRecorded && <p className="mt-1 text-xs text-muted-foreground">This sale had already been recorded.</p>}
         {receipt.localNumber && <p className="mt-1 text-xs text-muted-foreground">Till number {receipt.localNumber}</p>}
+        {receipt.stockShort && (
+          <p role="status" className="mt-2 rounded-lg border border-[#FEDF89] bg-[#FFFAEB] px-3 py-2 text-xs text-[#93370D]">
+            The stock was short when this sale reached the server: {receipt.stockShort}. It stands, and a manager can see it.
+          </p>
+        )}
         {note && (
           <p role="status" className="mt-2 rounded-lg border border-[#FEDF89] bg-[#FFFAEB] px-3 py-2 text-xs text-[#93370D]">
             {note}

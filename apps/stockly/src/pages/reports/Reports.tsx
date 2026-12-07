@@ -12,6 +12,7 @@ import { auditEntries, auditTable, departmentTable, peopleTable, stockTable, sum
 import { PeopleTable, PersonReport } from "./People";
 import { type Filters } from "./shared";
 import { StockValue } from "./StockValue";
+import { useReport } from "../../server/useReport";
 import { Summary } from "./Summary";
 
 type Tab = "summary" | "teams" | "people" | "stock" | "audit";
@@ -52,6 +53,8 @@ export function Reports() {
   // Back to the newest few thousand when leaving, so every refresh after this isn't carrying a whole year.
   useEffect(() => () => void loadHistory(null).catch(() => {}), [loadHistory]);
   const partial = !!history && history.movements < history.movementsTotal;
+  // The Summary's sums are added up by the server over the whole period, whatever part of the history is held here.
+  const sums = useReport(onServer && !!range, range?.t0 ?? 0, range?.t1 ?? 0, dept, s.cfg.timezone);
   const filters = useMemo<Filters | null>(() => {
     if (!range) return null;
     const everyone = peopleStats(s, range);
@@ -119,7 +122,9 @@ export function Reports() {
         {onServer && !historyLoading && partial && (
           <Notice tone="warning">
             This period has {history!.movementsTotal.toLocaleString()} movements and the figures below cover the newest {history!.movements.toLocaleString()}.
-            Choose a shorter period for exact figures.
+            {tab === "summary" && sums
+              ? " The totals, losses and charts on this tab are added up by the server and cover all of them."
+              : " Choose a shorter period for exact figures."}
           </Notice>
         )}
         <div className="card-elevated-sm flex flex-wrap items-end gap-4 p-5">
@@ -217,7 +222,7 @@ export function Reports() {
           <Notice tone="warning">Choose a “From” date on or before the “To” date, from 2000 onwards and no more than five years apart.</Notice>
         ) : (
           <div role="tabpanel" className="space-y-6">
-            {tab === "summary" && <Summary f={filters} openDept={openDept} openPerson={openPerson} />}
+            {tab === "summary" && <Summary f={filters} sums={sums} openDept={openDept} openPerson={openPerson} />}
             {tab === "teams" &&
               (shownTeam ? (
                 <TeamReport f={filters} dept={shownTeam} onBack={() => setTeam(null)} openPerson={openPerson} />

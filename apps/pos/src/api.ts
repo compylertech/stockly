@@ -16,6 +16,8 @@ export interface MenuItem {
   price: number | null;
   /** A stock item sold as it is, not a dish. */
   retail?: boolean;
+  /** How many can be made from what the stores hold, as of when the menu was read. Missing in a menu remembered before this was known. */
+  available?: number;
 }
 export interface RetailItem {
   itemId: string;
@@ -50,6 +52,8 @@ export interface Receipt {
   alreadyRecorded: boolean;
   localNumber?: string | null;
   offline?: boolean;
+  /** Said when a sale made offline reached the server after the stock had gone: what was short. */
+  stockShort?: string | null;
   status?: "COMPLETED" | "CANCELLED" | "REFUNDED";
   /** Why a sale was taken back, once it has been. */
   undone?: string | null;
@@ -192,8 +196,15 @@ export const pos = {
   openShift: (tillId: string, openingFloat: number) => call<{ shift: Shift }>("pos/shift/open", { tillId, openingFloat }),
   closeShift: (id: string, countedCash: number, note: string | null) => call<{ shift: Shift }>("pos/shift/close", { id, countedCash, note }),
   shifts: () => call<Shift[]>("pos/shifts"),
-  undo: (body: { requestId: string; orderId: string; kind: "VOID" | "REFUND"; reason: string; method?: string; lines?: { itemId: string; count: number }[] }) =>
-    call<{ asked: boolean }>("pos/undo", body),
+  undo: (body: {
+    requestId: string;
+    orderId: string;
+    kind: "VOID" | "REFUND";
+    reason: string;
+    method?: string;
+    lines?: { itemId: string; count: number }[];
+    restock?: boolean;
+  }) => call<{ asked: boolean }>("pos/undo", body),
   waitingUndo: () => call<Undo[]>("pos/undo/waiting"),
   myUndo: () => call<Undo[]>("pos/undo/mine"),
   decide: (id: string, approve: boolean, note: string) => call<{ decided: boolean }>("pos/decide", { id, approve, note }),

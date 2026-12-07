@@ -38,7 +38,9 @@ const core: typeof fetch = async (input, init) => {
       : fail(401, sent.password === "locked" ? "ACCOUNT_LOCKED" : "BAD_CREDENTIALS");
   if (path.endsWith("/credentials/reset-password")) return recorded.push(sent), sent.resetToken === "good" ? ok(null) : fail(400, "INVALID_TOKEN");
   if (path.endsWith("/auth/refresh"))
-    return sent.refreshToken === "R1" || sent.refreshToken === "R-depot" ? ok({ accessToken: (accessGood = "A2"), expiresIn: 3600 }) : fail(401, "TOKEN_REVOKED");
+    return sent.refreshToken === "R1" || sent.refreshToken === "R-depot"
+      ? ok({ accessToken: (accessGood = "A2"), expiresIn: 3600 })
+      : fail(401, "TOKEN_REVOKED");
   if (path.endsWith("/auth/logout")) return ok(null);
   if (token !== accessGood && token !== "AP") return fail(401, "UNAUTHORIZED");
   if (path.endsWith("/workspace/stockly")) {
@@ -116,6 +118,7 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...sent });
     return sent.price === 0.5 ? fail(400, "PRICE_REQUIRED") : new Response(null, { status: 204 });
   }
+  if (path.endsWith("/workflows/pos/tax/snapshot")) return new Response(null, { status: 204 });
   if (path.includes("/workflows/pos/tax")) {
     if (init?.method === "GET")
       return ok(path.includes("/report") ? { sales: 0, taxes: [] } : { group: "GH", groups: [{ code: "GH", name: "Ghana", taxes: [] }] });
@@ -147,6 +150,9 @@ const core: typeof fetch = async (input, init) => {
     if (init?.method === "DELETE" && path.endsWith("/busy")) return fail(400, "ROLE_IN_USE");
     return recorded.push({ method: init?.method, url: path, ...sent }), ok({ key: "x" });
   }
+  if (path.endsWith("/workspace/stockly/lists/remove") && sent.value === "kg") return fail(400, "IN_USE");
+  if ((/\/workspace\/stockly\/(departments|stores|lists\/rename|lists\/remove)(\/|$)/.test(path) && init?.method !== "POST") || path.includes("/lists/"))
+    return recorded.push({ method: init?.method, url: path, ...sent }), new Response(null, { status: 204 });
   if (path.endsWith("/workspace/stockly/departments") && sent.name === "Kitchen") return fail(400, "ALREADY_EXISTS");
   if (/\/workspace\/stockly\/(lists|departments|stores)$/.test(path))
     return recorded.push({ method: init?.method, url: path, ...sent }), new Response(null, { status: 204 });
@@ -693,6 +699,11 @@ describe("a session", () => {
     expect((await send({ ...part, kind: "VOID" })).status).toBe(400);
     expect((await send({ ...part, lines: [{ itemId: id, count: 0 }] })).status).toBe(400);
     expect((await send({ ...part, lines: [{ itemId: "x", count: 1 }] })).status).toBe(400);
+    // Putting the food back in stock is only for a refund.
+    expect((await send({ ...part, lines: undefined, restock: true })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ kind: "REFUND", restock: true });
+    expect((await send({ requestId: id, orderId: id, kind: "VOID", reason: "abc", restock: true })).status).toBe(400);
+    expect((await send({ ...part, restock: "yes" })).status).toBe(400);
     const again = await send({ requestId: id, orderId: id, kind: "VOID", reason: "taken" });
     expect([again.status, (await again.json()).code]).toEqual([409, "ALREADY_ASKED"]);
     for (const bad of [
@@ -722,6 +733,21 @@ describe("a session", () => {
     expect((await get("tax/report?from=yesterday&to=2026-12-31")).status).toBe(400);
     expect((await get("tax/report?from=2026-12-01")).status).toBe(400);
     const backwards = await get("tax/report?from=2026-12-31&to=2026-12-01");
+    expect([backwards.status, (await backwards.json()).code]).toEqual([400, "BAD_RANGE"]);
+  });
+
+  it("asks the core for a period's figures with only a range, a department and a zone", async () => {
+    const jar = cookieOf(await signIn());
+    const get = (query: string) => fetch(base + "/api/bff/report" + query, { headers: { cookie: jar } });
+    const range = "?from=2026-11-01T00:00:00.000Z&to=2026-12-01T00:00:00.000Z";
+    expect((await get(range + "&department=Kitchen&zone=Africa/Accra&junk=1")).status).toBe(200);
+    expect(calls.filter((c) => c.path === "/api/v1/workflows/stock/report").at(-1)!.search).toBe(
+      "?from=2026-11-01T00%3A00%3A00.000Z&to=2026-12-01T00%3A00%3A00.000Z&department=Kitchen&zone=Africa%2FAccra",
+    );
+    expect((await get("")).status).toBe(400);
+    expect((await get("?from=2026-11-01T00:00:00.000Z")).status).toBe(400);
+    expect((await get(range + "&zone=a;b")).status).toBe(400);
+    const backwards = await get("?from=2026-12-01T00:00:00.000Z&to=2026-11-01T00:00:00.000Z");
     expect([backwards.status, (await backwards.json()).code]).toEqual([400, "BAD_RANGE"]);
   });
 
@@ -797,6 +823,8 @@ describe("a session", () => {
       effectiveTo: "2026-12-31",
       status: "INACTIVE",
     });
+    // After each save the core is told to note the taxes now in force.
+    expect(calls.filter((c) => c.path === "/api/v1/workflows/pos/tax/snapshot").length).toBeGreaterThanOrEqual(2);
     const taken = await save({ ...rate, name: "Taken" });
     expect([taken.status, (await taken.json()).code]).toEqual([409, "DUPLICATE_RESOURCE"]);
     for (const bad of [
@@ -822,6 +850,41 @@ describe("a session", () => {
     expect((await group({ name: "x", rateIds: ["nope"] })).status).toBe(400);
     expect((await group({ rateIds: [id] })).status).toBe(400);
     expect((await post("/api/bff/pos/tax/rate", rate, { cookie: jar, origin: "http://evil.example" })).status).toBe(403);
+  });
+
+  it("renames and removes departments, stores and list entries, with only their own fields", async () => {
+    const jar = cookieOf(await signIn());
+    const id = "11111111-1111-4111-8111-111111111111";
+    const send = (path: string, body: unknown) => post("/api/bff/settings/" + path, body, { cookie: jar });
+    const lists = { units: ["litre"], spaceKinds: [], assetCategories: [], assetPlaces: [], issueAreas: [] };
+    expect((await send("department-rename", { id, name: "Restaurant", junk: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "PUT", url: `/api/v1/workflows/workspace/stockly/departments/${id}`, name: "Restaurant" });
+    expect((await send("department-remove", { id })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ method: "DELETE", url: `/api/v1/workflows/workspace/stockly/departments/${id}` });
+    expect((await send("store-rename", { id, name: "Wine cellar" })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ method: "PUT", url: `/api/v1/workflows/workspace/stockly/stores/${id}`, name: "Wine cellar" });
+    expect((await send("store-remove", { id })).status).toBe(200);
+    expect((await send("list-rename", { list: "units", from: "litre", to: "litres", lists: { ...lists, units: ["litres"], extra: ["x"] } })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({
+      method: "POST",
+      url: "/api/v1/workflows/workspace/stockly/lists/rename",
+      list: "units",
+      from: "litre",
+      to: "litres",
+      lists: { ...lists, units: ["litres"] },
+    });
+    const busy = await send("list-remove", { list: "units", value: "kg", lists });
+    expect([busy.status, (await busy.json()).code]).toEqual([409, "IN_USE"]);
+    for (const [path, bad] of [
+      ["department-rename", { id: "x", name: "A" }],
+      ["department-rename", { id, name: "" }],
+      ["store-remove", { id: "../x" }],
+      ["list-rename", { list: "departments", from: "a", to: "b", lists }],
+      ["list-rename", { list: "units", from: "a", to: "", lists }],
+      ["list-remove", { list: "units", value: "a", lists: { units: [] } }],
+    ] as const) {
+      expect((await send(path, bad)).status, path).toBe(400);
+    }
   });
 
   it("passes on equipment and linen changes with only their own fields", async () => {

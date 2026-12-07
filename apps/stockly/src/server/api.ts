@@ -335,6 +335,22 @@ export interface WorkspaceChoice {
   active?: boolean;
 }
 
+/** A void or a refund of a till sale, waiting for someone other than the person who asked. */
+export interface TillRequest {
+  id: string;
+  orderId: string;
+  number: string;
+  kind: "VOID" | "REFUND";
+  reason: string;
+  amount: number;
+  method: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  requestedBy: string;
+  mine: boolean;
+  decisionNote: string | null;
+  detail?: string | null;
+}
+
 export interface Organisation {
   code: string;
   name: string;
@@ -377,7 +393,33 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
+/** The sums of one kind of movement, at cost. */
+export interface ReportTotals {
+  received: number;
+  used: number;
+  writeOffs: number;
+  shortfall: number;
+  surplus: number;
+  returned: number;
+  losses: number;
+  lossRate: number;
+}
+
+/** A period's stock figures as the server adds them up. */
+export interface StockReport {
+  now: ReportTotals;
+  before: ReportTotals;
+  lossReasons: { reason: string; value: number }[];
+  lossItems: { itemId: string; name: string; unit: string; value: number; qty: number; mainReason: string }[];
+  byDepartment: { department: string; now: ReportTotals; before: ReportTotals }[];
+  days: { day: string; used: number; writeOffs: number; shortfall: number }[];
+}
+
 export const server = {
+  report: (from: string, to: string, department: string, zone: string) =>
+    call<StockReport>(
+      "report?" + new URLSearchParams({ from, to, ...(department ? { department } : {}), ...(zone ? { zone } : {}) }).toString(),
+    ),
   me: () => call<Me>("me"),
   /** Someone with accounts in several organisations is first asked which. */
   signIn: (email: string, password: string, organisation?: string) =>
@@ -414,6 +456,8 @@ export const server = {
   setUp: (setup: WorkspaceSetup) => call<{ setUp: boolean }>("workspace-setup", setup),
   equipment: (action: string, change: unknown) => call<{ done: boolean }>("equipment/" + action, change),
   linen: (action: string, change: unknown) => call<{ done: boolean }>("linen/" + action, change),
+  tillRequests: () => call<TillRequest[]>("pos/undo/waiting"),
+  decideTill: (id: string, approve: boolean, note: string) => call<{ decided: boolean }>("pos/decide", { id, approve, note }),
   settings: (action: string, change: unknown) => call<{ done: boolean }>("settings/" + action, change),
   room: (action: string, change: unknown) => call<{ done: boolean }>("rooms/" + action, change),
   saveRecipe: (recipe: RecipeFields) => call<{ saved: boolean }>("recipes", recipe),

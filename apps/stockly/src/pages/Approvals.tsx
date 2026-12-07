@@ -19,7 +19,8 @@ import {
   unitCost,
   countedSince,
 } from "../lib/domain";
-import { useWs } from "../lib/store";
+import { TillRequests } from "../server/TillRequests";
+import { useStore, useWs } from "../lib/store";
 import { AppLayout } from "../layouts/AppLayout";
 
 interface Request {
@@ -38,6 +39,7 @@ interface Request {
 
 export function Approvals() {
   const { s, me, a, toast, L } = useWs();
+  const { onServer } = useStore();
   const [rejecting, setRejecting] = useState<Request | null>(null);
 
   const typeName = (m: Move) => {
@@ -110,6 +112,11 @@ export function Approvals() {
 
   return (
     <AppLayout title="Approvals" eyebrow="Separation of duties">
+      {onServer && (
+        <div className="mb-6">
+          <TillRequests />
+        </div>
+      )}
       <div className="space-y-8">
         <p className="max-w-2xl text-sm text-muted-foreground">
           Write-offs, count corrections, reversals, equipment retirements and anything over an approval limit take effect only after someone other than the

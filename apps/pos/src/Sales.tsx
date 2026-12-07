@@ -102,6 +102,7 @@ export function Sales({ everyone, queued, canDecide }: { everyone: boolean; queu
                 <span>
                   {s.status && s.status !== "COMPLETED" && <b className="mr-2 text-xs">{s.status === "CANCELLED" ? "Voided" : "Refunded"}</b>}
                   {s.status === "COMPLETED" && (s.refunded ?? 0) > 0 && <b className="mr-2 text-xs">Part refunded</b>}
+                  {s.stockShort && <b className="mr-2 text-xs text-[#93370D]">Stock short</b>}
                   {money(s.total)}
                 </span>
               </button>

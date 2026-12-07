@@ -963,7 +963,7 @@ test("changes the workspace name, money and wording, and what the server returns
   await expect(page.getByRole("heading", { name: "Elysium Hotel" }).or(page.getByText("Elysium Hotel").first())).toBeVisible();
 });
 
-test("adds to a list and a store, and refuses a name already there or a rename", async ({ page }) => {
+test("adds to a list and a store, and refuses a name already there, renames, and is told what keeps something", async ({ page }) => {
   const sent: { path: string; body: Record<string, any> }[] = [];
   let settings: Record<string, any> = {
     name: "Elysium Test",
@@ -972,6 +972,7 @@ test("adds to a list and a store, and refuses a name already there or a rename",
     lists: { units: ["kg"], spaceKinds: ["Suite"], assetCategories: [], assetPlaces: [], issueAreas: [] },
   };
   const locations = [{ id: "main", name: "Main Store" }];
+  let kitchen = "Kitchen";
   await page.route("**/api/bff/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
     const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -991,13 +992,18 @@ test("adds to a list and a store, and refuses a name already there or a rename",
       sent.push({ path, body: body! });
       if (path === "settings/lists") settings = { ...settings, lists: body!.lists };
       if (path === "settings/store") locations.push({ id: "cellar", name: body!.name });
+      if (path === "settings/store-rename") locations.find((l) => l.id === body!.id)!.name = body!.name;
+      if (path === "settings/department-rename") kitchen = body!.name;
+      if (path === "settings/store-remove") return reply(409, { code: "HAS_HISTORY", message: "Wine cellar has stock history, so it is kept." });
+      if (path === "settings/department-remove") return reply(409, { code: "IN_USE", message: "Kitchen is used by 3 people." });
+      if (path === "settings/list-rename" || path === "settings/list-remove") settings = { ...settings, lists: body!.lists };
       return reply(200, { done: true });
     }
     return reply(200, {
       organisation: "elysium",
       settings,
       me,
-      departments: [{ id: "d1", name: "Kitchen" }],
+      departments: [{ id: "d1", name: kitchen }],
       locations,
       stocks: [],
       items: [],
@@ -1030,11 +1036,25 @@ test("adds to a list and a store, and refuses a name already there or a rename",
   await expect(page.getByLabel("Stock stores: Cellar")).toBeVisible();
   expect(sent.at(-1)).toMatchObject({ path: "settings/store", body: { name: "Cellar" } });
 
+  // A store can be renamed; one with history is kept, and the server says why.
   await page.getByLabel("Stock stores: Cellar").fill("Wine cellar");
   await page.getByLabel("Stock stores: Cellar").press("Enter");
-  await expect(page.getByText("Renaming a location isn't available yet.")).toBeVisible();
-  await page.getByRole("button", { name: "Remove Cellar" }).click();
-  await expect(page.getByText("Locations can't be removed here.")).toBeVisible();
+  await expect(page.getByText("Renamed “Wine cellar”.")).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ path: "settings/store-rename", body: { id: "cellar", name: "Wine cellar" } });
+  await page.getByRole("button", { name: "Remove Wine cellar" }).click();
+  await expect(page.getByText("Wine cellar has stock history, so it is kept.")).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ path: "settings/store-remove", body: { id: "cellar" } });
+
+  // A list entry is renamed with the lists as they will stand; a department by its id.
+  await page.getByLabel("Units of measure: litre").fill("litres");
+  await page.getByLabel("Units of measure: litre").press("Enter");
+  await expect(page.getByText("Renamed “litres”. Records that used it follow.")).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ path: "settings/list-rename", body: { list: "units", from: "litre", to: "litres", lists: { units: ["litres"] } } });
+  await page.getByLabel("Departments: Kitchen").fill("Restaurant kitchen");
+  await page.getByLabel("Departments: Kitchen").press("Enter");
+  expect(sent.at(-1)).toMatchObject({ path: "settings/department-rename", body: { id: "d1", name: "Restaurant kitchen" } });
+  await page.getByRole("button", { name: "Remove Restaurant kitchen" }).click();
+  await expect(page.getByText("Kitchen is used by 3 people.")).toBeVisible();
 });
 
 test("changes what a role may do, adds one, and removes it again", async ({ page }) => {
@@ -1231,4 +1251,152 @@ test("the ledger shows how much of the history is loaded, loads older movements,
   await expect(page.getByText(/This period has 40 movements and the figures below cover the newest 3/)).toBeVisible();
   const ranged = asked.find((q) => q.includes("from="))!;
   expect(ranged).toMatch(/from=\d{4}-\d{2}-\d{2}T.*&to=\d{4}-\d{2}-\d{2}T.*&limit=50000/);
+});
+
+test("the approvals page lists till voids and refunds, decides other people's, and not one's own", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  let waiting = [
+    {
+      id: "a1",
+      orderId: "o1",
+      number: "R20261206-00007",
+      kind: "REFUND",
+      reason: "Cold food",
+      amount: 45,
+      method: "CARD",
+      status: "PENDING",
+      requestedBy: "Kofi Cashier",
+      mine: false,
+      decisionNote: null,
+      detail: "1 × Jollof rice",
+    },
+    {
+      id: "a2",
+      orderId: "o2",
+      number: "R20261206-00008",
+      kind: "VOID",
+      reason: "Wrong dish",
+      amount: 20,
+      method: null,
+      status: "PENDING",
+      requestedBy: "Esi Owusu",
+      mine: true,
+      decisionNote: null,
+    },
+  ];
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const me = {
+      userId: "u1",
+      email: "esi@example.invalid",
+      name: "Esi Owusu",
+      roles: ["STOCKLY_SUP"],
+      permissions: ["APPROVAL_REQUEST_READ", "APPROVAL_REQUEST_DECIDE", "INVENTORY_RECORD_USE"],
+      departmentName: null,
+    };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, { ...me, workspaces: [] });
+    if (path === "pos/undo/waiting") return reply(200, waiting);
+    if (path === "pos/decide") {
+      sent.push(body!);
+      waiting = waiting.filter((w) => w.id !== body!.id);
+      return reply(200, { decided: true });
+    }
+    return reply(200, {
+      organisation: "elysium",
+      settings: { name: "Elysium Test", short: "ET", template: "hospitality" },
+      me,
+      departments: [],
+      locations: [{ id: "main", name: "Main Store" }],
+      stocks: [],
+      items: [],
+      movements: [],
+      waiting: [],
+      mine: [],
+    });
+  });
+  await page.goto("/");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Approvals" }).click();
+  const list = page.getByRole("list", { name: "Till requests" });
+  await expect(list.getByRole("listitem", { name: "Refund R20261206-00007" })).toContainText("Kofi Cashier: “Cold food” · 1 × Jollof rice");
+  await expect(list.getByRole("listitem", { name: "Void R20261206-00008" })).toContainText("Yours: someone else decides");
+  await expect(list.getByRole("listitem", { name: "Void R20261206-00008" }).getByRole("button", { name: "Approve" })).toHaveCount(0);
+
+  await list.getByRole("button", { name: "Reject" }).click();
+  await expect(list.getByRole("button", { name: "Reject" }).last()).toBeDisabled();
+  await list.getByLabel("Why?").fill("It was fine");
+  await list.getByRole("button", { name: "Reject" }).last().click();
+  expect(sent.at(-1)).toEqual({ id: "a1", approve: false, note: "It was fine" });
+  await expect(list.getByRole("listitem", { name: "Refund R20261206-00007" })).toHaveCount(0);
+});
+
+test("the report's totals, losses and charts come from the server's sums, and the notice says so", async ({ page }) => {
+  const asked: string[] = [];
+  const sums = (used: number, losses: number) => ({
+    received: 0,
+    used,
+    writeOffs: losses,
+    shortfall: 0,
+    surplus: 0,
+    returned: 0,
+    losses,
+    lossRate: losses / (used + losses),
+  });
+  await page.route("**/api/bff/**", (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const me = {
+      userId: "u1",
+      email: "e@example.invalid",
+      name: "Esi Owusu",
+      roles: ["STOCKLY_SUP"],
+      permissions: ["INVENTORY_RECORD_USE", "HR_DEPARTMENT_ACCESS_ALL", "APPROVAL_REQUEST_DECIDE", "AUDIT_EVENT_READ"],
+      departmentName: null,
+    };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (path.startsWith("report")) {
+      asked.push(url.search);
+      return reply(200, {
+        now: sums(98765, 4321),
+        before: sums(50000, 1000),
+        lossReasons: [{ reason: "Overripe", value: 4321 }],
+        lossItems: [{ itemId: "i", name: "Tomatoes from the server", unit: "kg", value: 4321, qty: 13, mainReason: "Overripe" }],
+        byDepartment: [{ department: "Kitchen", now: sums(98765, 4321), before: sums(50000, 1000) }],
+        days: [],
+      });
+    }
+    if (path === "workspace")
+      return reply(200, {
+        organisation: "elysium",
+        settings: { name: "Elysium Test", short: "ET", template: "hospitality" },
+        me,
+        departments: [{ id: "d1", name: "Kitchen" }],
+        locations: [{ id: "main", name: "Kitchen Store" }],
+        stocks: [{ itemId: "i", locationId: "main", onHand: 7000 }],
+        items: [{ id: "i", sku: "KIT-RICE", name: "Rice", department: "Kitchen", metadata: { unit: "kg", factor: 1000, home: "main" } }],
+        movements: [],
+        movementsTotal: 40,
+        waiting: [],
+        mine: [],
+        audit: [],
+        auditTotal: 0,
+      });
+    return reply(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/");
+  await signIn(page);
+  await pages(page)
+    .getByRole("link", { name: /Reports/ })
+    .click();
+  await expect(page.getByText(/98,765/).first()).toBeVisible();
+  await expect(page.getByText(/4,321/).first()).toBeVisible();
+  await expect(page.getByText("Tomatoes from the server")).toBeVisible();
+  await expect(page.getByText(/added up by the server and cover all of them/)).toBeVisible();
+  expect(asked[0]).toMatch(/from=\d{4}-\d{2}-\d{2}T.*&to=\d{4}-\d{2}-\d{2}T/);
+  expect(asked[0]).toContain("zone=");
 });

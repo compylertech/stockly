@@ -12,6 +12,7 @@ import {
   checksPerBucket,
   countStats,
   departmentStats,
+  dayKey,
   duration,
   lossItems,
   percent,
@@ -22,15 +23,17 @@ import {
   type Attention,
 } from "../../lib/metrics";
 import { useWs } from "../../lib/store";
+import { type StockReport } from "../../server/api";
 import { bucketSeries } from "./series";
 import { Card, type Filters } from "./shared";
 
-export function Summary({ f, openDept, openPerson }: { f: Filters; openDept: (dept: string) => void; openPerson: (id: string) => void }) {
+export function Summary({ f, sums: remote, openDept, openPerson }: { f: Filters; sums: StockReport | null; openDept: (dept: string) => void; openPerson: (id: string) => void }) {
   const { s, me, L } = useWs();
   const before = previous(f.range);
   const moves = postedMoves(s, f.range, f.dept);
-  const now = totals(s, moves);
-  const prior = totals(s, postedMoves(s, before, f.dept));
+  // On a server the sums come from it, added up over the whole period rather than over the movements this screen holds.
+  const now = remote?.now ?? totals(s, moves);
+  const prior = remote?.before ?? totals(s, postedMoves(s, before, f.dept));
   const records = approvalRecords(s);
   const inDept = records.filter((r) => !f.dept || r.dept === f.dept);
   const approvals = approvalStats(inDept, f.range);
@@ -39,7 +42,19 @@ export function Summary({ f, openDept, openPerson }: { f: Filters; openDept: (de
   const priorCounts = countStats(s, before, { dept: f.dept });
   const checks = checkStats(s, f.range);
   const perBucket = checksPerBucket(s, f.buckets);
-  const series = bucketSeries(s, moves, records, f);
+  const local = bucketSeries(s, moves, records, f);
+  const series = remote
+    ? {
+        ...local,
+        // A bucket takes the local days that fall inside it.
+        ...(() => {
+          const inside = (b: (typeof f.buckets)[number]) =>
+            remote.days.filter((d) => d.day >= dayKey(b.t0, s.cfg.timezone) && d.day < dayKey(b.t1, s.cfg.timezone));
+          const sum = (key: "used" | "writeOffs" | "shortfall") => f.buckets.map((b) => inside(b).reduce((n, d) => n + d[key], 0));
+          return { used: sum("used"), writeOffs: sum("writeOffs"), shortfall: sum("shortfall") };
+        })(),
+      }
+    : local;
   const items = attention(s, f.range, f.dept, f.people, money);
   const itemPage = usePaged(items, "panel", `${f.range.t0}|${f.range.t1}|${f.dept}`);
   const labels = f.buckets.map((b) => b.label);
@@ -54,9 +69,16 @@ export function Summary({ f, openDept, openPerson }: { f: Filters; openDept: (de
     { name: "Findings", values: perBucket.findings, color: SERIES[1] },
   ];
   const written = reusableLosses(s, f.range);
-  const depts = departmentStats(s, f.range)
+  const depts = (
+    remote
+      ? remote.byDepartment.map((d) => ({ dept: d.department, now: d.now, before: d.before }))
+      : departmentStats(s, f.range)
+  )
     .filter((d) => (!f.dept || d.dept === f.dept) && d.now.losses > 0)
     .sort((a, b) => b.now.losses - a.now.losses);
+  const worst = remote
+    ? remote.lossItems.map((x) => ({ key: x.itemId, name: x.name, value: x.value, qty: x.qty, unit: x.unit, mainReason: x.mainReason }))
+    : lossItems(s, moves).map((x) => ({ key: x.item.id, name: x.item.name, value: x.value, qty: x.qty, unit: x.item.unit, mainReason: x.mainReason }));
 
   const openLink = (item: Attention) => {
     const className = "inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-primary hover:underline";
@@ -177,11 +199,11 @@ export function Summary({ f, openDept, openPerson }: { f: Filters; openDept: (de
             color={SERIES[1]}
             fmt={money}
             empty="No losses recorded."
-            rows={lossItems(s, moves).map((x) => ({
-              key: x.item.id,
-              label: x.item.name,
+            rows={worst.map((x) => ({
+              key: x.key,
+              label: x.name,
               value: x.value,
-              note: `${fq(x.qty)} ${x.item.unit} · mostly “${x.mainReason}”`,
+              note: `${fq(x.qty)} ${x.unit} · mostly “${x.mainReason}”`,
             }))}
           />
         </Card>

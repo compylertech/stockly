@@ -7,6 +7,7 @@ export function AskUndo({ receipt, onDone, onCancel }: { receipt: Receipt; onDon
   const [kind, setKind] = useState<"VOID" | "REFUND">("VOID");
   const [method, setMethod] = useState("CASH");
   const [reason, setReason] = useState("");
+  const [restock, setRestock] = useState(false);
   // How many of each line to pay back: by default everything that has not gone back yet.
   const left = (l: Receipt["lines"][number]) => l.count - (l.refunded ?? 0);
   const [counts, setCounts] = useState<Record<string, number>>(() =>
@@ -19,6 +20,8 @@ export function AskUndo({ receipt, onDone, onCancel }: { receipt: Receipt; onDon
     // The last of a line takes what is left of what was paid for it, as the server does.
     return sum + (n === 0 ? 0 : n === left(l) ? l.total - l.unitPrice * (l.refunded ?? 0) : l.unitPrice * n);
   }, 0);
+  // Stock goes back only for whole lines that were never refunded in part.
+  const wholeLines = chosen.length > 0 && chosen.every((l) => (counts[l.id ?? l.name] ?? 0) === l.count && (l.refunded ?? 0) === 0);
   const everything = receipt.lines.every((l) => (counts[l.id ?? l.name] ?? 0) === left(l)) && !partly;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,7 +41,11 @@ export function AskUndo({ receipt, onDone, onCancel }: { receipt: Receipt; onDon
             orderId: receipt.id,
             kind,
             reason: reason.trim(),
-            ...(kind === "REFUND" && { method, ...(!everything && { lines: chosen.map((l) => ({ itemId: l.id!, count: counts[l.id ?? l.name] })) }) }),
+            ...(kind === "REFUND" && {
+              method,
+              ...(!everything && { lines: chosen.map((l) => ({ itemId: l.id!, count: counts[l.id ?? l.name] })) }),
+              ...(restock && wholeLines && { restock: true }),
+            }),
           });
           onDone();
         } catch (err) {
@@ -107,6 +114,17 @@ export function AskUndo({ receipt, onDone, onCancel }: { receipt: Receipt; onDon
         <p aria-label="Refund total" className="text-sm font-medium">
           Pay back {money(amount)}
         </p>
+      )}
+      {kind === "REFUND" && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" checked={restock && wholeLines} disabled={!wholeLines} onChange={(e) => setRestock(e.target.checked)} className="mt-1" />
+          <span>
+            Put the ingredients back in stock
+            <span className="block text-xs text-muted-foreground">
+              {wholeLines ? "For food that was not made or can be used again." : "Only for whole lines: refund all of a line, with none of it refunded before."}
+            </span>
+          </span>
+        </label>
       )}
       {kind === "REFUND" && (
         <label className="block text-sm font-medium">

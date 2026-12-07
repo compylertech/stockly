@@ -103,6 +103,19 @@ export function serverActions(hooks: Hooks): Actions {
   }
 
   /** A change to rooms or issues. Those that create something carry a request id, so a retry does nothing twice. */
+  /** The five pick-lists as they stand now, with one of them replaced. */
+  function withList(list: ListKey, entries: string[]) {
+    const { cfg } = hooks.current().state;
+    return {
+      units: cfg.units,
+      spaceKinds: cfg.spaceKinds,
+      assetCategories: cfg.assetCategories,
+      assetPlaces: cfg.assetPlaces,
+      issueAreas: cfg.issueAreas,
+      [list]: entries,
+    };
+  }
+
   function saveList(list: ListKey, entries: string[], done: string) {
     const { cfg } = hooks.current().state;
     const lists = {
@@ -271,15 +284,40 @@ export function serverActions(hooks: Hooks): Actions {
       return saveList(list, [...cfg[list], next], `“${next}” added.`);
     },
     async listRemove(list: ListKey, value: string) {
-      if (list === "departments") return refuse("Departments can't be removed here. People and items may belong to them.");
-      return saveList(
+      const { cfg } = hooks.current().state;
+      if (list === "departments") {
+        const id = hooks.current().departmentIds[value];
+        if (!id) return refuse("That department no longer exists.");
+        return send(`department-remove ${id}`, async () => (await server.settings("department-remove", { id }), `“${value}” removed.`));
+      }
+      const lists = withList(
         list,
-        hooks.current().state.cfg[list].filter((x) => x !== value),
-        "Removed. Records that already use it keep it.",
+        cfg[list].filter((x) => x !== value),
+      );
+      return send(
+        `list-remove ${JSON.stringify([list, value])}`,
+        async () => (await server.settings("list-remove", { list, value, lists }), `“${value}” removed.`),
       );
     },
-    async listRename() {
-      return refuse("Renaming isn't available yet. Add the new name and remove the old one.");
+    async listRename(list: ListKey, from: string, to: string) {
+      const next = to.trim();
+      const { cfg } = hooks.current().state;
+      if (!next) return refuse("Enter a name.");
+      if (next === from) return refuse("That is already its name.");
+      if (cfg[list].some((x) => x !== from && x.toLowerCase() === next.toLowerCase())) return refuse(`“${next}” already exists.`);
+      if (list === "departments") {
+        const id = hooks.current().departmentIds[from];
+        if (!id) return refuse("That department no longer exists.");
+        return send(`department-rename ${id} ${next}`, async () => (await server.settings("department-rename", { id, name: next }), `Renamed “${next}”.`));
+      }
+      const lists = withList(
+        list,
+        cfg[list].map((x) => (x === from ? next : x)),
+      );
+      return send(
+        `list-rename ${JSON.stringify([list, from, next])}`,
+        async () => (await server.settings("list-rename", { list, from, to: next, lists }), `Renamed “${next}”. Records that used it follow.`),
+      );
     },
     async addLocation(name: string) {
       const next = name.trim();
@@ -287,11 +325,17 @@ export function serverActions(hooks: Hooks): Actions {
       if (hooks.current().state.cfg.locations.some((l) => l.name.toLowerCase() === next.toLowerCase())) return refuse(`“${next}” already exists.`);
       return send(`store ${next}`, async () => (await server.settings("store", { name: next }), `“${next}” added.`));
     },
-    async renameLocation() {
-      return refuse("Renaming a location isn't available yet.");
+    async renameLocation(id: string, name: string) {
+      const next = name.trim();
+      const { cfg } = hooks.current().state;
+      if (!next) return refuse("Enter a name.");
+      if (cfg.locations.some((l) => l.id !== id && l.name.toLowerCase() === next.toLowerCase())) return refuse(`“${next}” already exists.`);
+      if (cfg.locations.find((l) => l.id === id)?.name === next) return refuse("That is already its name.");
+      return send(`store-rename ${id} ${next}`, async () => (await server.settings("store-rename", { id, name: next }), `Renamed “${next}”.`));
     },
-    async removeLocation() {
-      return refuse("Locations can't be removed here. They may hold stock and history.");
+    async removeLocation(id: string) {
+      const name = hooks.current().state.cfg.locations.find((l) => l.id === id)?.name ?? "The store";
+      return send(`store-remove ${id}`, async () => (await server.settings("store-remove", { id }), `“${name}” removed.`));
     },
     async submitChecklist(spaceId: string, type: string, lines: InspectionLine[]) {
       const sent = lines.map((l) => ({ name: l.n, expected: l.e, found: l.f, working: l.w, installed: l.i, intact: l.intact !== false, note: l.note }));
