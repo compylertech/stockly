@@ -85,7 +85,8 @@ test("the first screen is a sign-in, with the generic hero and Demo mode off", a
   for (const label of ["Workspaces", "Industry templates", "Shared engine"]) await expect(hero).toContainText(label);
   await expect(page.getByText(`© ${new Date().getFullYear()} Stockly`)).toBeVisible();
   await expect(page.getByText("EN-GB · Africa/Accra")).toBeVisible();
-  await expect(page.getByRole("switch", { name: "Demo mode" })).not.toBeChecked();
+  // The Demo mode switch is commented out for production, so the first screen has none.
+  await expect(page.getByRole("switch", { name: "Demo mode" })).toHaveCount(0);
   await page.getByRole("button", { name: "Forgot password?" }).click();
   await expect(page.getByRole("note")).toContainText("Ask your administrator");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -158,7 +159,8 @@ test("an administrator is offered Create a workspace on the picker", async ({ pa
   await expect(page.getByRole("note")).toContainText("platform");
 });
 
-test("Demo mode swaps the sign-in for templates, then staff profiles, and survives a reload", async ({ page }) => {
+// Skipped while the Demo mode switch is commented out (apps/stockly/src/pages/SignIn.tsx). Restore the switch and these two together.
+test.skip("Demo mode swaps the sign-in for templates, then staff profiles, and survives a reload", async ({ page }) => {
   await server(page, ACCOUNTS.single);
   await page.goto("/");
   const demo = page.getByRole("switch", { name: "Demo mode" });
@@ -202,7 +204,7 @@ test("Demo mode swaps the sign-in for templates, then staff profiles, and surviv
   await expect(page.getByRole("heading", { name: "Choose a template." })).toBeVisible();
 });
 
-test("switching Demo mode off puts the demo selection away and returns to the sign-in", async ({ page }) => {
+test.skip("switching Demo mode off puts the demo selection away and returns to the sign-in", async ({ page }) => {
   await server(page, ACCOUNTS.single);
   await page.goto("/");
   await page.getByRole("switch", { name: "Demo mode" }).click();

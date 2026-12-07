@@ -2,7 +2,7 @@
 // same step. A sale made while the server can't be reached waits on the till (lib/queue.ts) and is sent when it can.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { RemoteProps } from "@stockly/contracts";
-import { appsFor, setSuiteIdentity } from "@stockly/ui";
+import { Loader, appsFor, setSuiteIdentity } from "@stockly/ui";
 import { PosError, pos, type Me, type Shift } from "./api";
 import { forget, recall, remember } from "./lib/queue";
 import { Sales } from "./Sales";
@@ -72,7 +72,7 @@ export default function PosApp({ suite }: RemoteProps) {
           </p>
         )}
         {me === undefined ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <Loader label="Loading…" />
         ) : me === null ? (
           <SignIn onSignedIn={(who) => (setMe(who), void remember("me", who))} />
         ) : !allowed ? (
@@ -83,7 +83,7 @@ export default function PosApp({ suite }: RemoteProps) {
           <div className="space-y-4">
             {tab === "till" || tab === "tables" ? (
               shifts.shift === undefined ? (
-                <p className="text-sm text-muted-foreground">Loading…</p>
+                <Loader label="Loading…" />
               ) : shifts.shift === null ? (
                 <div className="card-elevated mx-auto max-w-md space-y-3 p-6 text-center">
                   <h2 className="font-display text-xl">No shift is open</h2>

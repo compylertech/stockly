@@ -1,7 +1,7 @@
 // The host: picks an app from the address, loads it, and survives it failing to load.
 import { Component, Suspense, lazy, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import type { Suite, SuiteApp, SuiteAppId } from "@stockly/contracts";
-import { AppSwitcher, rememberRoute } from "@stockly/ui";
+import { AppSwitcher, Loader, rememberRoute } from "@stockly/ui";
 
 // Every app is listed for everyone until sign-in moves into the shell.
 const APPS: SuiteApp[] = [
@@ -54,11 +54,7 @@ export function App() {
     >
       <Suspense
         fallback={
-          <Message suite={suite}>
-            <p role="status" className="text-sm text-muted-foreground">
-              Loading {name}…
-            </p>
-          </Message>
+          <Loader full label={`Loading ${name}…`} />
         }
       >
         <Remote suite={suite} />

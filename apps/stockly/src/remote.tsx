@@ -7,12 +7,15 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { StoreProvider } from "@/lib/store";
 import "@/styles.css";
 
+const ROUTER_FLAGS = { future: { v7_startTransition: true, v7_relativeSplatPath: true } } as object;
+
 export default function StocklyApp({ suite }: RemoteProps) {
   return (
     <SuiteContext.Provider value={suite}>
       <ErrorBoundary>
         <StoreProvider>
-          <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          {/* Router 6 takes these v7 flags; router 7 has them built in and its types no longer list them, so they are passed untyped. */}
+          <HashRouter {...ROUTER_FLAGS}>
             <App />
           </HashRouter>
         </StoreProvider>

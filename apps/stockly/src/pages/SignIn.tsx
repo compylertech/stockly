@@ -22,7 +22,7 @@ export function SignIn() {
           <Logo wordmark />
           <div className="flex items-center gap-3">
             <span className="hidden text-sm text-muted-foreground sm:inline">Inventory &amp; asset control</span>
-            <DemoSwitch />
+            {/* Demo mode switch, hidden in production: <DemoSwitch /> */}
             <AppSwitcher />
           </div>
         </header>
@@ -41,28 +41,29 @@ export function SignIn() {
   );
 }
 
-/** Demo mode: the demo workspaces and their staff profiles, in place of signing in. Off by default, and remembered. */
-function DemoSwitch() {
-  const { demo, setDemo } = useStore();
-  return (
-    <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-      <span>Demo mode</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={demo}
-        aria-label="Demo mode"
-        onClick={() => setDemo(!demo)}
-        className={cx(
-          "relative h-6 w-11 shrink-0 rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-primary",
-          demo ? "border-primary bg-primary" : "border-[#D0D5DD] bg-[#EAECF0]",
-        )}
-      >
-        <span aria-hidden className={cx("absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all", demo ? "left-[22px]" : "left-0.5")} />
-      </button>
-    </label>
-  );
-}
+// The Demo mode switch is commented out for production. To bring it back, restore this and the <DemoSwitch /> line in the header.
+// /** Demo mode: the demo workspaces and their staff profiles, in place of signing in. Off by default, and remembered. */
+// function DemoSwitch() {
+//   const { demo, setDemo } = useStore();
+//   return (
+//     <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+//       <span>Demo mode</span>
+//       <button
+//         type="button"
+//         role="switch"
+//         aria-checked={demo}
+//         aria-label="Demo mode"
+//         onClick={() => setDemo(!demo)}
+//         className={cx(
+//           "relative h-6 w-11 shrink-0 rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-primary",
+//           demo ? "border-primary bg-primary" : "border-[#D0D5DD] bg-[#EAECF0]",
+//         )}
+//       >
+//         <span aria-hidden className={cx("absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all", demo ? "left-[22px]" : "left-0.5")} />
+//       </button>
+//     </label>
+//   );
+// }
 
 /** Demo step 1: the template decides the workspace. */
 function TemplatePicker() {

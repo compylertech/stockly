@@ -1,4 +1,5 @@
 import { type ReactNode } from "react";
+import { Loader } from "@stockly/ui";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { pageAccess, type Page } from "./lib/domain";
 import { useStore } from "./lib/store";
@@ -32,12 +33,7 @@ const PAGES: [Page, ReactNode][] = [
 /** Signed out goes to sign-in; a page the user may not see goes to Overview. */
 function Guard({ page, children }: { page: Page; children: ReactNode }) {
   const { s, me, restoring } = useStore();
-  if (restoring)
-    return (
-      <p role="status" className="p-8 text-sm text-muted-foreground">
-        Opening your workspace…
-      </p>
-    );
+  if (restoring) return <Loader full label="Opening your workspace…" />;
   if (!s || !me) return <Navigate to="/" replace />;
   if (!pageAccess(s, me)[page]) return <Navigate to="/app/dashboard" replace />;
   return children;
