@@ -1,4 +1,5 @@
 // The till, with the BFF stood in for. The server's own rules are tested in project-x and in services/bff-stock.
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 const OPEN_SHIFT = {
@@ -233,11 +234,11 @@ test("opens a shift, sells, and closes it with a blind count that needs a reason
   });
   await page.goto("/#/pos");
   // Nothing can be sold until a shift is open.
-  await expect(page.getByRole("heading", { name: "Open your shift" })).toBeVisible();
-  await page.getByLabel(/Cash in the drawer to start/).fill("50");
-  await page.getByRole("button", { name: "Open shift" }).click();
+  await expect(page.getByRole("dialog", { name: "Open a shift" })).toBeVisible();
+  await page.getByLabel("Number of GH₵50").fill("1");
+  await page.getByRole("button", { name: /^Open shift/ }).click();
   await expect(page.getByText(/Bar till/).first()).toBeVisible();
-  expect(calls[0]).toEqual({ path: "pos/shift/open", tillId: "t1", openingFloat: 50 });
+  expect(calls[0]).toEqual({ path: "pos/shift/open", tillId: "t1", openingFloat: 50, counts: { "50": 1 }, note: null });
 
   await page.getByRole("button", { name: "Close shift" }).click();
   // The count is blind: what the sales say is not shown until it is in.
@@ -253,7 +254,78 @@ test("opens a shift, sells, and closes it with a blind count that needs a reason
   await expect(summary).toContainText("Gave a refund from the drawer");
   expect(calls.at(-1)).toMatchObject({ path: "pos/shift/close", id: "s1", countedCash: 75, note: "Gave a refund from the drawer" });
   await summary.getByRole("button", { name: "Done" }).click();
-  await expect(page.getByRole("heading", { name: "Open your shift" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Open a shift" })).toBeVisible();
+});
+
+test("opening a shift: counts the float by note and coin, shows who has each till, and asks why when it differs from the last close", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  let shift: any = null;
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    if (path === "me") return json(200, { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: ["POS_SELL"], roleLabels: ["Bar staff"] });
+    if (path === "pos/menu") return json(200, []);
+    if (path === "pos/tills")
+      return json(200, [
+        { id: "t1", name: "Pool Bar", active: true, openBy: null, openSince: null, lastClose: { at: "2026-12-06T18:05:00Z", leftInDrawer: 200 } },
+        { id: "t2", name: "Main Bar", active: true, openBy: "Mawuli Tetteh", openSince: "2026-12-07T16:00:00Z", lastClose: null },
+      ]);
+    if (path === "pos/shift") return json(200, { shift });
+    if (path === "pos/shift/open") {
+      calls.push(body);
+      shift = { ...OPEN_SHIFT, openingFloat: body.openingFloat, expectedCash: body.openingFloat };
+      return json(200, { shift });
+    }
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  const dialog = page.getByRole("dialog", { name: "Open a shift" });
+  await expect(dialog).toBeVisible();
+  // The busy till says who has it and cannot be picked; the free one is chosen already.
+  await expect(dialog.getByRole("radio", { name: /Main Bar/ })).toBeDisabled();
+  await expect(dialog.getByText("Mawuli Tetteh")).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: /Pool Bar/ })).toBeChecked();
+  await expect(dialog.getByText(/was closed .* with GH₵200\.00 left in the drawer/)).toBeVisible();
+  await expect(dialog.getByText("Bar staff · signed in")).toBeVisible();
+
+  await dialog.getByLabel("Number of GH₵100").fill("1");
+  await dialog.getByLabel("Number of GH₵50").fill("2");
+  await expect(dialog.getByText("Matches last close")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Open shift · GH₵200.00" })).toBeEnabled();
+
+  // A different float needs a reason before the shift can open.
+  await dialog.getByLabel("Number of GH₵50").fill("1");
+  await expect(dialog.getByText("GH₵50.00 different")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^Open shift/ })).toBeDisabled();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  // Closing with something typed asks first.
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByText("Discard what you entered?")).toBeVisible();
+  await dialog.getByRole("button", { name: "Keep editing" }).click();
+  await dialog.getByLabel("Why is it different?").fill("Took GH₵50 for change at the bar");
+  await dialog.getByRole("button", { name: /^Open shift/ }).click();
+  await expect(dialog).toBeHidden();
+  expect(calls).toEqual([{ tillId: "t1", openingFloat: 150, counts: { "100": 1, "50": 1 }, note: "Took GH₵50 for change at the bar" }]);
+});
+
+test("cancelling the open-shift dialog leaves a way back to it", async ({ page }) => {
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (path === "me") return json(200, { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: ["POS_SELL"] });
+    if (path === "pos/menu") return json(200, []);
+    if (path === "pos/tills") return json(200, [{ id: "t1", name: "Bar till", active: true }]);
+    if (path === "pos/shift") return json(200, { shift: null });
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  await page.getByRole("dialog", { name: "Open a shift" }).getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByText("Nothing can be sold until a till has an open shift.")).toBeVisible();
+  await page.getByRole("button", { name: "Open a shift" }).click();
+  await expect(page.getByRole("dialog", { name: "Open a shift" })).toBeVisible();
 });
 
 test("asks to void a sale, and an approver decides other people's requests but not their own", async ({ page }) => {

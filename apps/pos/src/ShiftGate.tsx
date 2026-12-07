@@ -1,81 +1,8 @@
-import { useEffect, useState } from "react";
-import { PosError, pos, type Shift, type Till } from "./api";
+import { useState } from "react";
+import { PosError, type Shift } from "./api";
 
 export const money = (n: number) => new Intl.NumberFormat("en-GH", { style: "currency", currency: "GHS" }).format(n);
 const when = (iso: string) => new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
-
-/** Asks which till and how much cash is in the drawer, before anything can be sold. */
-export function OpenShift({ onOpen }: { onOpen: (tillId: string, openingFloat: number) => Promise<void> }) {
-  const [tills, setTills] = useState<Till[] | null>(null);
-  const [till, setTill] = useState("");
-  const [float, setFloat] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    pos
-      .tills()
-      .then((all) => (setTills(all.filter((t) => t.active)), setTill(all.find((t) => t.active)?.id ?? "")))
-      .catch((e: PosError) => setError(e.message));
-  }, []);
-  const field = "mt-1 h-11 w-full rounded-md border border-border bg-white px-3 text-sm";
-  return (
-    <form
-      className="card-elevated mx-auto max-w-sm space-y-4 p-6"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        setError("");
-        try {
-          await onOpen(till, Number(float || 0));
-        } catch (err) {
-          setError((err as PosError).message);
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <h2 className="font-display text-2xl">Open your shift</h2>
-      {tills && !tills.length ? (
-        <p className="text-sm text-muted-foreground">There are no tills yet. A manager adds them on the Shifts tab.</p>
-      ) : (
-        <>
-          <label className="block text-sm font-medium">
-            Till
-            <select className={field} value={till} onChange={(e) => setTill(e.target.value)}>
-              {(tills ?? []).map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm font-medium">
-            Cash in the drawer to start (float)
-            <input
-              className={`${field} text-right`}
-              inputMode="decimal"
-              value={float}
-              placeholder="0.00"
-              onChange={(e) => setFloat(e.target.value.replace(/[^0-9.]/g, ""))}
-            />
-          </label>
-        </>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-      <button
-        type="submit"
-        disabled={busy || !till}
-        className="h-11 w-full rounded-md bg-primary text-sm font-medium text-primary-foreground disabled:opacity-50"
-      >
-        Open shift
-      </button>
-    </form>
-  );
-}
 
 /** Count the drawer. The count is blind: what the sales say should be there is shown only once it is in. */
 export function CloseShift({

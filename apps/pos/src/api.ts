@@ -105,6 +105,11 @@ export interface Till {
   id: string;
   name: string;
   active: boolean;
+  /** Who has it open, and since when; null when it is free. */
+  openBy?: string | null;
+  openSince?: string | null;
+  /** What was in the drawer when the till was last closed. */
+  lastClose?: { at: string; leftInDrawer: number } | null;
 }
 export interface Shift {
   id: string;
@@ -197,7 +202,8 @@ export const pos = {
   tills: () => call<Till[]>("pos/tills"),
   addTill: (name: string) => call<{ done: boolean }>("pos/tills", { name }),
   shift: () => call<{ shift: Shift | null }>("pos/shift"),
-  openShift: (tillId: string, openingFloat: number) => call<{ shift: Shift }>("pos/shift/open", { tillId, openingFloat }),
+  openShift: (tillId: string, openingFloat: number, counts?: Record<string, number>, note?: string) =>
+    call<{ shift: Shift }>("pos/shift/open", { tillId, openingFloat, counts: counts ?? null, note: note || null }),
   closeShift: (id: string, countedCash: number, note: string | null) => call<{ shift: Shift }>("pos/shift/close", { id, countedCash, note }),
   shifts: () => call<Shift[]>("pos/shifts"),
   undo: (body: {

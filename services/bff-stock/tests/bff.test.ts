@@ -663,7 +663,10 @@ describe("a session", () => {
     expect((await get("tills"))[0]).toMatchObject({ name: "Bar" });
     const send = (path: string, body: unknown) => post("/api/bff/pos/" + path, body, { cookie: jar });
     expect((await (await send("shift/open", { tillId: id, openingFloat: 50, junk: 1 })).json()).shift).toMatchObject({ till: "Bar" });
-    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/pos/shifts", tillId: id, openingFloat: 50 });
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/pos/shifts", tillId: id, openingFloat: 50, counts: null, note: null });
+    // Counted by note and coin, with a note: only the cedi's denominations and whole counts go through.
+    expect((await send("shift/open", { tillId: id, openingFloat: 100, counts: { "50": 2, "0.5": 0 }, note: "Took GH₵100 out", junk: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ openingFloat: 100, counts: { "50": 2, "0.5": 0 }, note: "Took GH₵100 out" });
     expect((await send("shift/close", { id, countedCash: 120.5, note: "ok" })).status).toBe(200);
     expect(recorded.at(-1)).toEqual({ method: "POST", url: `/api/v1/workflows/pos/shifts/${id}/close`, countedCash: 120.5, note: "ok" });
     const short = await send("shift/close", { id, countedCash: 1 });
@@ -674,6 +677,10 @@ describe("a session", () => {
       ["shift/open", { tillId: "x", openingFloat: 5 }],
       ["shift/open", { tillId: id, openingFloat: -1 }],
       ["shift/open", { tillId: id, openingFloat: 1.005 }],
+      ["shift/open", { tillId: id, openingFloat: 5, counts: { "500": 1 } }],
+      ["shift/open", { tillId: id, openingFloat: 5, counts: { "5": 1.5 } }],
+      ["shift/open", { tillId: id, openingFloat: 5, counts: [1] }],
+      ["shift/open", { tillId: id, openingFloat: 5, note: 9 }],
       ["shift/close", { id, countedCash: -5 }],
       ["shift/close", { id, countedCash: 5, note: 7 }],
       ["tills", { name: "" }],

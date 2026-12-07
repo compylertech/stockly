@@ -57,6 +57,9 @@ const CHANGE_REFUSALS = [
   "TILL_NOT_FOUND",
   "SHIFT_OPEN",
   "TILL_BUSY",
+  "FLOAT_MISMATCH",
+  "BAD_COUNT",
+  "BAD_DENOMINATION",
   "SHIFT_NOT_OPEN",
   "NOT_YOUR_SHIFT",
   "NOTE_REQUIRED",
@@ -949,9 +952,17 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   }
   async function openShift(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
-    const { tillId, openingFloat } = (await body(req)) ?? {};
+    const { tillId, openingFloat, counts = null, note = null } = (await body(req)) ?? {};
     if (!UUID.test(tillId) || !cash(openingFloat, 1_000_000)) throw unreadable();
-    return { shift: await asUser(req, res, POS + "/shifts", { tillId, openingFloat }) };
+    if (!(note === null || (typeof note === "string" && note.length <= 300))) throw unreadable();
+    // The drawer counted by note and coin: a number of each of the cedi's own denominations, nothing else.
+    const DENOMINATIONS = ["200", "100", "50", "20", "10", "5", "2", "1", "0.5", "0.2", "0.1", "0.50", "0.20", "0.10"];
+    if (counts !== null) {
+      if (typeof counts !== "object" || Array.isArray(counts)) throw unreadable();
+      for (const [key, count] of Object.entries(counts))
+        if (!DENOMINATIONS.includes(key) || !Number.isInteger(count) || (count as number) < 0 || (count as number) > 100_000) throw unreadable();
+    }
+    return { shift: await asUser(req, res, POS + "/shifts", { tillId, openingFloat, counts, note }) };
   }
   async function closeShift(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);

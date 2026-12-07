@@ -9,7 +9,8 @@ import { Sales } from "./Sales";
 import { Retail } from "./Retail";
 import { Shifts } from "./Shifts";
 import { TaxSettings } from "./TaxSettings";
-import { CloseShift, OpenShift } from "./ShiftGate";
+import { CloseShift } from "./ShiftGate";
+import { OpenShiftModal } from "./OpenShiftModal";
 import { useShift } from "./useShift";
 import { SignIn } from "./SignIn";
 import { TopBar, tabsFor, type PosTab } from "./TopBar";
@@ -24,6 +25,8 @@ const tabOf = (hash: string): PosTab => (/^#\/pos\/(sales|shifts|retail|tax)(\/|
 export default function PosApp({ suite }: RemoteProps) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [closing, setClosing] = useState(false);
+  // With no shift open the till asks for one straight away; cancelling leaves the way back on the page.
+  const [opening, setOpening] = useState(true);
   const [error, setError] = useState("");
   const queue = useTillQueue();
   const shifts = useShift();
@@ -73,14 +76,30 @@ export default function PosApp({ suite }: RemoteProps) {
               shifts.shift === undefined ? (
                 <p className="text-sm text-muted-foreground">Loading…</p>
               ) : shifts.shift === null ? (
-                <OpenShift onOpen={shifts.open} />
+                <div className="card-elevated mx-auto max-w-md space-y-3 p-6 text-center">
+                  <h2 className="font-display text-xl">No shift is open</h2>
+                  <p className="text-sm text-muted-foreground">Nothing can be sold until a till has an open shift.</p>
+                  <button type="button" onClick={() => setOpening(true)} className="h-11 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground">
+                    Open a shift
+                  </button>
+                  {opening && (
+                    <OpenShiftModal
+                      me={me}
+                      onClose={() => setOpening(false)}
+                      onOpen={async (tillId, openingFloat, counts, note) => {
+                        await shifts.open(tillId, openingFloat, counts, note);
+                        setOpening(false);
+                      }}
+                    />
+                  )}
+                </div>
               ) : closing ? (
                 <CloseShift
                   shift={shifts.shift}
                   waiting={queue.waiting}
                   onClose={(counted, note) => shifts.close(shifts.shift!.id, counted, note)}
                   onCancel={() => setClosing(false)}
-                  onFinished={() => (setClosing(false), void shifts.reload())}
+                  onFinished={() => (setClosing(false), setOpening(true), void shifts.reload())}
                 />
               ) : (
                 <div className="space-y-4">

@@ -29,8 +29,8 @@ export function useShift() {
     shift,
     remembered,
     reload: load,
-    async open(tillId: string, openingFloat: number) {
-      const { shift: opened } = await pos.openShift(tillId, openingFloat);
+    async open(tillId: string, openingFloat: number, counts?: Record<string, number>, note?: string) {
+      const { shift: opened } = await pos.openShift(tillId, openingFloat, counts, note);
       setShift(opened);
       setRemembered(false);
       await remember("shift", opened);
