@@ -649,6 +649,31 @@ describe("a session", () => {
     expect((await post("/api/bff/pos/sales", { ...later, lines: [{ recipeId: id, count: 2 }] }, { cookie: jar })).status).toBe(400);
     expect((await post("/api/bff/pos/sales", { ...later, soldAt: "yesterday" }, { cookie: jar })).status).toBe(400);
     expect((await post("/api/bff/pos/sales", { ...later, offline: "yes" }, { cookie: jar })).status).toBe(400);
+    // A discount with its reason, the customer, and a mobile money number go through, and nothing else.
+    const extra = {
+      ...sale,
+      payments: [{ method: "MOBILE_MONEY", amount: 90, reference: "024 555 0182", junk: 1 }],
+      discount: { kind: "PERCENT", value: 10, reason: " Regular customer ", junk: 1 },
+      customer: { name: "Mr Owusu", phone: "024 555 0182", junk: 1 },
+    };
+    expect((await post("/api/bff/pos/sales", extra, { cookie: jar })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({
+      method: "POST",
+      url: "/api/v1/workflows/pos/sales",
+      ...sale,
+      payments: [{ method: "MOBILE_MONEY", amount: 90, reference: "024 555 0182" }],
+      discount: { kind: "PERCENT", value: 10, reason: "Regular customer" },
+      customer: { name: "Mr Owusu", phone: "024 555 0182" },
+    });
+    for (const bad of [
+      { ...sale, discount: { kind: "FREE", value: 1, reason: "x" } },
+      { ...sale, discount: { kind: "AMOUNT", value: 0, reason: "x" } },
+      { ...sale, discount: { kind: "AMOUNT", value: 5, reason: "  " } },
+      { ...sale, customer: { name: "x", phone: "call me" } },
+      { ...sale, payments: [{ method: "CASH", amount: 100, reference: 5 }] },
+    ]) {
+      expect((await post("/api/bff/pos/sales", bad, { cookie: jar })).status).toBe(400);
+    }
     expect((await post("/api/bff/pos/price", { id, price: 12.5 }, { cookie: jar })).status).toBe(200);
     expect(recorded.at(-1)).toEqual({ method: "PUT", url: "/api/v1/workflows/pos/prices/" + id, price: 12.5 });
     expect((await post("/api/bff/pos/price", { id: "nope", price: 1 }, { cookie: jar })).status).toBe(400);

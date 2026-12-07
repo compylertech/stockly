@@ -22,6 +22,10 @@ export interface MenuItem {
   retail?: boolean;
   /** How many can be made from what the stores hold, as of when the menu was read. Missing in a menu remembered before this was known. */
   available?: number;
+  /** A dish whose recipe no approver has activated yet: shown, and not sold. */
+  waiting?: boolean;
+  /** The item's code, which a scanner types. */
+  code?: string | null;
 }
 export interface RetailItem {
   itemId: string;
@@ -42,6 +46,18 @@ export interface Line {
 export interface Payment {
   method: "CASH" | "CARD" | "MOBILE_MONEY";
   amount: number;
+  /** The payer's mobile money number. */
+  reference?: string;
+}
+/** Money off the whole sale. Over the workspace's limit it needs a manager. */
+export interface Discount {
+  kind: "AMOUNT" | "PERCENT";
+  value: number;
+  reason: string;
+}
+export interface Customer {
+  name?: string | null;
+  phone?: string | null;
 }
 export interface Receipt {
   id: string;
@@ -67,6 +83,9 @@ export interface Receipt {
   taxes?: { name: string; rate: number; amount: number }[];
   /** Money paid back so far, when part or all of the sale was refunded. */
   refunded?: number;
+  discount?: number | null;
+  discountReason?: string | null;
+  customer?: string | null;
 }
 export interface TaxGroup {
   code: string;
@@ -143,6 +162,8 @@ export interface Shift {
   /** What the workspace leaves in a drawer for the next shift, and how far a count may be off before an approver looks at it. */
   standingFloat?: number;
   differenceLimit?: number;
+  /** The biggest discount, as a percent of a sale, a cashier may give without a manager. */
+  discountLimit?: number;
 }
 
 export interface TaxRate {
@@ -210,7 +231,16 @@ export const pos = {
   signOut: () => call<{ signedOut: boolean }>("sign-out", {}),
   menu: () => call<MenuItem[]>("pos/menu"),
   sales: () => call<Receipt[]>("pos/sales"),
-  sell: (sale: { requestId: string; lines: Line[]; payments: Payment[]; offline?: boolean; soldAt?: string; localReceipt?: string }) =>
+  sell: (sale: {
+    requestId: string;
+    lines: Line[];
+    payments: Payment[];
+    offline?: boolean;
+    soldAt?: string;
+    localReceipt?: string;
+    discount?: Discount | null;
+    customer?: Customer | null;
+  }) =>
     call<Receipt>("pos/sales", sale),
   tills: () => call<Till[]>("pos/tills"),
   addTill: (name: string) => call<{ done: boolean }>("pos/tills", { name }),

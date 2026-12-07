@@ -93,27 +93,19 @@ export default function PosApp({ suite }: RemoteProps) {
                     />
                   )}
                 </div>
-              ) : closing ? (
-                <CloseShiftModal
-                  shift={shifts.shift}
-                  waiting={queue.waiting}
-                  onClose={(counted, note, counts, leave) => shifts.close(shifts.shift!.id, counted, note, counts, leave)}
-                  onCancel={() => setClosing(false)}
-                  onFinished={() => (setClosing(false), setOpening(true), void shifts.reload())}
-                />
               ) : (
-                <div className="space-y-4">
-                  <p className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span>
-                      <b>{shifts.shift.till}</b> · shift open since{" "}
-                      {new Intl.DateTimeFormat("en-GB", { timeStyle: "short" }).format(new Date(shifts.shift.openedAt))}
-                    </span>
-                    <button type="button" onClick={() => setClosing(true)} className="h-9 rounded-md border border-border px-3">
-                      Close shift
-                    </button>
-                  </p>
-                  <Till me={me} queue={queue} onNoShift={shifts.reload} />
-                </div>
+                <>
+                  <Till me={me} queue={queue} shift={shifts.shift} onCloseShift={() => setClosing(true)} onNoShift={shifts.reload} />
+                  {closing && (
+                    <CloseShiftModal
+                      shift={shifts.shift}
+                      waiting={queue.waiting}
+                      onClose={(counted, note, counts, leave) => shifts.close(shifts.shift!.id, counted, note, counts, leave)}
+                      onCancel={() => setClosing(false)}
+                      onFinished={() => (setClosing(false), setOpening(true), void shifts.reload())}
+                    />
+                  )}
+                </>
               )
             ) : tab === "sales" ? (
               <Sales everyone={me.permissions.includes("POS_MANAGE")} queued={queue.sales} canDecide={me.permissions.includes("APPROVAL_REQUEST_DECIDE")} />

@@ -59,6 +59,8 @@ export interface TillSale {
   lines: TillLine[];
   payments: TillPayment[];
   total: number;
+  discount?: { kind: "AMOUNT" | "PERCENT"; value: number; reason: string } | null;
+  customer?: { name?: string | null; phone?: string | null } | null;
   /** "held" means the server refused it, for example for want of stock; it is kept for a person to look at. */
   status: "waiting" | "sent" | "held";
   serverNo?: string;
@@ -66,7 +68,7 @@ export interface TillSale {
 }
 
 /** The number and the sale are written together, so two tabs can't share a number. */
-export async function recordTillSale(sale: Pick<TillSale, "id" | "lines" | "payments" | "total">): Promise<TillSale> {
+export async function recordTillSale(sale: Pick<TillSale, "id" | "lines" | "payments" | "total" | "discount" | "customer">): Promise<TillSale> {
   const db = await database();
   const tx = db.transaction(["tillSales", "meta"], "readwrite", { durability: "strict" });
   const meta = tx.objectStore("meta");
@@ -100,7 +102,7 @@ export async function saveTillSale(sale: TillSale): Promise<void> {
 }
 
 /** What the till last knew of the menu and of who was signed in, for when the server can't be reached. */
-export async function remember(key: "menu" | "me" | "shift", value: unknown): Promise<void> {
+export async function remember(key: "menu" | "me" | "shift" | "tax" | "held", value: unknown): Promise<void> {
   try {
     const db = await database();
     const tx = db.transaction("meta", "readwrite");
@@ -111,7 +113,7 @@ export async function remember(key: "menu" | "me" | "shift", value: unknown): Pr
   }
 }
 
-export async function recall<T>(key: "menu" | "me" | "shift"): Promise<{ at: number; value: T } | undefined> {
+export async function recall<T>(key: "menu" | "me" | "shift" | "tax" | "held"): Promise<{ at: number; value: T } | undefined> {
   try {
     const db = await database();
     return (await result(

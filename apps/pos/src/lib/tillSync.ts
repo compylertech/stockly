@@ -16,6 +16,8 @@ async function send(): Promise<TillLink> {
         offline: true,
         soldAt: new Date(sale.soldAt).toISOString(),
         localReceipt: sale.localNo,
+        discount: sale.discount ?? null,
+        customer: sale.customer ?? null,
       });
       await saveTillSale({ ...sale, status: "sent", serverNo: receipt.number });
     } catch (e) {

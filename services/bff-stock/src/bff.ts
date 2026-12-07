@@ -58,6 +58,8 @@ const CHANGE_REFUSALS = [
   "SHIFT_OPEN",
   "TILL_BUSY",
   "FLOAT_MISMATCH",
+  "DISCOUNT_TOO_BIG",
+  "DISCOUNT_NEEDS_MANAGER",
   "BAD_COUNT",
   "BAD_DENOMINATION",
   "SHIFT_NOT_OPEN",
@@ -759,10 +761,22 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
    */
   async function sell(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
-    const { requestId, lines, payments, offline = false, soldAt = null, localReceipt = null } = (await body(req, 16_384)) ?? {};
+    const { requestId, lines, payments, offline = false, soldAt = null, localReceipt = null, discount = null, customer = null } = (await body(req, 16_384)) ?? {};
     if (!UUID.test(requestId) || !list(lines, 50) || !list(payments, 4) || typeof offline !== "boolean") throw unreadable();
     if (!lines.every((l: any) => l && UUID.test(l.recipeId) && Number.isInteger(l.count) && l.count >= 1 && l.count <= 1000)) throw unreadable();
-    if (!payments.every((p: any) => p && ["CASH", "CARD", "MOBILE_MONEY"].includes(p.method) && money(p.amount))) throw unreadable();
+    if (!payments.every((p: any) => p && ["CASH", "CARD", "MOBILE_MONEY"].includes(p.method) && money(p.amount) && (p.reference === undefined || p.reference === null || text(p.reference, 40))))
+      throw unreadable();
+    // Money off the whole sale, with the reason; and who it was for, to send the receipt to.
+    if (
+      discount !== null &&
+      !(discount && ["AMOUNT", "PERCENT"].includes(discount.kind) && money(discount.value) && discount.value > 0 && typeof discount.reason === "string" && discount.reason.trim() && discount.reason.length <= 200)
+    )
+      throw unreadable();
+    if (
+      customer !== null &&
+      !(customer && (customer.name === undefined || customer.name === null || text(customer.name, 80)) && (customer.phone === undefined || customer.phone === null || (text(customer.phone, 30) && /^[0-9+() -]*$/.test(customer.phone))))
+    )
+      throw unreadable();
     if (offline) {
       if (typeof soldAt !== "string" || Number.isNaN(Date.parse(soldAt)) || !(localReceipt === null || text(localReceipt, 40))) throw unreadable();
       if (!lines.every((l: any) => typeof l.price === "number" && Number.isFinite(l.price) && l.price >= 0 && l.price <= 10_000_000)) throw unreadable();
@@ -770,7 +784,9 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return asUser(req, res, POS + "/sales", {
       requestId,
       lines: lines.map((l: any) => ({ recipeId: l.recipeId, count: l.count, ...(offline && { price: l.price }) })),
-      payments: payments.map((p: any) => ({ method: p.method, amount: p.amount })),
+      payments: payments.map((p: any) => ({ method: p.method, amount: p.amount, ...(p.reference && { reference: p.reference }) })),
+      ...(discount && { discount: { kind: discount.kind, value: discount.value, reason: discount.reason.trim() } }),
+      ...(customer && { customer: { name: customer.name ?? null, phone: customer.phone ?? null } }),
       ...(offline && { offline: true, soldAt: new Date(soldAt).toISOString(), localReceipt }),
     });
   }

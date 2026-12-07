@@ -76,7 +76,7 @@ test("sells two dishes for cash, shows change, and cannot be double-sent", async
   await page.getByLabel(/Cash received/).fill("100");
   await expect(complete).toBeDisabled();
   await page.getByLabel(/Cash received/).fill("120");
-  await expect(page.getByText(/Change: .*9\.50/)).toBeVisible();
+  await expect(page.getByText("Change", { exact: true }).locator("xpath=following-sibling::span")).toHaveText(/9\.50/);
 
   // The server refuses the first try: nothing is lost, and the cashier can try again.
   await complete.click();
@@ -652,7 +652,7 @@ test("a manager puts a stock item on sale at the till, changes its price and tak
     return json(404, { code: "NOT_FOUND", message: "No such address." });
   });
   await page.goto("/#/pos");
-  await expect(page.getByText("Bar · Retail")).toBeVisible();
+  await expect(page.getByText("RETAIL · BAR").first()).toBeVisible();
   await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Retail items", exact: true }).click();
 
   // Those on sale come first. An item needs a price before it can be put on sale.
@@ -907,4 +907,163 @@ test("the till stops at what is left, offline too, and a sale that arrives after
   down = false;
   await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Sales", exact: true }).click();
   await expect(page.getByText("Stock short")).toBeVisible();
+});
+
+// --- POS-005: the quick-sale till ---------------------------------------------------------------------------------
+
+const QUICK_MENU = [
+  { id: "d1", name: "Jollof rice", department: "Kitchen", price: 85, available: 12, code: "JOL" },
+  { id: "d2", name: "Tomato stew", department: "Kitchen", price: 70, available: 4, code: "STW" },
+  { id: "d3", name: "Waakye", department: "Kitchen", price: 60, available: 0, code: "WAK" },
+  { id: "d4", name: "Kelewele", department: "Kitchen", price: null, waiting: true, code: "KEL" },
+  { id: "r1", name: "Club Beer 330 ml", department: "Bar", price: 25, retail: true, available: 38, code: "5000112" },
+  { id: "r2", name: "Tonic water", department: "Bar", price: 15, retail: true, available: 9, code: "TON" },
+];
+
+async function quickTill(page: import("@playwright/test").Page, options: { permissions?: string[]; sold?: Record<string, any>[]; discountLimit?: number } = {}) {
+  const sold = options.sold ?? [];
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    if (path === "me")
+      return json(200, { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: options.permissions ?? ["POS_SELL"] });
+    if (path === "pos/shift") return json(200, { shift: { ...OPEN_SHIFT, discountLimit: options.discountLimit ?? 10 } });
+    if (path === "pos/menu") return json(200, QUICK_MENU);
+    if (path === "pos/tax")
+      return json(200, { group: "GH", groups: [{ code: "GH", name: "Hotel", taxes: [{ name: "VAT", rate: 15, compound: false }] }] });
+    if (path === "pos/sales" && route.request().method() === "GET") return json(200, []);
+    if (path === "pos/sales") {
+      sold.push(body);
+      return json(200, {
+        id: "o1",
+        number: "R20261207-00001",
+        total: 0,
+        paid: 0,
+        change: 0,
+        soldAt: new Date().toISOString(),
+        cashier: "Kofi Cashier",
+        lines: [],
+        payments: [],
+        alreadyRecorded: false,
+      });
+    }
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/#/pos");
+  await expect(page.getByRole("button", { name: "Add Jollof rice" })).toBeVisible();
+  return sold;
+}
+
+test("the menu has filter chips with counts, stock hints, and says why a card can't be added", async ({ page }) => {
+  await quickTill(page);
+  const filters = page.getByRole("group", { name: "Filter the menu" });
+  await expect(filters.getByRole("button", { name: "All · 6" })).toBeVisible();
+  await expect(filters.getByRole("button", { name: "Kitchen · 4" })).toBeVisible();
+  await expect(filters.getByRole("button", { name: "Retail · 2" })).toBeVisible();
+
+  await expect(page.getByText("12 left")).toBeVisible();
+  await expect(page.getByText("4 left")).toHaveClass(/B54708/);
+  await expect(page.getByText("Out of stock")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add Waakye" })).toBeDisabled();
+  await expect(page.getByText("Waiting for an approver to activate it")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add Kelewele" })).toHaveCount(0);
+
+  await filters.getByRole("button", { name: "Retail · 2" }).click();
+  await expect(page.getByRole("button", { name: "Add Club Beer 330 ml" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add Jollof rice" })).toHaveCount(0);
+  await filters.getByRole("button", { name: "All · 6" }).click();
+
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  await expect(page.getByText("2 in order")).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("a scanner's code and Enter put the item in the sale; the sale panel works out tax, change and the quick amounts", async ({ page }) => {
+  const sold = await quickTill(page);
+  const search = page.getByRole("searchbox", { name: "Search menu or scan a code" });
+  await search.fill("5000112");
+  await search.press("Enter");
+  await expect(search).toHaveValue("");
+  await search.fill("jol");
+  await search.press("Enter");
+  await expect(page.getByLabel("Total", { exact: true })).toHaveText("GH₵110.00");
+  await expect(page.getByLabel("Club Beer 330 ml count")).toHaveText("1");
+  // 15% inside GH₵110.00: 110 - 110/1.15 = 14.35.
+  await expect(page.getByText("Includes VAT and levies")).toBeVisible();
+  await expect(page.getByText("GH₵14.35")).toBeVisible();
+
+  await expect(page.getByRole("group", { name: "Quick amounts" }).getByRole("button")).toHaveText(["Exact", "GH₵120", "GH₵150", "GH₵200"]);
+  await page.getByRole("button", { name: "GH₵150" }).click();
+  await expect(page.getByLabel(/Cash received/)).toHaveValue("150");
+  await expect(page.getByText("Change", { exact: true }).locator("xpath=following-sibling::span")).toHaveText("GH₵40.00");
+  await page.getByRole("button", { name: /Complete sale/ }).click();
+  await expect(page.getByRole("article", { name: /Receipt/ })).toBeVisible();
+  expect(sold[0]).toMatchObject({ lines: [{ recipeId: "r1", count: 1 }, { recipeId: "d1", count: 1 }], payments: [{ method: "CASH", amount: 150 }], discount: null, customer: null });
+});
+
+test("a discount comes off with its reason and its tax is worked out on what is charged; a cashier is stopped over the limit", async ({ page }) => {
+  const sold = await quickTill(page);
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  await page.getByRole("button", { name: "Add Tomato stew" }).click();
+  await page.getByRole("button", { name: "Discount", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Discount" });
+  // 20% of GH₵155.00 is over the 10% a cashier may give.
+  await dialog.getByLabel("Percent off").fill("20");
+  await dialog.getByLabel("Reason").fill("Regular customer");
+  await expect(dialog.getByRole("alert")).toContainText("needs a manager");
+  await expect(dialog.getByRole("button", { name: "Apply discount" })).toBeDisabled();
+  await dialog.getByLabel("Percent off").fill("10");
+  await dialog.getByRole("button", { name: "Apply discount" }).click();
+
+  // GH₵155.00 less 15.50 is 139.50, which holds 18.20 of VAT.
+  await expect(page.getByLabel("Total", { exact: true })).toHaveText("GH₵139.50");
+  await expect(page.getByText("Discount · Regular customer")).toBeVisible();
+  await expect(page.getByText("GH₵18.20")).toBeVisible();
+  await page.getByRole("button", { name: "Card", exact: true }).click();
+  await page.getByRole("button", { name: /Complete sale/ }).click();
+  await expect(page.getByRole("article", { name: /Receipt/ })).toBeVisible();
+  expect(sold[0]).toMatchObject({ discount: { kind: "PERCENT", value: 10, reason: "Regular customer" }, payments: [{ method: "CARD", amount: 139.5 }] });
+});
+
+test("a manager may give a bigger discount", async ({ page }) => {
+  await quickTill(page, { permissions: ["POS_SELL", "POS_MANAGE"] });
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  await page.getByRole("button", { name: "Discount", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Discount" });
+  await dialog.getByRole("button", { name: "Amount" }).click();
+  await dialog.getByLabel(/Amount off/).fill("30");
+  await dialog.getByLabel("Reason").fill("Manager's guest");
+  await dialog.getByRole("button", { name: "Apply discount" }).click();
+  await expect(page.getByLabel("Total", { exact: true })).toHaveText("GH₵55.00");
+});
+
+test("a sale can be put on hold and brought back, cleared with a confirmation, and given a customer and a mobile money number", async ({ page }) => {
+  const sold = await quickTill(page);
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  await page.getByRole("button", { name: "Hold" }).click();
+  await expect(page.getByText("Add something from the menu.")).toBeVisible();
+  await expect(page.getByText("1 sale on hold")).toBeVisible();
+  await page.getByRole("button", { name: /1 sale on hold/ }).click();
+  await expect(page.getByLabel("Jollof rice count")).toHaveText("1");
+
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(page.getByText("Clear this sale?")).toBeVisible();
+  await page.getByRole("button", { name: "Keep" }).click();
+  await expect(page.getByLabel("Jollof rice count")).toHaveText("1");
+
+  await page.getByRole("button", { name: "Customer", exact: true }).click();
+  const who = page.getByRole("dialog", { name: "Customer" });
+  await who.getByLabel("Name").fill("Mr Owusu");
+  await who.getByLabel("Phone number").fill("024 555 0182");
+  await who.getByRole("button", { name: "Save customer" }).click();
+
+  await page.getByRole("button", { name: "MoMo", exact: true }).click();
+  const complete = page.getByRole("button", { name: /Complete sale/ });
+  await expect(complete).toBeDisabled();
+  await page.getByLabel("Payer's mobile number").fill("024 555 0182");
+  await complete.click();
+  await expect(page.getByRole("article", { name: /Receipt/ })).toBeVisible();
+  expect(sold[0]).toMatchObject({ customer: { name: "Mr Owusu", phone: "024 555 0182" }, payments: [{ method: "MOBILE_MONEY", amount: 85, reference: "024 555 0182" }] });
 });

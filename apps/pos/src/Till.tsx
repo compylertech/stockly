@@ -1,22 +1,47 @@
-import { Minus, Plus, Printer } from "lucide-react";
+import { Printer } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { PosError, pos, type MenuItem, type Me, type Payment, type Receipt } from "./api";
+import { PosError, pos, type Customer, type Discount, type MenuItem, type Me, type Payment, type Receipt, type Shift } from "./api";
 import { recall, recordTillSale, remember } from "./lib/queue";
+import { totalsOf, type TaxPart } from "./lib/sale";
+import { MenuGrid } from "./MenuGrid";
+import { SalePanel } from "./SalePanel";
+import { money } from "./ShiftGate";
 import type { useTillQueue } from "./useTillQueue";
 
-const money = (n: number) => new Intl.NumberFormat("en-GH", { style: "currency", currency: "GHS" }).format(n);
-const METHODS: [Payment["method"], string][] = [
-  ["CASH", "Cash"],
-  ["CARD", "Card"],
-  ["MOBILE_MONEY", "Mobile money"],
-];
 const newId = () => crypto.randomUUID();
+const clock = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeStyle: "short" }).format(new Date(iso));
 
-export function Till({ me, queue, onNoShift }: { me: Me; queue: ReturnType<typeof useTillQueue>; onNoShift?: () => void }) {
+/** A sale put aside for later: what was in it, with its discount and customer. */
+interface Held {
+  id: string;
+  at: number;
+  cart: Record<string, number>;
+  discount: Discount | null;
+  customer: Customer | null;
+}
+
+export function Till({
+  me,
+  queue,
+  shift,
+  onCloseShift,
+  onNoShift,
+}: {
+  me: Me;
+  queue: ReturnType<typeof useTillQueue>;
+  shift: Shift;
+  onCloseShift: () => void;
+  onNoShift?: () => void;
+}) {
   const [menu, setMenu] = useState<MenuItem[] | null>(null);
+  const [parts, setParts] = useState<TaxPart[]>([]);
   const [cart, setCart] = useState<Record<string, number>>({});
+  const [discount, setDiscount] = useState<Discount | null>(null);
+  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [held, setHeld] = useState<Held[]>([]);
   const [method, setMethod] = useState<Payment["method"]>("CASH");
   const [given, setGiven] = useState("");
+  const [payer, setPayer] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -41,7 +66,25 @@ export function Till({ me, queue, onNoShift }: { me: Me; queue: ReturnType<typeo
   );
   useEffect(() => void load(), [load]);
 
-  const priced = useMemo(() => (menu ?? []).filter((m) => m.price !== null), [menu]);
+  // The tax this till charges, for the "includes" line; the one remembered when the server can't be reached.
+  useEffect(() => {
+    pos
+      .taxChoice()
+      .then((choice) => {
+        const taxes = choice.groups.find((g) => g.code === choice.group)?.taxes ?? [];
+        setParts(taxes);
+        void remember("tax", taxes);
+      })
+      .catch(async () => {
+        const known = await recall<TaxPart[]>("tax");
+        if (known) setParts(known.value);
+      });
+  }, []);
+
+  useEffect(() => void recall<Held[]>("held").then((known) => known && setHeld(known.value)), []);
+  const keepHeld = (next: Held[]) => (setHeld(next), void remember("held", next));
+
+  const priced = useMemo(() => (menu ?? []).filter((m) => m.price !== null && !m.waiting), [menu]);
   const lines = useMemo(
     () =>
       Object.entries(cart)
@@ -49,7 +92,8 @@ export function Till({ me, queue, onNoShift }: { me: Me; queue: ReturnType<typeo
         .filter((l) => l.item),
     [cart, priced],
   );
-  const total = Math.round(lines.reduce((sum, l) => sum + (l.item.price ?? 0) * l.count, 0) * 100) / 100;
+  const totals = useMemo(() => totalsOf(lines.map((l) => ({ price: l.item.price ?? 0, count: l.count })), discount, parts), [lines, discount, parts]);
+  const total = totals.total;
   const tendered = given === "" ? total : Number(given);
   const change = method === "CASH" ? Math.max(0, Math.round((tendered - total) * 100) / 100) : 0;
 
@@ -62,11 +106,33 @@ export function Till({ me, queue, onNoShift }: { me: Me; queue: ReturnType<typeo
     });
   };
 
+  const reset = () => {
+    setCart({});
+    setDiscount(null);
+    setCustomer(null);
+    setGiven("");
+    setPayer("");
+    setMethod("CASH");
+    setAttempt(newId());
+  };
+
   const finish = (done: Receipt, saidSo = "") => {
     setReceipt(done);
     setNote(saidSo);
-    setCart({});
-    setGiven("");
+    reset();
+  };
+
+  const hold = () => {
+    keepHeld([...held, { id: newId(), at: Date.now(), cart, discount, customer }]);
+    reset();
+  };
+  const resume = () => {
+    const [oldest, ...rest] = held;
+    if (!oldest) return;
+    keepHeld(rest);
+    setCart(oldest.cart);
+    setDiscount(oldest.discount);
+    setCustomer(oldest.customer);
     setAttempt(newId());
   };
 
@@ -77,6 +143,8 @@ export function Till({ me, queue, onNoShift }: { me: Me; queue: ReturnType<typeo
       lines: lines.map((l) => ({ recipeId: l.item.id, name: l.item.name, count: l.count, price: l.item.price ?? 0 })),
       payments,
       total,
+      discount,
+      customer,
     });
     // What was sold comes off what the till thinks is left, so the next customer isn't promised it too.
     const sold = new Map(lines.map((l) => [l.item.id, l.count]));
@@ -97,6 +165,9 @@ export function Till({ me, queue, onNoShift }: { me: Me; queue: ReturnType<typeo
         lines: lines.map((l) => ({ name: l.item.name, count: l.count, unitPrice: l.item.price ?? 0, total: (l.item.price ?? 0) * l.count })),
         payments,
         alreadyRecorded: false,
+        discount: totals.discount || null,
+        discountReason: discount?.reason ?? null,
+        customer: customer?.name || customer?.phone || null,
       },
       "Saved on this till. It will be sent to the server when the connection is back, and given its official receipt number then.",
     );
@@ -106,11 +177,21 @@ export function Till({ me, queue, onNoShift }: { me: Me; queue: ReturnType<typeo
   const complete = async () => {
     setBusy(true);
     setError("");
-    const payments: Payment[] = [{ method, amount: method === "CASH" ? tendered : total }];
+    const payments: Payment[] = [
+      method === "CASH" ? { method, amount: tendered } : method === "MOBILE_MONEY" ? { method, amount: total, reference: payer.trim() } : { method, amount: total },
+    ];
     try {
       if (!navigator.onLine) return await keepHere(payments);
       try {
-        finish(await pos.sell({ requestId: attempt, lines: lines.map((l) => ({ recipeId: l.item.id, count: l.count })), payments }));
+        finish(
+          await pos.sell({
+            requestId: attempt,
+            lines: lines.map((l) => ({ recipeId: l.item.id, count: l.count })),
+            payments,
+            discount,
+            customer: customer && (customer.name || customer.phone) ? customer : null,
+          }),
+        );
       } catch (e) {
         // Only "couldn't reach the server" is kept for later. Any other answer is the server's, and the sale is not made.
         if ((e as PosError).code !== "SERVER_UNAVAILABLE") throw e;
@@ -139,139 +220,54 @@ export function Till({ me, queue, onNoShift }: { me: Me; queue: ReturnType<typeo
     );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-      <section aria-label="Menu">
-        {staleAt && (
-          <p role="status" className="mb-3 rounded-lg border border-[#FEDF89] bg-[#FFFAEB] px-3 py-2 text-sm text-[#93370D]">
-            Offline. This is the menu and prices as they were at {new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "short" }).format(staleAt)}.
-          </p>
-        )}
-        {menu && !menu.length && (
-          <p className="text-sm text-muted-foreground">Nothing is on the menu yet. A dish appears here once an approver has activated its recipe in Stockly.</p>
-        )}
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {(menu ?? []).map((m) => (
-            <li key={m.id} className="card-elevated flex flex-col justify-between gap-3 p-4">
-              <div>
-                <div className="font-medium">{m.name}</div>
-                <div className="text-xs text-muted-foreground">
-                  {m.department}
-                  {m.retail ? (m.department ? " · " : "") + "Retail" : ""}
-                </div>
-              </div>
-              {m.price === null ? (
-                manager ? (
-                  <SetPrice item={m} onSaved={load} />
-                ) : (
-                  <span className="text-xs text-muted-foreground">No price yet</span>
-                )
-              ) : (
-                <div className="flex items-center justify-between">
-                  <span className="font-medium">
-                    {money(m.price)}
-                    {m.available !== undefined && m.available <= 5 && (
-                      <span className="block text-xs font-normal text-muted-foreground">{m.available === 0 ? "None left" : `${m.available} left`}</span>
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Add ${m.name}`}
-                    // The till doesn't sell what it hasn't got: online it is what the stores hold, offline what it held when last told, less what it has sold since.
-                    disabled={m.available !== undefined && (cart[m.id] ?? 0) >= m.available}
-                    onClick={() => change_(m.id, 1)}
-                    className="flex h-10 w-10 items-center justify-center rounded-md bg-primary text-primary-foreground disabled:opacity-40"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <aside aria-label="Sale" className="card-elevated h-fit space-y-4 p-4">
-        <h2 className="font-display text-xl">Sale</h2>
-        {!lines.length ? (
-          <p className="text-sm text-muted-foreground">Add something from the menu.</p>
-        ) : (
-          <ul className="divide-y divide-border">
-            {lines.map((l) => (
-              <li key={l.item.id} className="flex items-center gap-2 py-2 text-sm">
-                <span className="min-w-0 flex-1 truncate">{l.item.name}</span>
-                <button
-                  type="button"
-                  aria-label={`Fewer ${l.item.name}`}
-                  onClick={() => change_(l.item.id, -1)}
-                  className="h-8 w-8 rounded-md border border-border"
-                >
-                  <Minus className="mx-auto h-3.5 w-3.5" />
-                </button>
-                <span aria-label={`${l.item.name} count`} className="w-6 text-center">
-                  {l.count}
-                </span>
-                <button
-                  type="button"
-                  aria-label={`More ${l.item.name}`}
-                  onClick={() => change_(l.item.id, 1)}
-                  className="h-8 w-8 rounded-md border border-border"
-                >
-                  <Plus className="mx-auto h-3.5 w-3.5" />
-                </button>
-                <span className="w-20 text-right">{money((l.item.price ?? 0) * l.count)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="flex items-baseline justify-between border-t border-border pt-3">
-          <span className="text-sm text-muted-foreground">Total</span>
-          <span aria-label="Total" className="font-display text-2xl">
-            {money(total)}
-          </span>
-        </div>
-        <div className="grid gap-3">
-          <label className="block text-sm font-medium">
-            Paid by
-            <select
-              className="mt-1 h-11 w-full rounded-md border border-border bg-white px-3 text-sm"
-              value={method}
-              onChange={(e) => setMethod(e.target.value as Payment["method"])}
-            >
-              {METHODS.map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {method === "CASH" && (
-            <label className="block text-sm font-medium">
-              Cash received
-              <input
-                className="mt-1 h-11 w-full rounded-md border border-border bg-white px-3 text-right text-sm"
-                inputMode="decimal"
-                value={given}
-                placeholder={total ? total.toFixed(2) : "0.00"}
-                onChange={(e) => setGiven(e.target.value.replace(/[^0-9.]/g, ""))}
-              />
-              <span className="mt-1 block text-xs text-muted-foreground">Change: {money(change)}</span>
-            </label>
-          )}
-        </div>
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
-        <button
-          type="button"
-          disabled={busy || !lines.length || (method === "CASH" && tendered < total)}
-          onClick={complete}
-          className="h-12 w-full rounded-md bg-primary text-sm font-medium text-primary-foreground disabled:opacity-50"
-        >
-          {busy ? "Recording…" : `Complete sale · ${money(total)}`}
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span>
+          <b>{shift.till}</b> <span className="text-muted-foreground">Shift open since {clock(shift.openedAt)} · {shift.cashier}</span>
+        </span>
+        <button type="button" onClick={onCloseShift} className="font-semibold text-primary underline">
+          Close shift
         </button>
-      </aside>
+      </div>
+      {staleAt && (
+        <p role="status" className="rounded-lg border border-[#FEDF89] bg-[#FFFAEB] px-3 py-2 text-sm text-[#93370D]">
+          Offline. This is the menu and prices as they were at {new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "short" }).format(staleAt)}.
+        </p>
+      )}
+      <div className="grid gap-6 lg:grid-cols-[1fr_400px]">
+        <MenuGrid
+          items={menu ?? []}
+          inSale={cart}
+          canPrice={manager}
+          onAdd={(m) => change_(m.id, 1)}
+          setPrice={(m) => <SetPrice item={m} onSaved={load} />}
+        />
+        <SalePanel
+          lines={lines}
+          totals={totals}
+          discount={discount}
+          customer={customer}
+          method={method}
+          given={given}
+          payer={payer}
+          online={queue.online}
+          busy={busy}
+          error={error}
+          manager={manager}
+          discountLimit={shift.discountLimit ?? 10}
+          held={held.length}
+          onChange={change_}
+          onClear={reset}
+          onHold={hold}
+          onResume={resume}
+          onDiscount={(d) => (setDiscount(d), setAttempt(newId()))}
+          onCustomer={setCustomer}
+          onMethod={setMethod}
+          onGiven={setGiven}
+          onPayer={setPayer}
+          onComplete={complete}
+        />
+      </div>
     </div>
   );
 }
@@ -366,6 +362,12 @@ export function ReceiptView({ receipt, onDone, note }: { receipt: Receipt; onDon
           <dt>{receipt.taxes?.length ? "Total, tax included" : "Total"}</dt>
           <dd>{money(receipt.total)}</dd>
         </div>
+        {!!receipt.discount && (
+          <div className="flex justify-between text-muted-foreground">
+            <dt>Discount{receipt.discountReason ? ` · ${receipt.discountReason}` : ""}</dt>
+            <dd>−{money(receipt.discount)}</dd>
+          </div>
+        )}
         {receipt.payments.map((p, i) => (
           <div key={i} className="flex justify-between text-muted-foreground">
             <dt>{p.method.replace("_", " ").toLowerCase()}</dt>
