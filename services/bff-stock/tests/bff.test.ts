@@ -717,7 +717,7 @@ describe("a session", () => {
     expect(recorded.at(-1)).toEqual({ method: "POST", url: `/api/v1/workflows/pos/shifts/${id}/take-over` });
     expect((await send("shift/take-over", { id: "nope" })).status).toBe(400);
     expect((await send("tills", { name: "Pool bar" })).status).toBe(200);
-    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/pos/tills", name: "Pool bar" });
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/pos/tills", name: "Pool bar", storeId: null });
     for (const bad of [
       ["shift/open", { tillId: "x", openingFloat: 5 }],
       ["shift/open", { tillId: id, openingFloat: -1 }],
@@ -884,6 +884,42 @@ describe("a session", () => {
       ["activate", { mode: "x" }],
     ] as const) {
       expect((await send(bad[0], bad[1])).status).toBe(400);
+    }
+  });
+
+  it("lists sales a page at a time with only the fields it knows, and keeps a till's store, tax and room charges to their own fields", async () => {
+    const jar = cookieOf(await signIn());
+    const id = "11111111-1111-4111-8111-111111111111";
+    const get = (path: string) => fetch(base + "/api/bff/pos/" + path, { headers: { cookie: jar, origin: base } });
+    expect((await get(`sales/search?day=2026-12-07&zone=Africa/Accra&till=${id}&method=CASH&q=beer&page=2&junk=1`)).status).toBe(200);
+    const asked = calls.filter((c) => c.path === "/api/v1/workflows/pos/sales/search").at(-1)!.search;
+    expect(Object.fromEntries(new URLSearchParams(asked))).toEqual({ day: "2026-12-07", zone: "Africa/Accra", till: id, method: "CASH", q: "beer", page: "2" });
+    for (const bad of ["sales/search?day=yesterday", "sales/search?till=x", "sales/search?method=BARTER", "sales/search?page=-1", "sales/search?zone=a;b", "sale?id=x"]) {
+      expect([bad, (await get(bad)).status]).toEqual([bad, 400]);
+    }
+    expect((await get(`sale?id=${id}`)).status).toBe(200);
+    const send = (path: string, body: unknown) => post("/api/bff/pos/" + path, body, { cookie: jar });
+    expect((await send("sale/receipt-text", { id, phone: "024 555 0182", junk: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: `/api/v1/workflows/pos/sales/${id}/receipt-text`, phone: "024 555 0182" });
+    expect((await send("sale/receipt-text", { id, phone: "call me" })).status).toBe(400);
+    expect((await send("till-store", { id, storeId: id, junk: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "PUT", url: `/api/v1/workflows/pos/tills/${id}/store`, storeId: id });
+    expect((await send("tills", { name: "Pool bar", storeId: id })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ name: "Pool bar", storeId: id });
+    expect((await send("tax/till", { id, group: "NONE" })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "PUT", url: `/api/v1/workflows/pos/tax/tills/${id}`, group: "NONE" });
+    expect((await send("tax/till", { id: "x", group: "NONE" })).status).toBe(400);
+    expect((await get("rooms")).status).toBe(200);
+    const room = { id, payer: 1, method: "ROOM", bookingId: id, confirmBy: "CODE", code: "BK-1234", junk: 1 };
+    expect((await send("bill/pay", room)).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ url: `/api/v1/workflows/pos/tabs/${id}/pay`, payer: 1, method: "ROOM", bookingId: id, confirmBy: "CODE", code: "BK-1234" });
+    for (const bad of [
+      { id, payer: 1, method: "ROOM" },
+      { id, payer: 1, method: "ROOM", bookingId: id, confirmBy: "CODE" },
+      { id, payer: 1, method: "ROOM", bookingId: "x", confirmBy: "SIGNATURE" },
+      { id, payer: 1, method: "ROOM", bookingId: id, confirmBy: "TRUST" },
+    ]) {
+      expect((await send("bill/pay", bad)).status).toBe(400);
     }
   });
 

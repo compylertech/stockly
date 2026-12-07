@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
-import { PosError, pos, type Bill, type BillResult, type BillShare, type Receipt, type TabDetail } from "./api";
+import { PosError, pos, type Bill, type BillResult, type BillShare, type Receipt, type RoomGuest, type TabDetail } from "./api";
 import { quickAmounts } from "./lib/sale";
 import { Modal } from "./Modal";
 import { money } from "./ShiftGate";
-import { ReceiptView } from "./Till";
+import { SaleComplete } from "./SaleComplete";
 
-type Method = "CASH" | "MOBILE_MONEY" | "CARD";
+type Method = "CASH" | "MOBILE_MONEY" | "CARD" | "ROOM";
 const METHODS: [Method, string][] = [
   ["CASH", "Cash"],
   ["MOBILE_MONEY", "Mobile money"],
   ["CARD", "Card"],
 ];
-const NAME: Record<Method, string> = { CASH: "Cash", MOBILE_MONEY: "Mobile money", CARD: "Card" };
+const NAME: Record<Method, string> = { CASH: "Cash", MOBILE_MONEY: "Mobile money", CARD: "Card", ROOM: "Charged to room" };
 const NETWORKS = [
   ["MTN", "MTN"],
   ["VODAFONE", "Vodafone"],
@@ -25,7 +25,7 @@ const numberOf = (reference: string | null) => (reference && reference.includes(
  * Bill and pay: one bill, split evenly, or by item, and a payment from each payer. The tab becomes a sale only when everyone has
  * paid, and mobile money counts once the customer has approved it. Splitting is open until the first payment.
  */
-export function BillAndPay({ tab, tax, online, onClose, onFinished }: { tab: TabDetail; tax: number; online: boolean; onClose: () => void; onFinished: () => void }) {
+export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinished }: { tab: TabDetail; tax: number; online: boolean; venue: string; canRoom: boolean; onClose: () => void; onFinished: (next: "tables" | "till") => void }) {
   const [bill, setBill] = useState<Bill | null>(null);
   const [payer, setPayer] = useState(1);
   const [method, setMethod] = useState<Method>("CASH");
@@ -35,10 +35,21 @@ export function BillAndPay({ tab, tax, online, onClose, onFinished }: { tab: Tab
   // What the network last said, and whether it wants a voucher code from the customer.
   const [prompt, setPrompt] = useState("");
   const [code, setCode] = useState("");
+  // Charging to a room: the guests checked in, which room, and how the guest agrees.
+  const [rooms, setRooms] = useState<RoomGuest[] | null>(null);
+  const [booking, setBooking] = useState("");
+  const [confirmBy, setConfirmBy] = useState<"SIGNATURE" | "CODE">("SIGNATURE");
+  const [roomCode, setRoomCode] = useState("");
   const [needsCode, setNeedsCode] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
+
+  useEffect(() => {
+    if (method !== "ROOM" || rooms) return;
+    pos.rooms().then(setRooms).catch((e: PosError) => (setRooms([]), setError(e.message)));
+  }, [method, rooms]);
+  const guest = rooms?.find((r) => r.bookingId === booking);
 
   const refresh = useCallback(
     () =>
@@ -105,6 +116,7 @@ export function BillAndPay({ tab, tax, online, onClose, onFinished }: { tab: Tab
         method,
         ...(method === "CASH" && given !== "" && { tendered: tendered }),
         ...(method === "MOBILE_MONEY" && { reference: number.trim(), network }),
+        ...(method === "ROOM" && { bookingId: booking, confirmBy, ...(confirmBy === "CODE" && { code: roomCode.trim() }) }),
       }),
     ).then(settle);
 
@@ -127,30 +139,19 @@ export function BillAndPay({ tab, tax, online, onClose, onFinished }: { tab: Tab
 
   if (receipt)
     return (
-      <Modal
-        title={`${tab.tableLabel ? `Table ${tab.tableLabel}` : tab.number} is paid`}
-        description={`${money(receipt.total)} in ${receipt.payments.length} payment${receipt.payments.length === 1 ? "" : "s"}. Stock for every item has been taken from Stockly and the tab is closed.`}
-        onClose={onFinished}
-        actions={
-          <>
-            <button type="button" onClick={() => window.print()} className="h-11 rounded-lg border border-border bg-white px-4 text-sm">
-              Print
-            </button>
-            <button type="button" onClick={onFinished} className="h-11 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">
-              Back to tables
-            </button>
-          </>
-        }
-      >
-        <div className="z-report">
-          <ReceiptView receipt={receipt} />
-        </div>
-      </Modal>
+      <SaleComplete
+        receipt={receipt}
+        venue={venue}
+        place={`${tab.area ? tab.area + " · " : ""}${tab.tableLabel ? "Table " + tab.tableLabel : tab.number}`}
+        table={tab.tableId && tab.tableLabel ? { id: tab.tableId, label: tab.tableLabel } : null}
+        onBack={() => onFinished("tables")}
+        onNew={() => onFinished("till")}
+      />
     );
 
   const action =
-    method === "CASH" ? `Take ${money(share?.amount ?? 0)} cash` : method === "MOBILE_MONEY" ? `Send ${money(share?.amount ?? 0)} request` : `Take ${money(share?.amount ?? 0)} by card`;
-  const ready = !busy && !!share && share.status === null && (method !== "CASH" || tendered >= share.amount) && (method !== "MOBILE_MONEY" || /^[0-9+() -]{9,20}$/.test(number.trim())) && online;
+    method === "ROOM" ? `Charge ${money(share?.amount ?? 0)} to ${guest?.room || "room"}` : method === "CASH" ? `Take ${money(share?.amount ?? 0)} cash` : method === "MOBILE_MONEY" ? `Send ${money(share?.amount ?? 0)} request` : `Take ${money(share?.amount ?? 0)} by card`;
+  const ready = !busy && !!share && share.status === null && (method !== "CASH" || tendered >= share.amount) && (method !== "MOBILE_MONEY" || /^[0-9+() -]{9,20}$/.test(number.trim())) && (method !== "ROOM" || (!!booking && (confirmBy === "SIGNATURE" || roomCode.trim() !== ""))) && online;
 
   return (
     <Modal
@@ -315,8 +316,8 @@ export function BillAndPay({ tab, tax, online, onClose, onFinished }: { tab: Tab
             ) : share && share.status === null ? (
               <>
                 <h3 className="text-sm font-semibold">{first(share.label) === "Whole" ? "The whole bill pays with" : `${share.label} pays with`}</h3>
-                <div role="group" aria-label="Method" className="grid grid-cols-3 gap-2">
-                  {METHODS.map(([key, label]) => (
+                <div role="group" aria-label="Method" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {[...METHODS, ...(canRoom ? ([["ROOM", "Charge to room"]] as [Method, string][]) : [])].map(([key, label]) => (
                     <button
                       key={key}
                       type="button"
@@ -354,6 +355,48 @@ export function BillAndPay({ tab, tax, online, onClose, onFinished }: { tab: Tab
                       <span className="text-muted-foreground">Change</span>
                       <span className="font-semibold">{money(change)}</span>
                     </div>
+                  </div>
+                )}
+                {method === "ROOM" && (
+                  <div className="space-y-3">
+                    <label className="block text-sm font-medium">
+                      Room
+                      <select value={booking} onChange={(e) => setBooking(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm">
+                        <option value="">{rooms === null ? "Loading…" : rooms.length ? "Choose a room" : "No guest is checked in"}</option>
+                        {(rooms ?? []).map((r) => (
+                          <option key={r.bookingId} value={r.bookingId}>
+                            {r.room || r.bookingNumber} · checked in
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {guest && (
+                      <div className="flex items-center gap-3 rounded-xl bg-[#F9FAFB] p-3">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#FEF3F2] text-xs font-semibold text-[#B42318]">
+                          {guest.guest.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("")}
+                        </span>
+                        <span className="text-sm">
+                          <span className="block font-semibold">{guest.guest}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            Checked in {guest.checkIn} · leaves {guest.checkOut} · room charges allowed
+                          </span>
+                        </span>
+                      </div>
+                    )}
+                    <label className="block text-sm font-medium">
+                      Guest confirms by
+                      <select value={confirmBy} onChange={(e) => setConfirmBy(e.target.value as "SIGNATURE" | "CODE")} className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm">
+                        <option value="SIGNATURE">Signature on the printed bill</option>
+                        <option value="CODE">The code on their booking</option>
+                      </select>
+                    </label>
+                    {confirmBy === "CODE" && (
+                      <label className="block text-sm font-medium">
+                        Booking code
+                        <input className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm" value={roomCode} onChange={(e) => setRoomCode(e.target.value)} autoComplete="off" />
+                      </label>
+                    )}
+                    <p className="rounded-xl bg-[#EFF8FF] p-3 text-xs text-[#175CD3]">Room charges are settled at checkout. They count as sales now and leave the drawer total unchanged.</p>
                   </div>
                 )}
                 {method === "MOBILE_MONEY" && (

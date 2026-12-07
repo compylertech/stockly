@@ -159,7 +159,14 @@ export default function PosApp({ suite }: RemoteProps) {
                 </>
               )
             ) : tab === "sales" ? (
-              <Sales everyone={me.permissions.includes("POS_MANAGE")} queued={queue.sales} canDecide={me.permissions.includes("APPROVAL_REQUEST_DECIDE")} />
+              <Sales
+                everyone={me.permissions.includes("POS_MANAGE") || me.permissions.includes("POS_REPORTS")}
+                queued={queue.sales}
+                waiting={queue.waiting}
+                canDecide={me.permissions.includes("APPROVAL_REQUEST_DECIDE")}
+                canRefund={me.permissions.includes("POS_MANAGE") || me.permissions.includes("POS_REFUND")}
+                canVoid={me.permissions.includes("POS_MANAGE") || me.permissions.includes("POS_VOID")}
+              />
             ) : tab === "shifts" ? (
               <Shifts manager={me.permissions.includes("POS_MANAGE")} ownShiftId={shifts.shift?.id ?? null} onTaken={() => void shifts.reload()} />
             ) : tab === "retail" ? (

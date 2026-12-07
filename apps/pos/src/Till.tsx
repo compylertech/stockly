@@ -5,6 +5,7 @@ import { recall, recordTillSale, remember } from "./lib/queue";
 import { totalsOf, type TaxPart } from "./lib/sale";
 import { MenuGrid } from "./MenuGrid";
 import { PickTable } from "./PickTable";
+import { SaleComplete } from "./SaleComplete";
 import { SalePanel } from "./SalePanel";
 import { money } from "./ShiftGate";
 import type { useTillQueue } from "./useTillQueue";
@@ -207,18 +208,6 @@ export function Till({
     }
   };
 
-  if (receipt)
-    return (
-      <ReceiptView
-        receipt={receipt}
-        note={note}
-        onDone={() => {
-          setReceipt(null);
-          void load();
-        }}
-      />
-    );
-
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -233,6 +222,17 @@ export function Till({
         <p role="status" className="rounded-lg border border-[#FEDF89] bg-[#FFFAEB] px-3 py-2 text-sm text-[#93370D]">
           Offline. This is the menu and prices as they were at {new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "short" }).format(staleAt)}.
         </p>
+      )}
+      {receipt && (
+        <SaleComplete
+          receipt={receipt}
+          venue={me.organisation ?? "POS"}
+          note={note || undefined}
+          onNew={() => {
+            setReceipt(null);
+            void load();
+          }}
+        />
       )}
       {placing && (
         <PickTable

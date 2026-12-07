@@ -3,8 +3,8 @@ import { PosError, pos, type Receipt, type Undo } from "./api";
 import { money } from "./ShiftGate";
 
 /** Asks to void or refund a sale. It changes nothing until a second person approves. */
-export function AskUndo({ receipt, onDone, onCancel }: { receipt: Receipt; onDone: () => void; onCancel: () => void }) {
-  const [kind, setKind] = useState<"VOID" | "REFUND">("VOID");
+export function AskUndo({ receipt, onDone, onCancel, start = "VOID" }: { receipt: Receipt; onDone: () => void; onCancel: () => void; start?: "VOID" | "REFUND" }) {
+  const [kind, setKind] = useState<"VOID" | "REFUND">(start);
   const [method, setMethod] = useState("CASH");
   const [reason, setReason] = useState("");
   const [restock, setRestock] = useState(false);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { PosError, pos, type Shift } from "./api";
+import { PosError, pos, type Shift, type Store, type Till } from "./api";
+import { Skeleton } from "./Skeleton";
 import { CloseShiftModal } from "./CloseShiftModal";
 import { TakeOverModal } from "./TakeOverModal";
 import { ShiftSummary, money } from "./ShiftGate";
@@ -12,6 +13,10 @@ export function Shifts({ manager, ownShiftId, onTaken }: { manager: boolean; own
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [added, setAdded] = useState("");
+  const [tills, setTills] = useState<Till[] | null>(null);
+  const [stores, setStores] = useState<Store[]>([]);
+  const [storeId, setStoreId] = useState("");
+  const [filter, setFilter] = useState("");
   const load = useCallback(
     () =>
       pos
@@ -20,7 +25,12 @@ export function Shifts({ manager, ownShiftId, onTaken }: { manager: boolean; own
         .catch((e: PosError) => setError(e.message)),
     [],
   );
+  const loadTills = useCallback(() => void pos.tills().then(setTills).catch(() => setTills([])), []);
   useEffect(() => void load(), [load]);
+  useEffect(() => {
+    loadTills();
+    if (manager) void pos.stores().then(setStores).catch(() => {});
+  }, [loadTills, manager]);
 
   if (open)
     return (
@@ -65,10 +75,11 @@ export function Shifts({ manager, ownShiftId, onTaken }: { manager: boolean; own
           onSubmit={async (e) => {
             e.preventDefault();
             try {
-              await pos.addTill(name.trim());
+              await pos.addTill(name.trim(), storeId || undefined);
               setAdded(`Till “${name.trim()}” added.`);
               setName("");
               setError("");
+              loadTills();
             } catch (err) {
               setAdded("");
               setError((err as PosError).message);
@@ -85,6 +96,19 @@ export function Shifts({ manager, ownShiftId, onTaken }: { manager: boolean; own
               onChange={(e) => setName(e.target.value)}
             />
           </label>
+          {stores.length > 0 && (
+            <label className="text-sm font-medium">
+              Sells from
+              <select className="mt-1 block h-10 rounded-md border border-border bg-white px-3 text-sm" value={storeId} onChange={(e) => setStoreId(e.target.value)}>
+                <option value="">Any store</option>
+                {stores.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button type="submit" disabled={!name.trim()} className="h-10 rounded-md border border-border px-4 text-sm disabled:opacity-50">
             Add till
           </button>
@@ -100,9 +124,23 @@ export function Shifts({ manager, ownShiftId, onTaken }: { manager: boolean; own
           {error}
         </p>
       )}
+      {!shifts && !error && <Skeleton rows={3} />}
       {shifts && !shifts.length && <p className="text-sm text-muted-foreground">No shifts yet.</p>}
+      {shifts && shifts.length > 0 && tills && tills.length > 1 && (
+        <label className="block text-xs font-medium">
+          Till
+          <select aria-label="Filter by till" className="ml-2 h-9 rounded-md border border-border bg-white px-2 text-sm" value={filter} onChange={(e) => setFilter(e.target.value)}>
+            <option value="">All tills</option>
+            {tills.map((t) => (
+              <option key={t.id} value={t.name}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <ul className="divide-y divide-border">
-        {(shifts ?? []).map((s) => (
+        {(shifts ?? []).filter((x) => !filter || x.till === filter).map((s) => (
           <li key={s.id}>
             <button type="button" onClick={() => setOpen(s)} className="flex w-full flex-wrap items-center justify-between gap-2 py-3 text-left text-sm">
               <span>
@@ -124,6 +162,24 @@ export function Shifts({ manager, ownShiftId, onTaken }: { manager: boolean; own
           </li>
         ))}
       </ul>
+      <div aria-label="Tills" role="region" className="border-t border-border pt-4">
+        <h3 className="font-display text-lg">Tills</h3>
+        {!tills && <Skeleton rows={2} className="mt-2" />}
+        {tills && !tills.length && <p className="mt-2 text-sm text-muted-foreground">No tills yet.</p>}
+        <ul className="mt-2 divide-y divide-border text-sm">
+          {(tills ?? []).filter((t) => t.active).map((t) => (
+            <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+              <span>
+                <span className="font-medium">{t.name}</span>
+                <span className="ml-2 text-xs text-muted-foreground">{t.store ? `Sells from ${t.store}` : "Any store"}</span>
+              </span>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${t.openBy ? "bg-[#ECFDF3] text-[#067647]" : "bg-secondary text-muted-foreground"}`}>
+                {t.openBy ? `Open · ${t.openBy}` : "Free"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }

@@ -163,7 +163,7 @@ export interface BillShare {
   label: string;
   amount: number;
   status: "PAID" | "WAITING" | null;
-  method: "CASH" | "CARD" | "MOBILE_MONEY" | null;
+  method: "CASH" | "CARD" | "MOBILE_MONEY" | "ROOM" | null;
   paymentId: string | null;
   reference: string | null;
   tendered: number | null;
@@ -262,6 +262,49 @@ export interface Till {
   lastClose?: { at: string; leftInDrawer: number } | null;
   /** The shift open on it now, so a manager can close it or hand it on. */
   openShiftId?: string | null;
+  /** The store it sells from, and the tax group it chose for itself (null: it follows the workspace). */
+  storeId?: string | null;
+  store?: string | null;
+  taxGroup?: string | null;
+}
+export interface Store {
+  id: string;
+  name: string;
+}
+/** What a till charges: the group (null for none) and whether it chose that itself. */
+export interface TillTax {
+  tillId: string;
+  name: string;
+  group: string | null;
+  own: boolean;
+}
+/** A checked-in guest whose room a tab can be charged to. */
+export interface RoomGuest {
+  bookingId: string;
+  bookingNumber: string;
+  guest: string;
+  room: string;
+  checkIn: string;
+  checkOut: string;
+  allowsCharges: boolean;
+}
+export interface SaleRow {
+  id: string;
+  number: string;
+  at: string;
+  till: string | null;
+  items: string;
+  methods: string[];
+  total: number;
+  status: "COMPLETED" | "REFUNDED" | "CANCELLED";
+  refunded: number;
+}
+export interface SalesPage {
+  rows: SaleRow[];
+  total: number;
+  page: number;
+  size: number;
+  kpis: { takings: number; sales: number; tills: number; average: number; averageBefore: number; refunds: number; refundCount: number; voidCount: number };
 }
 /** Someone who may work a till, and whether they already have a shift open. */
 export interface Cashier {
@@ -298,6 +341,9 @@ export interface Shift {
   /** When the difference went to an approver: PENDING, APPROVED or REJECTED. */
   approval?: "PENDING" | "APPROVED" | "REJECTED" | null;
   leftInDrawer?: number | null;
+  /** Charged to guests' rooms: a sale now, settled at checkout, never in the drawer. */
+  roomCharges?: number;
+  roomCount?: number;
   /** Who the till was handed to when this shift ended. */
   handedOverTo?: string | null;
   /** What the workspace leaves in a drawer for the next shift, and how far a count may be off before an approver looks at it. */
@@ -392,7 +438,16 @@ export const pos = {
     call<{ done?: boolean; sent?: number; id?: string; voided?: boolean; waiting?: boolean }>("pos/tab/" + action, change),
   floorAction: (action: FloorAction, change: Record<string, unknown>) => call<{ done?: boolean; tab?: FloorTab }>("pos/floor/" + action, change),
   tills: () => call<Till[]>("pos/tills"),
-  addTill: (name: string) => call<{ done: boolean }>("pos/tills", { name }),
+  stores: () => call<Store[]>("pos/stores"),
+  tillTaxes: () => call<TillTax[]>("pos/tax/tills"),
+  setTillTax: (id: string, group: string | null) => call<{ done: boolean }>("pos/tax/till", { id, group }),
+  setTillStore: (id: string, storeId: string | null) => call<{ done: boolean }>("pos/till-store", { id, storeId }),
+  salesSearch: (q: { day?: string; zone?: string; till?: string; method?: string; q?: string; page?: number }) =>
+    call<SalesPage>("pos/sales/search?" + new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])).toString()),
+  sale: (id: string) => call<Receipt>("pos/sale?id=" + id),
+  receiptText: (id: string, phone: string) => call<{ sent: boolean; message: string }>("pos/sale/receipt-text", { id, phone }),
+  rooms: () => call<RoomGuest[]>("pos/rooms"),
+  addTill: (name: string, storeId?: string | null) => call<{ done: boolean }>("pos/tills", { name, storeId: storeId ?? null }),
   shift: () => call<{ shift: Shift | null }>("pos/shift"),
   openShift: (tillId: string, openingFloat: number, counts?: Record<string, number>, note?: string) =>
     call<{ shift: Shift }>("pos/shift/open", { tillId, openingFloat, counts: counts ?? null, note: note || null }),

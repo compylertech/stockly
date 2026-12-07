@@ -83,6 +83,11 @@ const CHANGE_REFUSALS = [
   "PAYMENTS_STARTED",
   "PROVIDER_REFUSED",
   "ALREADY_YOURS",
+  "STORE_NOT_FOUND",
+  "ROOM_REQUIRED",
+  "NOT_CHECKED_IN",
+  "WRONG_CODE",
+  "TILL_NOT_FOUND_TAX",
   "CREDENTIAL_ACTIVE",
   "INVALID_PAYSTACK_KEY",
   "NOT_PROVIDER",
@@ -1109,9 +1114,11 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
         : null,
     "discount-clear": (b) => (UUID.test(b.id) ? { path: `/tabs/${b.id}/discount/clear`, send: {} } : null),
     pay: (b) =>
-      UUID.test(b.id) && between(b.payer, 1, 30) && ["CASH", "CARD", "MOBILE_MONEY"].includes(b.method) && (b.tendered === undefined || b.tendered === null || money(b.tendered)) &&
+      UUID.test(b.id) && between(b.payer, 1, 30) && ["CASH", "CARD", "MOBILE_MONEY", "ROOM"].includes(b.method) && (b.tendered === undefined || b.tendered === null || money(b.tendered)) &&
+      (b.method !== "ROOM" || (UUID.test(b.bookingId) && ["SIGNATURE", "CODE"].includes(b.confirmBy) && (b.confirmBy !== "CODE" || text(b.code, 50)))) &&
       (b.reference === undefined || b.reference === null || text(b.reference, 40)) && (b.network === undefined || b.network === null || ["MTN", "VODAFONE", "AIRTELTIGO"].includes(b.network))
-        ? { path: `/tabs/${b.id}/pay`, send: { payer: b.payer, method: b.method, ...(b.tendered && { tendered: b.tendered }), ...(b.reference && { reference: b.reference }), ...(b.network && { network: b.network }) } }
+        ? { path: `/tabs/${b.id}/pay`, send: { payer: b.payer, method: b.method, ...(b.tendered && { tendered: b.tendered }), ...(b.reference && { reference: b.reference }), ...(b.network && { network: b.network }),
+            ...(b.method === "ROOM" && { bookingId: b.bookingId, confirmBy: b.confirmBy, ...(b.code && { code: b.code }) }) } }
         : null,
     check: (b) => (UUID.test(b.id) && UUID.test(b.paymentId) ? { path: `/tabs/${b.id}/payments/${b.paymentId}/check`, send: {} } : null),
     otp: (b) => (UUID.test(b.id) && UUID.test(b.paymentId) && typeof b.otp === "string" && /^[0-9A-Za-z]{1,12}$/.test(b.otp) ? { path: `/tabs/${b.id}/payments/${b.paymentId}/otp`, send: { otp: b.otp } } : null),
@@ -1153,11 +1160,72 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     const send = name === "save" ? { publicKey, secretKey, activate } : {};
     return asUser(req, res, path, send, method);
   };
+  /** The sales list: a day, a till, how they were paid and a search, a page at a time. Only those fields go on. */
+  async function salesSearch(req: IncomingMessage, res: ServerResponse) {
+    const query = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
+    const out = new URLSearchParams();
+    const day = query.get("day");
+    if (day !== null) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw unreadable();
+      out.set("day", day);
+    }
+    const zone = query.get("zone");
+    if (zone !== null && zone !== "") {
+      if (!/^[A-Za-z0-9_+\-/]{1,60}$/.test(zone)) throw unreadable();
+      out.set("zone", zone);
+    }
+    const till = query.get("till");
+    if (till) {
+      if (!UUID.test(till)) throw unreadable();
+      out.set("till", till);
+    }
+    const method = query.get("method");
+    if (method) {
+      if (!["CASH", "CARD", "MOBILE_MONEY", "ROOM"].includes(method)) throw unreadable();
+      out.set("method", method);
+    }
+    const q = query.get("q");
+    if (q) {
+      if (q.length > 60) throw unreadable();
+      out.set("q", q);
+    }
+    const page = query.get("page");
+    if (page !== null) {
+      if (!/^\d{1,4}$/.test(page)) throw unreadable();
+      out.set("page", page);
+    }
+    return asUser(req, res, POS + "/sales/search?" + out.toString());
+  }
+  async function saleOne(req: IncomingMessage, res: ServerResponse) {
+    const id = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("id");
+    if (!id || !UUID.test(id)) throw unreadable();
+    return asUser(req, res, `${POS}/sales/${id}`);
+  }
+  async function receiptText(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { id, phone } = (await body(req)) ?? {};
+    if (!UUID.test(id) || typeof phone !== "string" || !/^[0-9+() -]{9,20}$/.test(phone)) throw unreadable();
+    return asUser(req, res, `${POS}/sales/${id}/receipt-text`, { phone });
+  }
+  async function tillStore(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { id, storeId = null } = (await body(req)) ?? {};
+    if (!UUID.test(id) || !(storeId === null || UUID.test(storeId))) throw unreadable();
+    await asUser(req, res, `${POS}/tills/${id}/store`, { storeId }, "PUT");
+    return { done: true };
+  }
+  async function tillTax(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { id, group = null } = (await body(req)) ?? {};
+    if (!UUID.test(id) || !(group === null || text(group, 50))) throw unreadable();
+    await asUser(req, res, `${POS}/tax/tills/${id}`, { group }, "PUT");
+    return { done: true };
+  }
   async function addTill(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
-    const { name } = (await body(req)) ?? {};
-    if (!text(name, 60)) throw unreadable();
-    await asUser(req, res, POS + "/tills", { name });
+    const { name, storeId = null } = (await body(req)) ?? {};
+    if (!text(name, 60) || !(storeId === null || UUID.test(storeId))) throw unreadable();
+    await asUser(req, res, POS + "/tills", { name, storeId });
     return { done: true };
   }
   async function setPrice(req: IncomingMessage, res: ServerResponse) {
@@ -1485,6 +1553,14 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     ...Object.fromEntries(Object.keys(TABS).map((name) => [`POST /api/bff/pos/tab/${name}`, tabAction(name)])),
     ...Object.fromEntries(Object.keys(FLOOR).map((name) => [`POST /api/bff/pos/floor/${name}`, floorAction(name)])),
     "GET /api/bff/pos/tills": (req, res) => asUser(req, res, POS + "/tills"),
+    "GET /api/bff/pos/stores": (req, res) => asUser(req, res, POS + "/stores"),
+    "POST /api/bff/pos/till-store": tillStore,
+    "GET /api/bff/pos/tax/tills": (req, res) => asUser(req, res, POS + "/tax/tills"),
+    "POST /api/bff/pos/tax/till": tillTax,
+    "GET /api/bff/pos/sales/search": salesSearch,
+    "GET /api/bff/pos/sale": saleOne,
+    "POST /api/bff/pos/sale/receipt-text": receiptText,
+    "GET /api/bff/pos/rooms": (req, res) => asUser(req, res, POS + "/rooms"),
     "GET /api/bff/pos/cashiers": (req, res) => asUser(req, res, POS + "/cashiers"),
     "POST /api/bff/pos/tills": addTill,
     "GET /api/bff/pos/shift": currentShift,

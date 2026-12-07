@@ -27,6 +27,10 @@ export const PERMISSIONS = {
   "pos.sell": "Sell at the till",
   "pos.manage": "Set till prices, see every sale",
   "pos.tax": "Set up tax rates and groups for the till",
+  "pos.void": "Ask to void sent lines and sales",
+  "pos.refund": "Ask to refund sales",
+  "pos.room_charge": "Charge a tab to a guest's room",
+  "pos.reports": "See every till's sales and shifts",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;

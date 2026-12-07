@@ -279,7 +279,7 @@ export function TabScreen({ id, me, online, discountLimit = 10 }: { id: string; 
         </div>
       )}
 
-      {paying && tab && <BillAndPay tab={tab} tax={totals.tax} online={online} onClose={() => (setPaying(false), void load())} onFinished={() => (setPaying(false), (window.location.hash = "#/pos/tables"))} />}
+      {paying && tab && <BillAndPay tab={tab} tax={totals.tax} online={online} venue={me.organisation ?? "POS"} canRoom={me.permissions.includes("POS_ROOM_CHARGE") || manager} onClose={() => (setPaying(false), void load())} onFinished={(next) => (setPaying(false), (window.location.hash = next === "tables" ? "#/pos/tables" : "#/pos/till"))} />}
       {discounting && (
         <DiscountModal
           current={bill?.discountKind ? { kind: bill.discountKind, value: bill.discountValue ?? 0, reason: bill.discountReason ?? "" } : null}

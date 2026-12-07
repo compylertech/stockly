@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { PosError, pos, type TaxChoice, type TaxReport } from "./api";
+import { PosError, pos, type TaxChoice, type TaxReport, type TillTax } from "./api";
 import { money } from "./ShiftGate";
 import { TaxRates } from "./TaxRates";
 
@@ -15,6 +15,7 @@ export function TaxSettings({ canEditRates }: { canEditRates: boolean }) {
   const [from, setFrom] = useState(iso(new Date(Date.UTC(today.getFullYear(), today.getMonth(), 1))));
   const [to, setTo] = useState(iso(today));
   const [report, setReport] = useState<TaxReport | null>(null);
+  const [tills, setTills] = useState<TillTax[] | null>(null);
 
   const load = useCallback(
     () =>
@@ -24,7 +25,23 @@ export function TaxSettings({ canEditRates }: { canEditRates: boolean }) {
         .catch((e: PosError) => setError(e.message)),
     [],
   );
+  const loadTills = useCallback(() => void pos.tillTaxes().then(setTills).catch(() => setTills([])), []);
   useEffect(() => void load(), [load]);
+  useEffect(() => loadTills(), [loadTills]);
+
+  // What GH₵25.00 breaks into under a group, worked the way a receipt works it.
+  const example = (code: string | null) => {
+    const g = choice?.groups.find((x) => x.code === code);
+    if (!g || !g.taxes.length) return null;
+    let net = 25;
+    const parts: number[] = [];
+    const rates = g.taxes;
+    // Simple and compound rates both reduce to one divisor for the example's sake.
+    const factor = rates.reduce((f, t) => (t.compound ? f * (1 + t.rate / 100) : f + t.rate / 100), 1);
+    net = Math.round((25 / factor) * 100) / 100;
+    parts.push(Math.round((25 - net) * 100) / 100);
+    return `GH₵25.00 item = GH₵${net.toFixed(2)} + GH₵${parts[0].toFixed(2)} tax`;
+  };
 
   const show = (g: { taxes: { name: string; rate: number; compound: boolean }[] }) =>
     g.taxes.map((t) => `${t.name} ${t.rate}%${t.compound ? " (on top of the taxes before it)" : ""}`).join(", ");
@@ -86,6 +103,62 @@ export function TaxSettings({ canEditRates }: { canEditRates: boolean }) {
           <p role="alert" className="text-sm text-danger">
             {error}
           </p>
+        )}
+      </section>
+
+      <section aria-label="Tax per till" className="card-elevated space-y-3 p-4">
+        <h2 className="font-display text-xl">Tax per till</h2>
+        <p className="text-sm text-muted-foreground">Each till can follow the workspace group above, use its own, or charge no tax, such as a till for a tax-free shop.</p>
+        {!tills && <p className="text-sm text-muted-foreground">Loading tills…</p>}
+        {tills && !tills.length && <p className="text-sm text-muted-foreground">There are no tills yet.</p>}
+        <ul className="divide-y divide-border">
+          {(tills ?? []).map((t) => (
+            <li key={t.tillId} aria-label={t.name} className="flex flex-wrap items-center gap-3 py-3 text-sm">
+              <span className="min-w-40 flex-1">
+                <span className="font-medium">{t.name}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {t.group ? example(t.group) ?? "No tax in force today." : "Charges no tax. Prices are final."}
+                </span>
+                {!t.group && <span className="block text-xs text-[#93370D]">No tax is shown on this till's receipts.</span>}
+              </span>
+              <select
+                aria-label={`Tax for ${t.name}`}
+                className="h-10 w-56 rounded-md border border-border bg-white px-2 text-sm"
+                value={t.own ? (t.group ?? "NONE") : ""}
+                onChange={async (e) => {
+                  setError("");
+                  setSaved("");
+                  try {
+                    await pos.setTillTax(t.tillId, e.target.value || null);
+                    setSaved(`${t.name} saved. Its next sales use it.`);
+                    loadTills();
+                  } catch (err) {
+                    setError((err as PosError).message);
+                  }
+                }}
+              >
+                <option value="">Follow the workspace</option>
+                <option value="NONE">No tax</option>
+                {(choice?.groups ?? []).map((g) => (
+                  <option key={g.code} value={g.code}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </li>
+          ))}
+        </ul>
+        {choice && choice.groups.length > 0 && (
+          <div>
+            <h3 className="text-sm font-semibold">Tax groups</h3>
+            <ul className="mt-1 text-sm text-muted-foreground">
+              {choice.groups.map((g) => (
+                <li key={g.code}>
+                  {g.name} · used by {(tills ?? []).filter((t) => t.group === g.code).map((t) => t.name).join(", ") || "no till"}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </section>
 

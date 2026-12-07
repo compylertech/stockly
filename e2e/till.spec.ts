@@ -21,6 +21,17 @@ const OPEN_SHIFT = {
   lateSales: 0,
 };
 
+/** What the Sales list asks the server for: a page of rows for the given sales. */
+const searchOf = (sales: Record<string, any>[]) => ({
+  rows: sales.map((x) => ({
+    id: x.id, number: x.number, at: x.soldAt, till: "Bar till", items: (x.lines ?? []).map((l: any) => `${l.count} × ${l.name}`).join(", "),
+    methods: (x.payments ?? []).map((m: any) => m.method), total: x.total, status: x.status ?? "COMPLETED", refunded: x.refunded ?? 0,
+  })),
+  total: sales.length, page: 0, size: 10,
+  kpis: { takings: 0, sales: sales.length, tills: 1, average: 0, averageBefore: 0, refunds: 0, refundCount: 0, voidCount: 0 },
+});
+const REFUND_BUTTON = (page: import("@playwright/test").Page) => page.getByRole("complementary", { name: "Receipt" }).getByRole("button", { name: "Refund" });
+
 const menu = [
   { id: "d1", name: "Jollof rice", department: "Kitchen", price: 45 },
   { id: "d2", name: "Club beer", department: "Bar", price: 20.5 },
@@ -84,7 +95,7 @@ test("sells two dishes for cash, shows change, and cannot be double-sent", async
   await expect(page.getByLabel("Jollof rice count")).toHaveText("2");
   await complete.click();
   await expect(page.getByRole("article", { name: /Receipt R20261206-00001/ })).toBeVisible();
-  await expect(page.getByText("2 × Jollof rice")).toBeVisible();
+  await expect(page.getByRole("article", { name: /Receipt / }).getByText("2 Jollof rice")).toBeVisible();
   expect(sold).toHaveLength(2);
   // Same attempt, same id: sending again after a lost answer is safe. Prices are never sent.
   expect(sold[1].requestId).toBe(sold[0].requestId);
@@ -160,8 +171,8 @@ test("keeps selling when the server can't be reached, survives a reload, and sen
   await page.getByRole("button", { name: /Complete sale/ }).click();
   const receipt = page.getByRole("article", { name: /Receipt / });
   await expect(receipt).toBeVisible();
-  await expect(receipt.getByText(/Saved on this till/)).toBeVisible();
-  await expect(receipt.getByText("2 × Jollof rice")).toBeVisible();
+  await expect(page.getByRole("dialog").getByText(/Saved on this till/)).toBeVisible();
+  await expect(receipt.getByText("2 Jollof rice")).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: /1 sale to send/ })).toBeVisible();
   expect(sent).toHaveLength(0);
 
@@ -424,6 +435,8 @@ test("asks to void a sale, and an approver decides other people's requests but n
     if (path === "me") return json(200, me);
     if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
     if (path === "pos/menu") return json(200, []);
+    if (path === "pos/sales/search") return json(200, searchOf([sale]));
+    if (path === "pos/sale") return json(200, sale);
     if (path === "pos/sales") return json(200, [sale]);
     if (path === "pos/undo/waiting") return json(200, waiting);
     if (path === "pos/undo/mine")
@@ -454,10 +467,10 @@ test("asks to void a sale, and an approver decides other people's requests but n
 
   // Asking to take a sale back: a refund says how the money goes, and a reason is needed.
   await page.getByRole("button", { name: /R20261206-00001/ }).click();
-  await page.getByRole("button", { name: "Void or refund" }).click();
+  await REFUND_BUTTON(page).click();
   const ask = page.getByRole("button", { name: "Ask for approval" });
   await expect(ask).toBeDisabled();
-  await page.getByLabel(/Refund/).check();
+  await page.getByRole("radio", { name: /Refund/ }).check();
   await page.getByLabel("Pay back by").selectOption("CARD");
   await page.getByLabel("Why?").fill("Cold food");
   await ask.click();
@@ -580,10 +593,12 @@ test("refunds part of a sale: chooses how many of each, sees what it comes to, a
     const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
-    const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: ["POS_SELL"] };
+    const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: ["POS_SELL", "POS_REFUND", "POS_VOID"] };
     if (path === "me") return json(200, me);
     if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
     if (path === "pos/menu") return json(200, []);
+    if (path === "pos/sales/search") return json(200, searchOf([sale]));
+    if (path === "pos/sale") return json(200, sale);
     if (path === "pos/sales") return json(200, [sale]);
     if (path === "pos/undo/mine") return json(200, []);
     if (path === "pos/undo") return sent.push(body), json(200, { asked: true });
@@ -592,8 +607,8 @@ test("refunds part of a sale: chooses how many of each, sees what it comes to, a
   await page.goto("/#/pos");
   await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Sales", exact: true }).click();
   await page.getByRole("button", { name: /R20261206-00001/ }).click();
-  await page.getByRole("button", { name: "Void or refund" }).click();
-  await page.getByLabel(/Refund/).check();
+  await REFUND_BUTTON(page).click();
+  await page.getByRole("radio", { name: /Refund/ }).check();
 
   // Everything by default; the total follows the counts.
   await expect(page.getByLabel("Refund total")).toHaveText(/135\.00/);
@@ -618,12 +633,12 @@ test("refunds part of a sale: chooses how many of each, sees what it comes to, a
   sale = { ...fresh, refunded: 60, lines: [line("i1", "Jollof rice", 2, 45, 1), line("i2", "Club beer", 3, 15, 1)] };
   await page.reload();
   await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Sales", exact: true }).click();
-  await expect(page.getByText("Part refunded")).toBeVisible();
+  await expect(page.getByText("Refunded 60.00")).toBeVisible();
   await page.getByRole("button", { name: /R20261206-00001/ }).click();
   await expect(page.getByText("1 refunded").first()).toBeVisible();
-  await page.getByRole("button", { name: "Void or refund" }).click();
-  await expect(page.getByLabel(/Void/)).toBeDisabled();
-  await page.getByLabel(/Refund/).check();
+  await REFUND_BUTTON(page).click();
+  await expect(page.getByRole("radio", { name: /Void/ })).toBeDisabled();
+  await page.getByRole("radio", { name: /Refund/ }).check();
   await expect(page.getByLabel("Refund total")).toHaveText(/75\.00/);
   await expect(page.getByRole("button", { name: "More Club beer to refund" })).toBeDisabled();
 });
@@ -810,9 +825,11 @@ test("a whole sale can be refunded with its ingredients put back in stock, and t
     const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
-    if (path === "me") return json(200, { userId: "u1", email: "k@example.invalid", name: "Kofi", permissions: ["POS_SELL"] });
+    if (path === "me") return json(200, { userId: "u1", email: "k@example.invalid", name: "Kofi", permissions: ["POS_SELL", "POS_REFUND", "POS_VOID"] });
     if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
     if (path === "pos/menu") return json(200, []);
+    if (path === "pos/sales/search") return json(200, searchOf([sale]));
+    if (path === "pos/sale") return json(200, sale);
     if (path === "pos/sales") return json(200, [sale]);
     if (path === "pos/undo/mine") return json(200, []);
     if (path === "pos/undo") return sent.push(body), json(200, { asked: true });
@@ -821,8 +838,8 @@ test("a whole sale can be refunded with its ingredients put back in stock, and t
   await page.goto("/#/pos");
   await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Sales", exact: true }).click();
   await page.getByRole("button", { name: /R20261206-00001/ }).click();
-  await page.getByRole("button", { name: "Void or refund" }).click();
-  await page.getByLabel(/Refund/).check();
+  await REFUND_BUTTON(page).click();
+  await page.getByRole("radio", { name: /Refund/ }).check();
   const putBack = page.getByLabel(/Put the ingredients back in stock/);
   await expect(putBack).toBeEnabled();
   await putBack.check();
@@ -833,8 +850,8 @@ test("a whole sale can be refunded with its ingredients put back in stock, and t
 
   // Taking one of the two off the refund makes it part of a line: the option goes off by itself.
   await page.getByRole("button", { name: /R20261206-00001/ }).click();
-  await page.getByRole("button", { name: "Void or refund" }).click();
-  await page.getByLabel(/Refund/).check();
+  await REFUND_BUTTON(page).click();
+  await page.getByRole("radio", { name: /Refund/ }).check();
   await page.getByLabel(/Put the ingredients back in stock/).check();
   await page.getByRole("button", { name: "Fewer Jollof rice to refund" }).click();
   await expect(page.getByLabel(/Put the ingredients back in stock/)).toBeDisabled();
@@ -852,6 +869,9 @@ test("the till stops at what is left, offline too, and a sale that arrives after
     if (path === "me") return json(200, { userId: "u1", email: "k@example.invalid", name: "Kofi Cashier", permissions: ["POS_SELL"] });
     if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
     if (path === "pos/menu") return json(200, menu);
+    if (path === "pos/sales/search")
+      return json(200, searchOf([{ id: "o1", number: "R1", total: 90, soldAt: new Date().toISOString(), lines: [], payments: [] }]));
+    if (path === "pos/sale") return json(200, { id: "o1", number: "R1", total: 90, paid: 90, change: 0, soldAt: new Date().toISOString(), cashier: "Kofi", lines: [], payments: [], alreadyRecorded: false, status: "COMPLETED", stockShort: short });
     if (path === "pos/sales" && route.request().method() === "GET")
       return json(200, [
         {
@@ -906,6 +926,7 @@ test("the till stops at what is left, offline too, and a sale that arrives after
   // The server takes it and says the stock was short: it shows on the sale.
   down = false;
   await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Sales", exact: true }).click();
+  await page.getByRole("button", { name: "R1", exact: true }).click();
   await expect(page.getByText("Stock short")).toBeVisible();
 });
 
@@ -1654,6 +1675,7 @@ async function billPage(page: import("@playwright/test").Page, calls: Record<str
     if (path === "pos/tab")
       return json(200, { id: TAB_ID, number: "T7-0412", orderType: "DINE_IN", guests: 4, status: state.done ? "PAID" : "OPEN", tableId: "t7", tableLabel: "T7", area: "Restaurant", openedAt: minutesAgo(45), openedBy: "Yaw Boateng",
         lines: lines.map((l) => ({ id: l.id, itemId: l.itemId, name: l.name, qty: l.qty, unitPrice: l.unitPrice, note: null, sentAt: minutesAgo(30), servedAt: minutesAgo(20), voided: false, voidReason: null })), total: total() });
+    if (path === "pos/rooms") return json(200, [{ bookingId: "b0000000-0000-4000-8000-000000000001", bookingNumber: "BK-1042", guest: "Ama Mensah", room: "Room 204", checkIn: "5 Dec", checkOut: "9 Dec", allowsCharges: true }]);
     if (path === "pos/bill") return json(200, view());
     if (path.startsWith("pos/bill/")) {
       const action = path.replace("pos/bill/", "");
@@ -1727,6 +1749,35 @@ test("one bill is paid in cash with change, and the paid tab shows its receipt",
   await expect(paid.getByRole("article", { name: /Receipt R20261207-00042/ })).toBeVisible();
   await paid.getByRole("button", { name: "Back to tables" }).click();
   await expect(page).toHaveURL(/#\/pos\/tables$/);
+});
+
+test("a bill is charged to a checked-in guest's room, confirmed by their booking code, and only with the right to do so", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  await billPage(page, calls, { manager: true });
+  await page.getByRole("button", { name: "Bill and pay" }).click();
+  const dialog = page.getByRole("dialog", { name: "Bill and pay · Table T7" });
+  await dialog.getByRole("button", { name: "Charge to room" }).click();
+  const charge = dialog.getByRole("button", { name: /Charge GH₵410\.00 to/ });
+  await expect(charge).toBeDisabled();
+  await dialog.getByLabel("Room").selectOption({ label: "Room 204 · checked in" });
+  await expect(dialog).toContainText("Ama Mensah");
+  await expect(dialog).toContainText("room charges allowed");
+  await dialog.getByLabel("Guest confirms by").selectOption("CODE");
+  await expect(charge).toBeDisabled();
+  await dialog.getByLabel("Booking code").fill("K7Q2");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await charge.click();
+  expect(calls.at(-1)).toMatchObject({ action: "pay", method: "ROOM", bookingId: "b0000000-0000-4000-8000-000000000001", confirmBy: "CODE", code: "K7Q2" });
+  const paid = page.getByRole("dialog", { name: "T7 is paid" });
+  await expect(paid.getByRole("article", { name: /Receipt R20261207-00042/ })).toContainText("Charged to room");
+});
+
+test("a cashier without the room-charge right is not offered it", async ({ page }) => {
+  await billPage(page, []);
+  await page.getByRole("button", { name: "Bill and pay" }).click();
+  const dialog = page.getByRole("dialog", { name: "Bill and pay · Table T7" });
+  await expect(dialog.getByRole("button", { name: "Cash", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Charge to room" })).toHaveCount(0);
 });
 
 test("a bill split four ways is paid in cash, mobile money and card, and completes only when mobile money is approved", async ({ page }) => {
