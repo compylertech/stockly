@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { PosError, pos, type Shift, type Store, type Till } from "./api";
-import { Skeleton } from "./Skeleton";
+import { Loader } from "@stockly/ui";
 import { CloseShiftModal } from "./CloseShiftModal";
 import { TakeOverModal } from "./TakeOverModal";
 import { ShiftSummary, money } from "./ShiftGate";
@@ -66,6 +66,7 @@ export function Shifts({ manager, ownShiftId, onTaken, onOpenShift }: { manager:
         </div>
       </div>
     );
+  if (!shifts && !tills && !error) return <Loader label="Loading shifts…" />;
   return (
     <section aria-label="Shifts" className="card-elevated space-y-4 p-4">
       <h2 className="font-display text-xl">{manager ? "Recent shifts" : "Your recent shifts"}</h2>
@@ -124,7 +125,6 @@ export function Shifts({ manager, ownShiftId, onTaken, onOpenShift }: { manager:
           {error}
         </p>
       )}
-      {!shifts && !error && <Skeleton rows={3} />}
       {shifts && !shifts.length && <p className="text-sm text-muted-foreground">No shifts yet.</p>}
       {shifts && shifts.length > 0 && tills && tills.length > 1 && (
         <label className="block text-xs font-medium">
@@ -164,7 +164,7 @@ export function Shifts({ manager, ownShiftId, onTaken, onOpenShift }: { manager:
       </ul>
       <div aria-label="Tills" role="region" className="border-t border-border pt-4">
         <h3 className="font-display text-lg">Tills</h3>
-        {!tills && <Skeleton rows={2} className="mt-2" />}
+        {!tills && <Loader compact label="Loading tills…" />}
         {tills && !tills.length && <p className="mt-2 text-sm text-muted-foreground">No tills yet.</p>}
         <ul className="mt-2 divide-y divide-border text-sm">
           {(tills ?? []).filter((t) => t.active).map((t) => (

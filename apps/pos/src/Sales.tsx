@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PosError, pos, type Receipt, type SalesPage, type Till } from "./api";
-import { Skeleton } from "./Skeleton";
+import { Loader } from "@stockly/ui";
 import { Approvals, AskUndo } from "./Undo";
 import type { TillSale } from "./lib/queue";
 
@@ -127,7 +127,7 @@ export function Sales({
           </>
         ) : (
           <div className="sm:col-span-2 lg:col-span-4">
-            <Skeleton rows={1} />
+            <Loader compact label="Loading sales…" />
           </div>
         )}
       </div>
@@ -186,7 +186,7 @@ export function Sales({
             </label>
           </div>
 
-          {!data && !error && <Skeleton className="mt-4" rows={5} />}
+          
           {data && !data.rows.length && (
             <p className="mt-6 text-sm text-muted-foreground">{text || till || method ? "No sale matches that." : day === today() ? "No sales today. They appear here as they are made." : "No sales on that day."}</p>
           )}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PosError, pos, type RetailItem } from "./api";
-import { Skeleton } from "./Skeleton";
+import { Loader } from "@stockly/ui";
 
 const PAGE = 10;
 
@@ -109,7 +109,7 @@ export function Retail() {
           {error}
         </p>
       )}
-      {!items && !error && <Skeleton rows={4} />}
+      {!items && !error && <Loader compact label="Loading items…" />}
       {items && !!items.length && !shown.length && <p className="text-sm text-muted-foreground">No item matches that.</p>}
       {items && !items.length && <p className="text-sm text-muted-foreground">There are no stock items yet.</p>}
       <ul className="divide-y divide-border">

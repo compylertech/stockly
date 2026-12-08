@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 // It holds no rules: what someone may see or do is decided by the core API on every call.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { cookie, open, readCookie, seal, type Session, type Workspace } from "./session.ts";
+import { roleLabelsOf, roleTitle } from "./roles.ts";
 
 export interface Config {
   backendUrl: string;
@@ -225,7 +226,10 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     const body: any = await response.json().catch(() => null);
     // Most replies are wrapped as {success, data, error}; a few return the thing itself.
     const wrapped = body && typeof body === "object" && "success" in body;
-    return { status: response.status, data: wrapped ? body.data : body, code: body?.error?.code, message: body?.error?.message };
+    const data = wrapped ? body.data : body;
+    // Wherever the signed-in person is described, their roles are in words: a role without a description is not shown as its code.
+    if (response.status === 200 && path.endsWith("/workflows/auth/me") && data && Array.isArray(data.roles)) data.roleLabels = roleLabelsOf(data.roles, data.roleLabels);
+    return { status: response.status, data, code: body?.error?.code, message: body?.error?.message };
   }
 
   const toSession = (data: any, ends: number, tenant: string): Session => ({
@@ -344,9 +348,9 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   const belongs = (me: any) => (me.roles ?? []).some((r: string) => r.startsWith("STOCKLY_") || r === "ADMIN");
   const roleName = (me: any): string => {
     const names: string[] = me.roles ?? [];
-    const labels: string[] = me.roleLabels ?? names;
+    const labels: string[] = roleLabelsOf(names, me.roleLabels);
     const at = names.findIndex((r) => r.startsWith("STOCKLY_"));
-    if (at >= 0) return labels[at] ?? names[at];
+    if (at >= 0) return labels[at] ?? roleTitle(names[at]);
     return names.includes("ADMIN") ? "Administrator" : (labels[0] ?? "");
   };
 
