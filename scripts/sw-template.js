@@ -52,5 +52,17 @@ self.addEventListener("fetch", (event) => {
   let key = url.href;
   if (request.mode === "navigate" && key === self.registration.scope) key = urlOf("index.html");
   if (!WANTED.has(key)) return;
-  event.respondWith(caches.open(CACHE).then(async (cache) => (await cache.match(key, { ignoreVary: true })) ?? fetch(request)));
+  // A cache that cannot be opened or read must not turn into a page that cannot load: the network is the way out.
+  event.respondWith(
+    (async () => {
+      try {
+        const cache = await caches.open(CACHE);
+        const hit = await cache.match(key, { ignoreVary: true });
+        if (hit) return hit;
+      } catch {
+        // fall through to the network
+      }
+      return fetch(request);
+    })(),
+  );
 });
