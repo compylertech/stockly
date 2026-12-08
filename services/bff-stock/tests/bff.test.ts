@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createBff, type Config } from "../src/bff.ts";
 import { backendUrl } from "../src/backendUrl.ts";
-import { open, seal } from "../src/session.ts";
+import { cookie, open, seal } from "../src/session.ts";
 
 const secret = "test-secret-test-secret-test-secret";
 let server: Server;
@@ -1230,6 +1230,13 @@ describe("a session", () => {
     expect((await fetch(base + "/api/bff/me", { headers: { cookie: jar.slice(0, -4) + "AAAA" } })).status).toBe(401);
     const sealed = seal({ access: "a", refresh: "r", accessExpires: 0, ends: Date.now() + 1000, tenant: "hotel" }, secret);
     expect(open(sealed, "another-secret-another-secret-xx")).toBeNull();
+  });
+
+  it("shows a role kept as a code by an earlier sign-in in words", async () => {
+    const session = { access: "A1", refresh: "R1", accessExpires: Date.now() + 3_600_000, ends: Date.now() + 3_600_000, tenant: "depot", workspace: { code: "depot", name: "The Depot", template: "warehouse", role: "STOCKLY_RECV" } };
+    const jar = cookieOf(new Response(null, { headers: { "set-cookie": cookie(seal(session, secret), 3600, false) } }));
+    const listed = await (await fetch(base + "/api/bff/workspaces", { headers: { cookie: jar, origin: base } })).json();
+    expect(listed.workspaces[0].role).toBe("Receiving clerk");
   });
 
   it("is signed out at both ends", async () => {

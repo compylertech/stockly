@@ -7,7 +7,10 @@ import { randomBytes } from "node:crypto";
 import { backendUrl } from "../services/bff-stock/src/backendUrl.ts";
 import { createBff } from "../services/bff-stock/src/bff.ts";
 
-type Settings = Record<string, string | undefined> & { ASSETS: { fetch: (request: Request) => Promise<Response> } };
+type Settings = Record<string, string | undefined> & {
+  ASSETS: { fetch: (request: Request) => Promise<Response> };
+  SIGNIN_LIMITER?: { limit: (options: { key: string }) => Promise<{ success: boolean }> };
+};
 const settings = bindings as unknown as Settings;
 type Handler = { fetch: (request: Request, env: unknown, ctx: ExecutionContext) => Promise<Response> };
 
@@ -37,6 +40,11 @@ export default {
   async fetch(request: Request, _env: unknown, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname !== "/api/bff" && !url.pathname.startsWith("/api/bff/")) return settings.ASSETS.fetch(request);
+    // Anything that takes a password is slowed by caller, in every location at once, before it reaches the BFF.
+    if (request.method === "POST" && (url.pathname === "/api/bff/sign-in" || url.pathname === "/api/bff/password") && settings.SIGNIN_LIMITER) {
+      const { success } = await settings.SIGNIN_LIMITER.limit({ key: request.headers.get("cf-connecting-ip") ?? "unknown" });
+      if (!success) return Response.json({ code: "TOO_MANY_ATTEMPTS", message: "Too many attempts. Try again in a few minutes." }, { status: 429 });
+    }
     try {
       bff ??= start();
     } catch (error) {

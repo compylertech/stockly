@@ -24,6 +24,16 @@
     "NODE_ENV": "production"
   },
 
+  // Slows guessing at the sign-in: a caller may try 10 times a minute. Counts are kept per Cloudflare location, on top of the core API's
+  // own lock on a single account.
+  "ratelimits": [
+    {
+      "name": "SIGNIN_LIMITER",
+      "namespace_id": "1001",
+      "simple": { "limit": 10, "period": 60 }
+    }
+  ],
+
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

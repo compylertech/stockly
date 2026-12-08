@@ -420,9 +420,11 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   }
 
   /** The active workspace and the others the person can switch to. */
+  // A role kept in the cookie by an earlier sign-in may still be a code (STOCKLY_RECV): it is shown in words whenever it is read out.
+  const inWords = <W extends { role?: string }>(w: W): W => (w.role ? { ...w, role: roleTitle(w.role, w.role) } : w);
   const workspacesOf = (session: Session) => [
-    ...(session.workspace ? [{ ...session.workspace, active: true }] : []),
-    ...Object.values(session.others ?? {}).map(({ refresh: _refresh, ...w }) => ({ ...w, active: false })),
+    ...(session.workspace ? [{ ...inWords(session.workspace), active: true }] : []),
+    ...Object.values(session.others ?? {}).map(({ refresh: _refresh, ...w }) => ({ ...inWords(w), active: false })),
   ];
 
   async function workspaces(req: IncomingMessage) {
