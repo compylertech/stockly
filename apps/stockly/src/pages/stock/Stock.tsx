@@ -1,5 +1,5 @@
 import { Plus, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { MoveDialog } from "../../components/MoveDialog";
 import { Button, Empty, Input, Notice, Pager, Pill, Select, Tabs, Td, Th, usePaged } from "../../components/ui";
@@ -26,7 +26,7 @@ import {
 import { moveSign, stockRows } from "../../lib/inventory";
 import { useStore, useWs } from "../../lib/store";
 import { AppLayout } from "../../layouts/AppLayout";
-import { server } from "../../server/api";
+import { server, type PosItem } from "../../server/api";
 import { ItemDialog } from "./ItemDialog";
 import { ReverseDialog } from "./ReverseDialog";
 
@@ -52,14 +52,15 @@ export function Stock() {
 
   const [reversing, setReversing] = useState<Move | null>(null);
   // Which items the till sells, when this person may ask (null: unknown, so no flag is shown).
-  const [atPos, setAtPos] = useState<Set<string> | null>(null);
+  const [posRows, setPosRows] = useState<PosItem[] | null>(null);
+  const atPos = useMemo(() => (posRows ? new Set(posRows.filter((r) => r.selling).map((r) => r.itemId)) : null), [posRows]);
   const [posFilter, setPosFilter] = useState<"" | "yes" | "no">("");
   useEffect(() => {
     if (!s.cfg.remote) return;
     server
       .posItems()
-      .then((rows) => setAtPos(new Set(rows.filter((r) => r.selling).map((r) => r.itemId))))
-      .catch(() => setAtPos(null));
+      .then((rows) => setPosRows(Array.isArray(rows) ? rows : null))
+      .catch(() => setPosRows(null));
     // Reload after an edit, which can change what is on sale.
   }, [s.cfg.remote, editing]);
 
@@ -436,7 +437,7 @@ export function Stock() {
       </div>
       {moving && <MoveDialog itemId={moving.item} type={moving.type} onClose={() => setMoving(null)} />}
       {reversing && <ReverseDialog move={reversing} onClose={() => setReversing(null)} />}
-      {editing && <ItemDialog item={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
+      {editing && <ItemDialog item={editing === "new" ? undefined : editing} pos={posRows} onClose={() => setEditing(null)} />}
     </AppLayout>
   );
 }

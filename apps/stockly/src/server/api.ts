@@ -366,6 +366,14 @@ export interface Line {
   reason: string;
 }
 
+/** A stock item as the till's retail list has it. */
+export interface PosItem {
+  itemId: string;
+  sku: string;
+  selling: boolean;
+  price: number | null;
+}
+
 export class ServerError extends Error {
   code: string;
   constructor(code: string, message: string) {
@@ -487,7 +495,9 @@ export const server = {
   addItem: (item: ItemFields & { sku: string }) => call<{ saved: boolean }>("items", item),
   changeItem: (item: ItemFields & { id: string }) => call<{ saved: boolean }>("item-update", item),
   /** Which stock items are on sale at the till. Only people who manage the POS may ask. */
-  posItems: () => call<{ itemId: string; selling: boolean }[]>("pos/retail"),
+  posItems: () => call<PosItem[]>("pos/retail"),
+  /** Puts a stock item on sale at the till at a price, or takes it off. */
+  setPos: (itemId: string, selling: boolean, price: number | null) => call<{ done: boolean }>("pos/retail", { itemId, selling, price }),
   setUp: (setup: WorkspaceSetup) => call<{ setUp: boolean }>("workspace-setup", setup),
   equipment: (action: string, change: unknown) => call<{ done: boolean }>("equipment/" + action, change),
   linen: (action: string, change: unknown) => call<{ done: boolean }>("linen/" + action, change),

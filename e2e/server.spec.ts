@@ -1592,8 +1592,14 @@ test("an item's unit can change, but not between a measured and a counted unit o
     const me = { userId: "u1", email: "admin@example.invalid", name: "Test Admin", roles: ["ADMIN"], permissions: ADMIN, departmentName: null };
     if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
     if (path === "sign-in") return reply(200, me);
-    if (path === "pos/retail") return reply(200, [{ itemId: "w", selling: true }, { itemId: "i", selling: false }]);
+    if (path === "pos/retail" && !body)
+      return reply(200, [
+        { itemId: "w", sku: "BAR-WAT", selling: true, price: 5 },
+        { itemId: "i", sku: "KIT-RICE", selling: false, price: null },
+        ...(sent.some((x) => x.path === "items") ? [{ itemId: "n", sku: "BAR-JUI", selling: false, price: null }] : []),
+      ]);
     if (body) sent.push({ path, ...body });
+    if (path === "pos/retail") return reply(200, { done: true });
     if (path === "item-update") return reply(200, { saved: true });
     return reply(200, {
       organisation: "lodge",
@@ -1639,4 +1645,34 @@ test("an item's unit can change, but not between a measured and a counted unit o
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(dialog).toBeHidden();
   expect(sent.at(-1)).toMatchObject({ path: "item-update", id: "i", unit: "L", factor: 1000 });
+
+  // The item dialog also says whether the till sells it. A price is needed to sell; selling saves with the item.
+  await page.getByRole("button", { name: "Edit Rice" }).click();
+  await expect(dialog.getByLabel("Sell at the POS")).not.toBeChecked();
+  await dialog.getByLabel("Sell at the POS").check();
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Give it a price to sell it at the POS.");
+  await dialog.getByLabel(/^Price/).fill("12.5");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toEqual({ path: "pos/retail", itemId: "i", selling: true, price: 12.5 });
+  // Water is on sale already: unchecking takes it off.
+  await page.getByRole("button", { name: "Edit Water" }).click();
+  await expect(dialog.getByLabel("Sell at the POS")).toBeChecked();
+  await expect(dialog.getByLabel(/^Price/)).toHaveValue("5");
+  await dialog.getByLabel("Sell at the POS").uncheck();
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toEqual({ path: "pos/retail", itemId: "w", selling: false, price: 5 });
+
+  // A new item is put on sale in the same step; the till's list is asked for its id.
+  await page.getByRole("button", { name: "Add item" }).first().click();
+  await dialog.getByLabel("Name").fill("Juice");
+  await dialog.getByLabel("SKU").fill("bar-jui");
+  await dialog.getByLabel("Unit", { exact: true }).selectOption("bottle");
+  await dialog.getByLabel("Sell at the POS").check();
+  await dialog.getByLabel(/^Price/).fill("3");
+  await dialog.getByRole("button", { name: "Add item" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toEqual({ path: "pos/retail", itemId: "n", selling: true, price: 3 });
 });

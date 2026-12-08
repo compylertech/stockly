@@ -2,9 +2,10 @@ import { useState } from "react";
 import { Button, Checkbox, Dialog, Field, FormError, Input, Select } from "../../components/ui";
 import { type Item } from "../../lib/domain";
 import { useWs } from "../../lib/store";
+import { server, type PosItem } from "../../server/api";
 
 /** Add or edit a catalogue item. SKU and expiry tracking are fixed once created; the unit can change (see updateItem for which). */
-export function ItemDialog({ item, onClose }: { item?: Item; onClose: () => void }) {
+export function ItemDialog({ item, pos, onClose }: { item?: Item; /** The till's list of stock items; null when this person can't see it. */ pos?: PosItem[] | null; onClose: () => void }) {
   const { s, a, toast } = useWs();
   const [form, setForm] = useState({
     name: item?.name ?? "",
@@ -16,6 +17,10 @@ export function ItemDialog({ item, onClose }: { item?: Item; onClose: () => void
     reorder: String(item?.reorder ?? 0),
     exp: item?.exp ?? false,
   });
+  // Whether the till sells it, and at what price. Offered only to people who manage the till.
+  const current = item ? pos?.find((p) => p.itemId === item.id) : undefined;
+  const [sell, setSell] = useState(!!current?.selling);
+  const [price, setPrice] = useState(current?.price != null ? String(current.price) : "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<typeof form>) => {
@@ -32,11 +37,24 @@ export function ItemDialog({ item, onClose }: { item?: Item; onClose: () => void
           if (busy) return;
           setBusy(true);
           const { name, dept, home, unit } = form;
+          const amount = Math.round((+price || 0) * 100) / 100;
+          if (pos && sell && !(amount > 0)) return setBusy(false), setError("Give it a price to sell it at the POS.");
           const numbers = { reorder: Math.max(0, +form.reorder || 0), cost: Math.max(0, +form.cost || 0) };
           // The demo answers at once; the server's answer is waited for.
           const result = await (item ? a.updateItem(item.id, { name, dept, home, ...(unit !== item.unit && { unit }), ...numbers }) : a.addItem({ ...form, ...numbers }));
           setBusy(false);
           if (!result.ok) return setError(result.msg);
+          // The item is saved; now whether the till sells it. A new item is found again by its SKU.
+          const changed = !!pos && (item ? sell !== !!current?.selling || (sell && amount !== (current?.price ?? 0)) : sell);
+          if (changed) {
+            try {
+              const id = item?.id ?? (await server.posItems()).find((p) => p.sku.toUpperCase() === form.sku.trim().toUpperCase())?.itemId;
+              if (!id) throw new Error("It wasn't found in the till's list yet.");
+              await server.setPos(id, sell, sell ? amount : (current?.price ?? null));
+            } catch (e) {
+              return setError(`Saved, but the POS setting wasn't: ${(e as Error).message}`);
+            }
+          }
           toast(result.msg);
           onClose();
         }}
@@ -86,6 +104,23 @@ export function ItemDialog({ item, onClose }: { item?: Item; onClose: () => void
             <Checkbox checked={form.exp} disabled={!!item} onChange={(e) => set({ exp: e.target.checked })} />
             Track expiry dates
           </label>
+        )}
+        {pos && (
+          <fieldset className="rounded-lg border border-border p-3">
+            <legend className="px-1 text-sm font-medium">At the POS</legend>
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={sell} onChange={(e) => (setSell(e.target.checked), setError(""))} />
+                Sell at the POS
+              </label>
+              {sell && (
+                <Field label={`Price (${s.cfg.currency})`} htmlFor="item-pos-price">
+                  <Input id="item-pos-price" type="number" min="0" step="0.01" className="w-32" value={price} onChange={(e) => (setPrice(e.target.value), setError(""))} />
+                </Field>
+              )}
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">Off, it is stock only and the till never shows it. One sale takes one {form.unit} out of stock.</p>
+          </fieldset>
         )}
         <FormError>{error}</FormError>
         <div className="flex justify-end gap-2">
