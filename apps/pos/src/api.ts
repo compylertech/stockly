@@ -353,36 +353,8 @@ export interface Shift {
   discountLimit?: number;
 }
 
-export interface TaxRate {
-  id: string;
-  code: string;
-  name: string;
-  taxType: string;
-  country: string;
-  rate: number;
-  compound: boolean;
-  priority: number;
-  effectiveFrom: string;
-  effectiveTo: string | null;
-  status: "ACTIVE" | "INACTIVE" | "PENDING" | "EXPIRED";
-}
-export interface TaxRateInput {
-  id?: string;
-  name: string;
-  rate: number;
-  compound: boolean;
-  priority: number;
-  effectiveFrom: string;
-  effectiveTo: string | null;
-  status: "ACTIVE" | "INACTIVE";
-}
-export interface TaxGroupFull {
-  id: string;
-  code: string;
-  name: string;
-  active: boolean;
-  rates: { id: string; name: string }[];
-}
+import type { TaxGroupFull, TaxRate, TaxRateInput } from "@stockly/ui";
+export type { TaxGroupFull, TaxRate, TaxRateInput };
 
 export class PosError extends Error {
   constructor(
@@ -441,6 +413,7 @@ export const pos = {
   stores: () => call<Store[]>("pos/stores"),
   tillTaxes: () => call<TillTax[]>("pos/tax/tills"),
   setTillTax: (id: string, group: string | null) => call<{ done: boolean }>("pos/tax/till", { id, group }),
+  changeTill: (id: string, details: { name?: string; active?: boolean }) => call<{ done: boolean }>("pos/till-change", { id, ...details }),
   setTillStore: (id: string, storeId: string | null) => call<{ done: boolean }>("pos/till-store", { id, storeId }),
   salesSearch: (q: { day?: string; zone?: string; till?: string; method?: string; q?: string; page?: number }) =>
     call<SalesPage>("pos/sales/search?" + new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])).toString()),

@@ -171,8 +171,12 @@ test("retail items filter by what is on sale and department, and page ten at a t
   await page.getByRole("button", { name: "On sale (4)" }).click();
   await expect(page.getByRole("listitem")).toHaveCount(4);
   await page.getByRole("button", { name: "All (23)" }).click();
-  await page.getByLabel("Department").selectOption("Bar");
-  await expect(page.getByText(/of 11 items|Showing 1–10 of 11/)).toBeVisible();
+  await page.getByLabel("Category").selectOption("Bar");
+  await expect(page.getByText("Showing 1–10 of 11 items")).toBeVisible();
+  await expect(page.getByText("Page 1 of 2")).toBeVisible();
+  await page.getByLabel("Items per page").selectOption("25");
+  await expect(page.getByText("Showing 1–11 of 11 items")).toBeVisible();
+  await expect(page.getByText("Page 1 of 1")).toBeVisible();
 });
 
 test("each till can follow the workspace's tax, use its own group, or charge none", async ({ page }) => {
@@ -217,4 +221,39 @@ test("with no shift open, a free till in the Tills panel offers to open a shift 
   await panel.getByRole("button", { name: "Open shift" }).click();
   const dialog = page.getByRole("dialog", { name: "Open a shift" });
   await expect(dialog.getByRole("radio", { name: /Pool bar/ })).toBeChecked();
+});
+
+test("a manager edits a till: its name, store, tax and whether it is in use; a till with a shift open cannot be taken out of use", async ({ page }) => {
+  const calls: { path: string; body: any }[] = [];
+  const tills = [
+    { id: "t1", name: "Bar till", active: true, openBy: "Grace Manager", store: null, storeId: null },
+    { id: "t2", name: "Pool bar", active: true, openBy: null, store: null, storeId: null },
+  ];
+  await serve(page, (path, body) => {
+    if (path === "pos/menu" || path === "pos/cashiers" || path === "pos/shifts") return [];
+    if (path === "pos/tills") return tills;
+    if (path === "pos/stores") return [{ id: "00000000-0000-4000-8000-000000000001", name: "Main bar" }];
+    if (path === "pos/tax") return { group: "GH", groups: [{ code: "GH", name: "Ghana VAT and levies", taxes: [] }] };
+    if (path === "pos/tax/tills") return tills.map((t) => ({ tillId: t.id, name: t.name, group: "GH", own: false }));
+    if (path === "pos/till-change" || path === "pos/till-store" || path === "pos/tax/till") return calls.push({ path, body }), { done: true };
+    return undefined;
+  });
+  await page.goto("/#/pos/shifts");
+  await page.getByRole("button", { name: "Edit Pool bar" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit Pool bar" });
+  await expect(dialog.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await dialog.getByLabel("Name").fill("Poolside bar");
+  await dialog.getByLabel("Sells from").selectOption({ label: "Main bar" });
+  await dialog.getByLabel("Tax").selectOption("NONE");
+  await dialog.getByRole("checkbox", { name: /In use/ }).uncheck();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect.poll(() => calls.map((c) => c.path)).toEqual(["pos/till-change", "pos/till-store", "pos/tax/till"]);
+  expect(calls[0].body).toEqual({ id: "t2", name: "Poolside bar", active: false });
+  expect(calls[1].body).toEqual({ id: "t2", storeId: "00000000-0000-4000-8000-000000000001" });
+  expect(calls[2].body).toEqual({ id: "t2", group: "NONE" });
+
+  // A till with a shift open stays in use.
+  await page.getByRole("button", { name: "Edit Bar till" }).click();
+  await expect(page.getByRole("dialog", { name: "Edit Bar till" }).getByRole("checkbox", { name: /In use/ })).toBeDisabled();
 });

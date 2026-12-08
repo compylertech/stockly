@@ -1530,3 +1530,54 @@ test("someone who isn't an administrator is told so on the Payments tab", async 
   await page.getByRole("tab", { name: "Payments" }).click();
   await expect(page.getByText("Only a system administrator can see or change the payment keys.")).toBeVisible();
 });
+
+test("the Tax tab of the workspace settings sets up Ghana's taxes once, makes the group the default, and lets rates and groups be edited", async ({ page }) => {
+  const sent: { path: string; body: any }[] = [];
+  let rates: any[] = [];
+  let groups: any[] = [];
+  let chosen: string | null = null;
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const me = { userId: "u1", email: "a@example.invalid", name: "Ama Admin", roles: ["STOCKLY_BOSS"], permissions: ["AUTH_USER_WRITE", "HR_EMPLOYMENT_WRITE", "INVENTORY_LOCATION_ADMIN"], departmentName: null };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (path === "staff") return reply(200, { roles: [], people: [], others: [] });
+    if (path === "pos/tax" && !body) return reply(200, { group: chosen, groups: groups.map((g) => ({ code: g.code, name: g.name, taxes: g.rates.map((r: any) => ({ name: r.name, rate: 0, compound: false })) })) });
+    if (path === "pos/tax") return sent.push({ path, body }), (chosen = body!.group), reply(200, { done: true });
+    if (path === "pos/tax/rates") return reply(200, rates);
+    if (path === "pos/tax/groups") return reply(200, groups);
+    if (path === "pos/tax/rate") {
+      sent.push({ path, body });
+      rates = [...rates, { id: "r" + (rates.length + 1), code: "C" + rates.length, taxType: "SALES_TAX", country: "GH", effectiveTo: null, status: "ACTIVE", ...body }];
+      return reply(200, { done: true });
+    }
+    if (path === "pos/tax/group") {
+      sent.push({ path, body });
+      groups = [...groups, { id: "g1", code: "GH-LEVIES-VAT", name: body!.name, active: true, rates: body!.rateIds.map((id: string) => ({ id, name: rates.find((r) => r.id === id).name })) }];
+      return reply(200, { done: true });
+    }
+    return reply(200, { organisation: "elysium", settings: { name: "Elysium Test", short: "ET", template: "hospitality" }, me, departments: [], locations: [], stocks: [], items: [], movements: [], waiting: [], mine: [] });
+  });
+  await page.goto("/");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Tax" }).click();
+
+  await expect(page.getByText(/There are no tax groups yet/)).toBeVisible();
+  await page.getByRole("button", { name: "Set up Ghana's taxes" }).click();
+  await expect(page.getByText("“Ghana VAT and levies” is set up.")).toBeVisible();
+  expect(sent.filter((x) => x.path === "pos/tax/rate").map((x) => [x.body.name, x.body.rate, x.body.compound, x.body.priority])).toEqual([
+    ["NHIL", 2.5, false, 1],
+    ["GETFund Levy", 2.5, false, 2],
+    ["VAT", 15, true, 3],
+  ]);
+  expect(sent.find((x) => x.path === "pos/tax/group")!.body).toMatchObject({ name: "Ghana VAT and levies", rateIds: ["r1", "r2", "r3"] });
+  // It is the default now, and the button is gone so it cannot be done twice.
+  expect(sent.at(-1)).toEqual({ path: "pos/tax", body: { group: "GH-LEVIES-VAT" } });
+  await expect(page.getByLabel("Tax group")).toHaveValue("GH-LEVIES-VAT");
+  await expect(page.getByRole("button", { name: "Set up Ghana's taxes" })).toHaveCount(0);
+  await expect(page.getByRole("listitem", { name: "VAT" })).toContainText("15%");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});

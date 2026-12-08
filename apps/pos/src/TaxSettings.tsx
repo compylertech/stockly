@@ -1,7 +1,8 @@
+import { Loader } from "@stockly/ui";
 import { useCallback, useEffect, useState } from "react";
 import { PosError, pos, type TaxChoice, type TaxReport, type TillTax } from "./api";
 import { money } from "./ShiftGate";
-import { TaxRates } from "./TaxRates";
+import { TaxRates } from "@stockly/ui";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -109,7 +110,7 @@ export function TaxSettings({ canEditRates }: { canEditRates: boolean }) {
       <section aria-label="Tax per till" className="card-elevated space-y-3 p-4">
         <h2 className="font-display text-xl">Tax per till</h2>
         <p className="text-sm text-muted-foreground">Each till can follow the workspace group above, use its own, or charge no tax, such as a till for a tax-free shop.</p>
-        {!tills && <p className="text-sm text-muted-foreground">Loading tills…</p>}
+        {!tills && <Loader compact label="Loading tills…" />}
         {tills && !tills.length && <p className="text-sm text-muted-foreground">There are no tills yet.</p>}
         <ul className="divide-y divide-border">
           {(tills ?? []).map((t) => (
@@ -162,7 +163,7 @@ export function TaxSettings({ canEditRates }: { canEditRates: boolean }) {
         )}
       </section>
 
-      {canEditRates && <TaxRates onChanged={() => void load()} />}
+      {canEditRates && <TaxRates api={pos} onChanged={() => void load()} />}
 
       <section aria-label="Tax report" className="card-elevated space-y-3 p-4">
         <h2 className="font-display text-xl">Tax collected</h2>

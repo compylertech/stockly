@@ -1,5 +1,42 @@
 import { useCallback, useEffect, useState } from "react";
-import { PosError, pos, type TaxGroupFull, type TaxRate } from "./api";
+export interface TaxRate {
+  id: string;
+  code: string;
+  name: string;
+  taxType: string;
+  country: string;
+  rate: number;
+  compound: boolean;
+  priority: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  status: "ACTIVE" | "INACTIVE" | "PENDING" | "EXPIRED";
+}
+export interface TaxRateInput {
+  id?: string;
+  name: string;
+  rate: number;
+  compound: boolean;
+  priority: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  status: "ACTIVE" | "INACTIVE";
+}
+export interface TaxGroupFull {
+  id: string;
+  code: string;
+  name: string;
+  active: boolean;
+  rates: { id: string; name: string }[];
+}
+/** What the tax screen needs from whichever app shows it. */
+export interface TaxApi {
+  taxRates: () => Promise<TaxRate[]>;
+  saveTaxRate: (rate: TaxRateInput) => Promise<unknown>;
+  taxGroups: () => Promise<TaxGroupFull[]>;
+  saveTaxGroup: (group: { id?: string; name?: string; rateIds: string[] }) => Promise<unknown>;
+}
+
 
 const today = () => new Date().toISOString().slice(0, 10);
 const field = "mt-1 h-10 rounded-md border border-border bg-white px-3 text-sm";
@@ -9,7 +46,7 @@ const field = "mt-1 h-10 rounded-md border border-border bg-white px-3 text-sm";
 const nameTaken = (rates: TaxRate[], name: string, except?: string) =>
   rates.some((r) => r.id !== except && r.name.trim().toLowerCase() === name.trim().toLowerCase());
 
-export function TaxRates({ onChanged }: { onChanged: () => void }) {
+export function TaxRates({ api, onChanged }: { api: TaxApi; onChanged: () => void }) {
   const [rates, setRates] = useState<TaxRate[] | null>(null);
   const [groups, setGroups] = useState<TaxGroupFull[] | null>(null);
   const [editing, setEditing] = useState<TaxRate | "new" | null>(null);
@@ -18,11 +55,11 @@ export function TaxRates({ onChanged }: { onChanged: () => void }) {
 
   const load = useCallback(async () => {
     try {
-      const [r, g] = await Promise.all([pos.taxRates(), pos.taxGroups()]);
+      const [r, g] = await Promise.all([api.taxRates(), api.taxGroups()]);
       setRates(r);
       setGroups(g);
     } catch (e) {
-      setError((e as PosError).message);
+      setError((e as { message: string }).message);
     }
   }, []);
   useEffect(() => void load(), [load]);
@@ -33,7 +70,7 @@ export function TaxRates({ onChanged }: { onChanged: () => void }) {
     await load();
     onChanged();
   };
-  const fail = (e: unknown) => (setSaved(""), setError((e as PosError).message));
+  const fail = (e: unknown) => (setSaved(""), setError((e as { message: string }).message));
 
   return (
     <section aria-label="Tax rates and groups" className="card-elevated space-y-5 p-4">
@@ -82,6 +119,7 @@ export function TaxRates({ onChanged }: { onChanged: () => void }) {
         </ul>
         {editing && (
           <RateForm
+            api={api}
             rates={rates ?? []}
             rate={editing === "new" ? null : editing}
             onCancel={() => setEditing(null)}
@@ -95,21 +133,23 @@ export function TaxRates({ onChanged }: { onChanged: () => void }) {
         <h3 className="font-medium">Groups</h3>
         {groups && !groups.length && <p className="text-sm text-muted-foreground">No groups yet. Make one from the rates above.</p>}
         {(groups ?? []).map((g) => (
-          <GroupRow key={g.id} group={g} rates={rates ?? []} onSaved={(m) => void done(m)} onFail={fail} />
+          <GroupRow key={g.id} api={api} group={g} rates={rates ?? []} onSaved={(m) => void done(m)} onFail={fail} />
         ))}
-        <NewGroup rates={rates ?? []} onSaved={(m) => void done(m)} onFail={fail} />
+        <NewGroup api={api} rates={rates ?? []} onSaved={(m) => void done(m)} onFail={fail} />
       </div>
     </section>
   );
 }
 
 function RateForm({
+  api,
   rates,
   rate,
   onCancel,
   onSaved,
   onFail,
 }: {
+  api: TaxApi;
   rates: TaxRate[];
   rate: TaxRate | null;
   onCancel: () => void;
@@ -140,7 +180,7 @@ function RateForm({
       onSubmit={async (e) => {
         e.preventDefault();
         try {
-          await pos.saveTaxRate({
+          await api.saveTaxRate({
             ...(rate && { id: rate.id }),
             name: name.trim(),
             rate: Number(percent),
@@ -236,11 +276,13 @@ function RatePicker({ rates, chosen, onChange }: { rates: TaxRate[]; chosen: Set
 }
 
 function GroupRow({
+  api,
   group,
   rates,
   onSaved,
   onFail,
 }: {
+  api: TaxApi;
   group: TaxGroupFull;
   rates: TaxRate[];
   onSaved: (message: string) => void;
@@ -261,7 +303,7 @@ function GroupRow({
           type="button"
           disabled={!chosen.size}
           onClick={() =>
-            pos
+            api
               .saveTaxGroup({ id: group.id, rateIds: [...chosen] })
               .then(() => onSaved(`${group.name} saved.`))
               .catch(onFail)
@@ -275,7 +317,7 @@ function GroupRow({
   );
 }
 
-function NewGroup({ rates, onSaved, onFail }: { rates: TaxRate[]; onSaved: (message: string) => void; onFail: (e: unknown) => void }) {
+function NewGroup({ api, rates, onSaved, onFail }: { api: TaxApi; rates: TaxRate[]; onSaved: (message: string) => void; onFail: (e: unknown) => void }) {
   const [name, setName] = useState("");
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   return (
@@ -285,7 +327,7 @@ function NewGroup({ rates, onSaved, onFail }: { rates: TaxRate[]; onSaved: (mess
       onSubmit={async (e) => {
         e.preventDefault();
         try {
-          await pos.saveTaxGroup({ name: name.trim(), rateIds: [...chosen] });
+          await api.saveTaxGroup({ name: name.trim(), rateIds: [...chosen] });
           onSaved(`${name.trim()} added.`);
           setName("");
           setChosen(new Set());

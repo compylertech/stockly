@@ -1,4 +1,5 @@
 // Calls to Stockly's BFF. The sign-in itself lives in a cookie this code cannot read.
+import type { TaxGroupFull, TaxRate, TaxRateInput } from "@stockly/ui";
 
 export interface Me {
   userId: string;
@@ -432,7 +433,19 @@ export interface PaystackSetup {
   webhookUrl: string;
 }
 
+/** The tax groups a till can use, and which the workspace uses by default (null: none, prices are final). */
+export interface TaxChoice {
+  group: string | null;
+  groups: { code: string; name: string; taxes: { name: string; rate: number; compound: boolean }[] }[];
+}
+
 export const server = {
+  taxChoice: () => call<TaxChoice>("pos/tax"),
+  setTax: (group: string | null) => call<{ done: boolean }>("pos/tax", { group }),
+  taxRates: () => call<TaxRate[]>("pos/tax/rates"),
+  saveTaxRate: (rate: TaxRateInput) => call<{ done: boolean }>("pos/tax/rate", rate),
+  taxGroups: () => call<TaxGroupFull[]>("pos/tax/groups"),
+  saveTaxGroup: (group: { id?: string; name?: string; rateIds: string[] }) => call<{ done: boolean }>("pos/tax/group", group),
   paystack: () => call<PaystackSetup>("payments"),
   paystackAction: (action: "save" | "activate" | "test" | "deactivate" | "remove", change: Record<string, unknown>) =>
     call<PaystackSetup & { ok?: boolean; message?: string }>("payments/" + action, change),

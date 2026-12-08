@@ -1,3 +1,4 @@
+import { Loader } from "@stockly/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PosError, pos, type Floor, type FloorTable, type TabChip, type TabDetail, type TableState } from "./api";
 import { EditFloor } from "./EditFloor";
@@ -99,7 +100,7 @@ export function Tables({ manager, online }: { manager: boolean; online: boolean 
           {error}
         </p>
       )}
-      {!floor && !error && <p role="status" className="text-sm text-muted-foreground">Loading the floor…</p>}
+      {!floor && !error && <Loader label="Loading the floor…" />}
 
       {floor && !floor.areas.length && (
         <div className="rounded-2xl border border-border bg-white p-8 text-center">

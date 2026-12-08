@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { PosError, pos, type RetailItem } from "./api";
 import { Loader } from "@stockly/ui";
 
-const PAGE = 10;
+const SIZES = [10, 25, 50];
+const NONE = "Uncategorised";
+/** The group an item is filed under: its department, as the stock list has it. */
+const categoryOf = (i: RetailItem) => i.department || NONE;
 
 /** Which stock items are sold at the till as they are, and at what price. For managers. */
 export function Retail() {
@@ -13,6 +16,7 @@ export function Retail() {
   const [show, setShow] = useState<"all" | "on" | "off">("all");
   const [dept, setDept] = useState("");
   const [page, setPage] = useState(0);
+  const [size, setSize] = useState(10);
   const [prices, setPrices] = useState<Record<string, string>>({});
 
   const load = useCallback(
@@ -31,13 +35,19 @@ export function Retail() {
     return (items ?? [])
       .filter((i) => !words || `${i.name} ${i.sku}`.toLowerCase().includes(words))
       .filter((i) => (show === "all" ? true : show === "on" ? i.selling : !i.selling))
-      .filter((i) => !dept || i.department === dept)
+      .filter((i) => !dept || categoryOf(i) === dept)
       .sort((a, b) => Number(b.selling) - Number(a.selling) || a.name.localeCompare(b.name));
   }, [items, query, show, dept]);
-  const departments = useMemo(() => [...new Set((items ?? []).map((i) => i.department).filter((d): d is string => !!d))].sort(), [items]);
+  // Every category with how many items it holds; Uncategorised last.
+  const categories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const i of items ?? []) counts.set(categoryOf(i), (counts.get(categoryOf(i)) ?? 0) + 1);
+    return [...counts.entries()].sort(([a], [b]) => (a === NONE ? 1 : b === NONE ? -1 : a.localeCompare(b)));
+  }, [items]);
   const onCount = (items ?? []).filter((i) => i.selling).length;
-  const last = Math.max(0, Math.ceil(shown.length / PAGE) - 1);
-  const visible = shown.slice(Math.min(page, last) * PAGE, Math.min(page, last) * PAGE + PAGE);
+  const last = Math.max(0, Math.ceil(shown.length / size) - 1);
+  const at = Math.min(page, last);
+  const visible = shown.slice(at * size, at * size + size);
 
   const save = async (item: RetailItem, selling: boolean) => {
     setError("");
@@ -88,16 +98,14 @@ export function Retail() {
             </button>
           ))}
         </div>
-        {departments.length > 0 && (
-          <select aria-label="Department" className="h-10 rounded-md border border-border bg-white px-2 text-sm" value={dept} onChange={(e) => (setDept(e.target.value), setPage(0))}>
-            <option value="">All departments</option>
-            {departments.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
-        )}
+        <select aria-label="Category" className="h-10 rounded-md border border-border bg-white px-2 text-sm" value={dept} onChange={(e) => (setDept(e.target.value), setPage(0))}>
+          <option value="">All categories</option>
+          {categories.map(([name, count]) => (
+            <option key={name} value={name}>
+              {name} ({count})
+            </option>
+          ))}
+        </select>
       </div>
       {saved && (
         <p role="status" className="text-sm">
@@ -157,20 +165,33 @@ export function Retail() {
           );
         })}
       </ul>
-      {shown.length > PAGE && (
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
+      {shown.length > 0 && (
+        <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
           <span>
-            Showing {Math.min(page, last) * PAGE + 1}–{Math.min(shown.length, Math.min(page, last) * PAGE + PAGE)} of {shown.length} items
+            Showing {at * size + 1}–{Math.min(shown.length, at * size + size)} of {shown.length} item{shown.length === 1 ? "" : "s"}
           </span>
-          <span className="flex gap-2">
-            <button type="button" disabled={page <= 0} onClick={() => setPage(page - 1)} className="h-9 rounded-lg border border-border px-3 text-sm disabled:opacity-40">
+          <span className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1">
+              Per page
+              <select aria-label="Items per page" className="h-9 rounded-lg border border-border bg-white px-2 text-sm" value={size} onChange={(e) => (setSize(Number(e.target.value)), setPage(0))}>
+                {SIZES.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" disabled={at <= 0} onClick={() => setPage(at - 1)} className="h-9 rounded-lg border border-border px-3 text-sm disabled:opacity-40">
               Previous
             </button>
-            <button type="button" disabled={page >= last} onClick={() => setPage(page + 1)} className="h-9 rounded-lg border border-border px-3 text-sm disabled:opacity-40">
+            <span aria-live="polite" className="px-1 text-sm">
+              Page {at + 1} of {last + 1}
+            </span>
+            <button type="button" disabled={at >= last} onClick={() => setPage(at + 1)} className="h-9 rounded-lg border border-border px-3 text-sm disabled:opacity-40">
               Next
             </button>
           </span>
-        </div>
+        </nav>
       )}
     </section>
   );

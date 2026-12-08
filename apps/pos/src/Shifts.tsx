@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { PosError, pos, type Shift, type Store, type Till } from "./api";
 import { Loader } from "@stockly/ui";
+import { EditTillModal } from "./EditTillModal";
 import { CloseShiftModal } from "./CloseShiftModal";
 import { TakeOverModal } from "./TakeOverModal";
 import { ShiftSummary, money } from "./ShiftGate";
@@ -17,6 +18,7 @@ export function Shifts({ manager, ownShiftId, onTaken, onOpenShift }: { manager:
   const [stores, setStores] = useState<Store[]>([]);
   const [storeId, setStoreId] = useState("");
   const [filter, setFilter] = useState("");
+  const [editing, setEditing] = useState<Till | null>(null);
   const load = useCallback(
     () =>
       pos
@@ -167,7 +169,7 @@ export function Shifts({ manager, ownShiftId, onTaken, onOpenShift }: { manager:
         {!tills && <Loader compact label="Loading tills…" />}
         {tills && !tills.length && <p className="mt-2 text-sm text-muted-foreground">No tills yet.</p>}
         <ul className="mt-2 divide-y divide-border text-sm">
-          {(tills ?? []).filter((t) => t.active).map((t) => (
+          {(tills ?? []).filter((t) => t.active || manager).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name)).map((t) => (
             <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <span>
                 <span className="font-medium">{t.name}</span>
@@ -175,9 +177,14 @@ export function Shifts({ manager, ownShiftId, onTaken, onOpenShift }: { manager:
               </span>
               <span className="flex items-center gap-2">
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${t.openBy ? "bg-[#ECFDF3] text-[#067647]" : "bg-secondary text-muted-foreground"}`}>
-                  {t.openBy ? `Open · ${t.openBy}` : "Free"}
+                  {!t.active ? "Not in use" : t.openBy ? `Open · ${t.openBy}` : "Free"}
                 </span>
-                {!t.openBy && !ownShiftId && onOpenShift && (
+                {manager && (
+                  <button type="button" aria-label={`Edit ${t.name}`} onClick={() => setEditing(t)} className="h-9 rounded-md border border-border bg-white px-3 text-sm">
+                    Edit
+                  </button>
+                )}
+                {t.active && !t.openBy && !ownShiftId && onOpenShift && (
                   <button type="button" onClick={() => onOpenShift(t.id)} className="h-9 rounded-md border border-primary bg-white px-3 text-sm font-medium text-primary">
                     Open shift
                   </button>
@@ -187,6 +194,14 @@ export function Shifts({ manager, ownShiftId, onTaken, onOpenShift }: { manager:
           ))}
         </ul>
       </div>
+      {editing && (
+        <EditTillModal
+          till={editing}
+          stores={stores}
+          onClose={() => setEditing(null)}
+          onSaved={(message) => (setEditing(null), setAdded(message), loadTills())}
+        />
+      )}
     </section>
   );
 }

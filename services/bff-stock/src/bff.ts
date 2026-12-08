@@ -57,6 +57,8 @@ const CHANGE_REFUSALS = [
   "TOO_MANY",
   "NO_SHIFT",
   "TILL_EXISTS",
+  "TILL_IN_USE",
+  "NAME_REQUIRED",
   "TILL_NOT_FOUND",
   "SHIFT_OPEN",
   "TILL_BUSY",
@@ -1225,6 +1227,16 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     await asUser(req, res, `${POS}/tills/${id}/store`, { storeId }, "PUT");
     return { done: true };
   }
+  /** A till's own details: its name, and whether it is in use. */
+  async function tillChange(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { id, name, active } = (await body(req)) ?? {};
+    if (!UUID.test(id) || (name === undefined && active === undefined)) throw unreadable();
+    if (name !== undefined && !text(name, 60)) throw unreadable();
+    if (active !== undefined && typeof active !== "boolean") throw unreadable();
+    await asUser(req, res, `${POS}/tills/${id}`, { ...(name !== undefined && { name: name.trim() }), ...(active !== undefined && { active }) }, "PUT");
+    return { done: true };
+  }
   async function tillTax(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
     const { id, group = null } = (await body(req)) ?? {};
@@ -1566,6 +1578,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/pos/tills": (req, res) => asUser(req, res, POS + "/tills"),
     "GET /api/bff/pos/stores": (req, res) => asUser(req, res, POS + "/stores"),
     "POST /api/bff/pos/till-store": tillStore,
+    "POST /api/bff/pos/till-change": tillChange,
     "GET /api/bff/pos/tax/tills": (req, res) => asUser(req, res, POS + "/tax/tills"),
     "POST /api/bff/pos/tax/till": tillTax,
     "GET /api/bff/pos/sales/search": salesSearch,

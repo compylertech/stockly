@@ -1,3 +1,4 @@
+import { Loader } from "@stockly/ui";
 import { Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PosError, pos, type Bill, type MenuItem, type Me, type TabChip, type TabDetail, type TabLine } from "./api";
@@ -105,7 +106,7 @@ export function TabScreen({ id, me, online, discountLimit = 10 }: { id: string; 
           {notice}
         </p>
       )}
-      {!tab && !error && <p role="status" className="text-sm text-muted-foreground">Loading the tab…</p>}
+      {!tab && !error && <Loader label="Loading the tab…" />}
       {tab && !open && (
         <div className="rounded-2xl border border-border bg-white p-6 text-center">
           <h2 className="font-display text-lg font-semibold">Tab {tab.number} is {tab.status.toLowerCase()}</h2>

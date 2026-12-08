@@ -906,6 +906,9 @@ describe("a session", () => {
     expect((await send("sale/receipt-text", { id, phone: "call me" })).status).toBe(400);
     expect((await send("till-store", { id, storeId: id, junk: 1 })).status).toBe(200);
     expect(recorded.at(-1)).toEqual({ method: "PUT", url: `/api/v1/workflows/pos/tills/${id}/store`, storeId: id });
+    expect((await send("till-change", { id, name: "Rooftop bar", active: false, junk: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "PUT", url: `/api/v1/workflows/pos/tills/${id}`, name: "Rooftop bar", active: false });
+    for (const bad of [{ id }, { id: "x", name: "A" }, { id, name: "" }, { id, active: "no" }]) expect((await send("till-change", bad)).status).toBe(400);
     expect((await send("tills", { name: "Pool bar", storeId: id })).status).toBe(200);
     expect(recorded.at(-1)).toMatchObject({ name: "Pool bar", storeId: id });
     expect((await send("tax/till", { id, group: "NONE" })).status).toBe(200);
