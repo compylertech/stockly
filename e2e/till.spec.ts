@@ -657,7 +657,11 @@ test("a manager puts a stock item on sale at the till, changes its price and tak
     const me = { userId: "u1", email: "k@example.invalid", name: "Kofi Manager", permissions: ["POS_SELL", "POS_MANAGE"] };
     if (path === "me") return json(200, me);
     if (path === "pos/shift") return json(200, { shift: OPEN_SHIFT });
-    if (path === "pos/menu") return json(200, [{ id: "d9", name: "Club beer", department: "Bar", price: 20, retail: true }]);
+    if (path === "pos/menu") return json(200, [
+        { id: "d9", name: "Club beer", department: "Bar", price: 20, retail: true },
+        // Once on sale and since taken off: the till doesn't show it.
+        { id: "d8", name: "Old lager", department: "Bar", price: 18, retail: true, waiting: true },
+      ]);
     if (path === "pos/retail" && !body) return json(200, items);
     if (path === "pos/retail") {
       sent.push(body);
@@ -668,6 +672,7 @@ test("a manager puts a stock item on sale at the till, changes its price and tak
   });
   await page.goto("/#/pos");
   await expect(page.getByText("RETAIL · BAR").first()).toBeVisible();
+  await expect(page.getByText("Old lager")).toHaveCount(0);
   await page.getByRole("navigation", { name: "POS" }).getByRole("link", { name: "Retail items", exact: true }).click();
 
   // Those on sale come first. An item needs a price before it can be put on sale.

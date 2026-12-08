@@ -65,7 +65,6 @@ test("the switcher names the workspace, tints the current app, moves by arrow ke
   const grid = page.getByRole("button", { name: "Switch app" });
   await grid.click();
   const panel = page.getByRole("navigation", { name: "Apps" });
-  await expect(panel).toContainText("Same sign-in and workspace. You land where you left off.");
   await expect(panel.getByRole("link", { name: /^Stockly/ })).toHaveAttribute("aria-current", "page");
   await expect(panel.getByRole("link", { name: /^Stockly/ })).toContainText("Inventory");
   await expect(panel.getByRole("link", { name: /^POS/ })).toContainText("Point of sale");

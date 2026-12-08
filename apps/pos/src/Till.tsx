@@ -1,6 +1,6 @@
 import { Printer } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { PosError, pos, type Customer, type Discount, type MenuItem, type Me, type Payment, type Receipt, type Shift, type TabChip } from "./api";
+import { PosError, onTheMenu, pos, type Customer, type Discount, type MenuItem, type Me, type Payment, type Receipt, type Shift, type TabChip } from "./api";
 import { recall, recordTillSale, remember } from "./lib/queue";
 import { totalsOf, type TaxPart } from "./lib/sale";
 import { MenuGrid } from "./MenuGrid";
@@ -52,7 +52,7 @@ export function Till({
         .menu()
         .then((items) => (setMenu(items), setStaleAt(null), void remember("menu", items)))
         .catch(async (e: PosError) => {
-          const known = e.code === "SERVER_UNAVAILABLE" ? await recall<MenuItem[]>("menu") : undefined;
+          const known = e.code === "SERVER_UNAVAILABLE" ? await recall<MenuItem[]>("menu").then((k) => k && { ...k, value: onTheMenu(k.value) }) : undefined;
           if (known) setMenu(known.value), setStaleAt(known.at);
           else setError(e.message);
         }),

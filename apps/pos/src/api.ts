@@ -27,6 +27,9 @@ export interface MenuItem {
   /** The item's code, which a scanner types. */
   code?: string | null;
 }
+/** What the till shows: dishes, awaiting their approver or not, and the stock items that are on sale. */
+export const onTheMenu = (items: MenuItem[]): MenuItem[] => items.filter((m) => !(m.retail && m.waiting));
+
 export interface RetailItem {
   itemId: string;
   sku: string;
@@ -388,7 +391,8 @@ export const pos = {
   me: () => call<Me>("me"),
   signIn: (email: string, password: string, organisation?: string) => call<Me | { choose: Organisation[] }>("sign-in", { email, password, organisation }),
   signOut: () => call<{ signedOut: boolean }>("sign-out", {}),
-  menu: () => call<MenuItem[]>("pos/menu"),
+  // A stock item that was once put on sale and has been taken off is not for the till: it is dropped here, as is one the menu remembered.
+  menu: () => call<MenuItem[]>("pos/menu").then(onTheMenu),
   sales: () => call<Receipt[]>("pos/sales"),
   sell: (sale: {
     requestId: string;

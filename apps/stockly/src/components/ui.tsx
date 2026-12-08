@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { createPortal } from "react-dom";
 import {
   useEffect,
   useRef,
@@ -170,7 +171,8 @@ export function Dialog({
   children: ReactNode;
   wide?: boolean | "xl";
 }) {
-  return open ? <DialogPanel {...props} /> : null;
+  // Into the page's body: a dialog opened from the header would otherwise sit inside the header's blur, which confines `fixed`.
+  return open ? createPortal(<DialogPanel {...props} />, document.body) : null;
 }
 
 function DialogPanel({

@@ -91,7 +91,6 @@ export function AppSwitcher({ suite: given }: { suite?: Suite }) {
               );
             })}
           </ul>
-          <p className="mt-3 border-t border-border px-1 pt-3 text-xs text-muted-foreground">Same sign-in and workspace. You land where you left off.</p>
         </nav>
       )}
     </div>
