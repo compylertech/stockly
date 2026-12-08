@@ -65,3 +65,17 @@ export function lastRoute(app: SuiteAppId): string | undefined {
     return undefined;
   }
 }
+
+/** Each app has its own icon in the browser tab, so open tabs tell them apart. The shell starts with Stockly's. */
+export function setFavicon(app: "stockly" | "pos"): void {
+  if (typeof document === "undefined") return;
+  let link = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "icon";
+    link.type = "image/svg+xml";
+    document.head.appendChild(link);
+  }
+  const href = `/favicon-${app}.svg`;
+  if (link.getAttribute("href") !== href) link.setAttribute("href", href);
+}

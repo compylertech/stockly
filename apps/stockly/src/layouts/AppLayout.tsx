@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { AppSwitcher, appsFor, setSuiteIdentity } from "@stockly/ui";
+import { AppSwitcher, appsFor, setFavicon, setSuiteIdentity } from "@stockly/ui";
 import { ReportIssueDialog } from "../components/ReportIssueDialog";
 import { Avatar, Logo, OrgMark, Pill, cx } from "../components/ui";
 import { alerts, fBusinessDate, fRel, pageAccess, pageOfPath, pendingCount, type Labels, type Page } from "../lib/domain";
@@ -63,6 +63,7 @@ export function AppLayout({ title, eyebrow, children }: { title: string; eyebrow
 
   useEffect(() => {
     document.title = `${title} · ${s.cfg.name} · Stockly`;
+    setFavicon("stockly");
   }, [title, s.cfg.name]);
 
   return (

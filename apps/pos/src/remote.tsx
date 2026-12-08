@@ -2,7 +2,7 @@
 // same step. A sale made while the server can't be reached waits on the till (lib/queue.ts) and is sent when it can.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { RemoteProps } from "@stockly/contracts";
-import { Loader, appsFor, setSuiteIdentity } from "@stockly/ui";
+import { Loader, appsFor, setFavicon, setSuiteIdentity } from "@stockly/ui";
 import { PosError, pos, type Me, type Shift } from "./api";
 import { forget, recall, remember } from "./lib/queue";
 import { Sales } from "./Sales";
@@ -50,6 +50,7 @@ export default function PosApp({ suite }: RemoteProps) {
 
   useEffect(() => {
     document.title = "POS · Stockly";
+    setFavicon("pos");
     pos
       .me()
       .then((who) => (setMe(who), void remember("me", who)))

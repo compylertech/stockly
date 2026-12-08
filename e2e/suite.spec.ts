@@ -34,15 +34,20 @@ test("switch to POS and back, keeping the session and Stockly's layout", async (
   const wideOnly = page.getByRole("button", { name: "Report issue" }).getByText("Report issue");
   await expect(wideOnly).toBeVisible();
 
+  const icon = page.locator('link[rel="icon"]');
+  await expect(icon).toHaveAttribute("href", "/favicon-stockly.svg");
   await switchApp(page, "POS");
   await expect(page.getByRole("heading", { name: "Sign in to the till" })).toBeVisible();
   await expect(page).toHaveURL(/#\/pos$/);
   await expect(page.locator("aside")).toHaveCount(0);
+  // Each app has its own icon in the tab.
+  await expect(icon).toHaveAttribute("href", "/favicon-pos.svg");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
   await switchApp(page, "Stockly");
   await expect(page).toHaveURL(/#\/app\/dashboard$/);
   await expect(page.locator("aside nav a").first()).toBeVisible();
+  await expect(icon).toHaveAttribute("href", "/favicon-stockly.svg");
   // POS's styles are now in the page too and must not undo Stockly's responsive ones.
   await expect(wideOnly).toBeVisible();
 
