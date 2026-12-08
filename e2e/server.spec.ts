@@ -1581,3 +1581,62 @@ test("the Tax tab of the workspace settings sets up Ghana's taxes once, makes th
   await expect(page.getByRole("listitem", { name: "VAT" })).toContainText("15%");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
+
+test("an item's unit can change, but not between a measured and a counted unit once it has stock; the catalogue flags what the till sells", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  const at = new Date().toISOString();
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const me = { userId: "u1", email: "admin@example.invalid", name: "Test Admin", roles: ["ADMIN"], permissions: ADMIN, departmentName: null };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (path === "pos/retail") return reply(200, [{ itemId: "w", selling: true }, { itemId: "i", selling: false }]);
+    if (body) sent.push({ path, ...body });
+    if (path === "item-update") return reply(200, { saved: true });
+    return reply(200, {
+      organisation: "lodge",
+      settings: { name: "Coastal Lodge", short: "CL", template: "hospitality" },
+      me,
+      departments: [{ id: "d1", name: "Kitchen" }],
+      locations: [{ id: "l", name: "Main Store" }],
+      stocks: [{ itemId: "i", locationId: "l", onHand: 5000 }],
+      items: [
+        { id: "i", sku: "KIT-RICE", name: "Rice", department: "Kitchen", metadata: { unit: "kg", factor: 1000, home: "l" } },
+        { id: "w", sku: "BAR-WAT", name: "Water", department: "Kitchen", metadata: { unit: "bottle", factor: 1, home: "l" } },
+      ],
+      movements: [{ id: "m1", itemId: "i", locationId: "l", quantity: 5000, reason: "Opening", at, actorId: "u1", actorName: "Test Admin", type: "INBOUND" }],
+      waiting: [],
+      mine: [],
+    });
+  });
+  await page.goto("/");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Stock" }).click();
+  await page.getByRole("tab", { name: /Catalogue/ }).click();
+  await expect(page.getByRole("row", { name: /BAR-WAT/ })).toContainText("Sold at POS");
+  await expect(page.getByRole("row", { name: /KIT-RICE/ })).toContainText("Stock only");
+  await page.getByLabel("Sold at POS").selectOption("yes");
+  await expect(page.getByRole("row", { name: /KIT-RICE/ })).toHaveCount(0);
+  await page.getByLabel("Sold at POS").selectOption("");
+
+  const dialog = page.getByRole("dialog");
+  // Counted to counted is only a new word.
+  await page.getByRole("button", { name: "Edit Water" }).click();
+  await dialog.getByLabel("Unit", { exact: true }).selectOption("crate");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({ path: "item-update", id: "w", unit: "crate", factor: 1 });
+
+  // Rice has stock: kg to bottle would change what 5 kg means.
+  await page.getByRole("button", { name: "Edit Rice" }).click();
+  await dialog.getByLabel("Unit", { exact: true }).selectOption("bottle");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("only change to a unit counted the same way");
+  // Measured to measured is fine.
+  await dialog.getByLabel("Unit", { exact: true }).selectOption("L");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({ path: "item-update", id: "i", unit: "L", factor: 1000 });
+});

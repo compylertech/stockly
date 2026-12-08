@@ -486,6 +486,8 @@ export const server = {
   setPassword: (token: string, organisation: string, password: string) => call<{ set: boolean }>("password", { token, organisation, password }),
   addItem: (item: ItemFields & { sku: string }) => call<{ saved: boolean }>("items", item),
   changeItem: (item: ItemFields & { id: string }) => call<{ saved: boolean }>("item-update", item),
+  /** Which stock items are on sale at the till. Only people who manage the POS may ask. */
+  posItems: () => call<{ itemId: string; selling: boolean }[]>("pos/retail"),
   setUp: (setup: WorkspaceSetup) => call<{ setUp: boolean }>("workspace-setup", setup),
   equipment: (action: string, change: unknown) => call<{ done: boolean }>("equipment/" + action, change),
   linen: (action: string, change: unknown) => call<{ done: boolean }>("linen/" + action, change),

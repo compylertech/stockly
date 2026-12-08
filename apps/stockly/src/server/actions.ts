@@ -185,9 +185,15 @@ export function serverActions(hooks: Hooks): Actions {
       const { state, factors } = hooks.current();
       const item = { ...itemById(state, id)!, ...patch };
       if (!item.name.trim()) return refuse("Name can't be empty.");
-      // The unit and its factor stay as they were: changing them would change what every past figure means.
+      // The server holds quantities in the smallest unit (grams, millilitres). Another unit counted the same way, such as bottle to
+      // crate, only changes the word. Moving between a measured unit (kg, L) and a counted one would change what every figure
+      // means, so it is allowed only while nothing has been stocked or used in a recipe.
+      const before = factors[id] || 1;
+      const factor = patch.unit === undefined ? before : factorFor(item.unit);
+      if (factor !== before && (state.mv.some((m) => m.item === id) || state.recipes.some((r) => r.lines.some((l) => l.item === id))))
+        return refuse(`${item.name} already has stock history or is in a recipe, so it can only change to a unit counted the same way. Pick another ${before > 1 ? "measured" : "counted"} unit, or add a new item.`);
       return send(`item-change ${id} ${JSON.stringify(patch)}`, async () => {
-        await server.changeItem({ id, ...fields(item, factors[id] || 1) });
+        await server.changeItem({ id, ...fields(item, factor) });
         return "Item updated.";
       });
     },

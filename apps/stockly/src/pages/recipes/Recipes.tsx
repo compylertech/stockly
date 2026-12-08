@@ -35,6 +35,13 @@ export function Recipes() {
     r.active ? (
       <>
         <Pill tone="success">Active</Pill>
+        {r.kind === "menu" && s.cfg.remote && (
+          <div className="mt-1">
+            <Pill tone="info" dot={false}>
+              At POS
+            </Pill>
+          </div>
+        )}
         <div className="mt-1 whitespace-nowrap text-xs text-muted-foreground">by {userName(s, r.activatedBy ?? "")}</div>
       </>
     ) : r.activatedBy ? (

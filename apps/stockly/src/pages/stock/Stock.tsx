@@ -1,5 +1,5 @@
 import { Plus, Search } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { MoveDialog } from "../../components/MoveDialog";
 import { Button, Empty, Input, Notice, Pager, Pill, Select, Tabs, Td, Th, usePaged } from "../../components/ui";
@@ -26,6 +26,7 @@ import {
 import { moveSign, stockRows } from "../../lib/inventory";
 import { useStore, useWs } from "../../lib/store";
 import { AppLayout } from "../../layouts/AppLayout";
+import { server } from "../../server/api";
 import { ItemDialog } from "./ItemDialog";
 import { ReverseDialog } from "./ReverseDialog";
 
@@ -50,6 +51,17 @@ export function Stock() {
   const [editing, setEditing] = useState<Item | "new" | null>(null);
 
   const [reversing, setReversing] = useState<Move | null>(null);
+  // Which items the till sells, when this person may ask (null: unknown, so no flag is shown).
+  const [atPos, setAtPos] = useState<Set<string> | null>(null);
+  const [posFilter, setPosFilter] = useState<"" | "yes" | "no">("");
+  useEffect(() => {
+    if (!s.cfg.remote) return;
+    server
+      .posItems()
+      .then((rows) => setAtPos(new Set(rows.filter((r) => r.selling).map((r) => r.itemId))))
+      .catch(() => setAtPos(null));
+    // Reload after an edit, which can change what is on sale.
+  }, [s.cfg.remote, editing]);
 
   const matches = (text: string, itemDept: string) => (!dept || itemDept === dept) && text.toLowerCase().includes(query.trim().toLowerCase());
   const onHandRows = stockRows(s)
@@ -80,9 +92,11 @@ export function Stock() {
         )
       );
     });
-  const catalogue = s.items.filter((i) => matches([i.name, i.sku, locationName(s, i.home)].join(" "), i.dept));
+  const catalogue = s.items
+    .filter((i) => matches([i.name, i.sku, locationName(s, i.home)].join(" "), i.dept))
+    .filter((i) => !atPos || !posFilter || atPos.has(i.id) === (posFilter === "yes"));
 
-  const filterKey = `${query}|${dept}|${typeFilter}|${statusFilter}`;
+  const filterKey = `${query}|${dept}|${typeFilter}|${statusFilter}|${posFilter}`;
   const onHandPage = usePaged(onHandRows, "main", filterKey);
   const ledgerPage = usePaged(ledger, "main", filterKey);
   const cataloguePage = usePaged(catalogue, "main", filterKey);
@@ -152,6 +166,15 @@ export function Stock() {
                 ))}
               </Select>
             </div>
+            {tab === "catalogue" && atPos && (
+              <div className="w-full sm:w-44">
+                <Select aria-label="Sold at POS" value={posFilter} onChange={(e) => setPosFilter(e.target.value as "" | "yes" | "no")}>
+                  <option value="">All items</option>
+                  <option value="yes">Sold at POS</option>
+                  <option value="no">Not sold at POS</option>
+                </Select>
+              </div>
+            )}
             {tab === "ledger" && (
               <>
                 <div className="w-full sm:w-48">
@@ -320,7 +343,7 @@ export function Stock() {
               )}
 
               {tab === "catalogue" && (
-                <table className="w-full min-w-[1040px]">
+                <table className="w-full min-w-[1140px]">
                   <thead className="bg-[#FCFCFD]">
                     <tr>
                       <Th>SKU</Th>
@@ -333,6 +356,7 @@ export function Stock() {
                       <Th right>Unit cost</Th>
                       <Th right>Value</Th>
                       <Th>Batches</Th>
+                      {atPos && <Th>POS</Th>}
                       <Th />
                     </tr>
                   </thead>
@@ -362,6 +386,17 @@ export function Stock() {
                               <span className="text-muted-foreground">—</span>
                             )}
                           </Td>
+                          {atPos && (
+                            <Td>
+                              {atPos.has(item.id) ? (
+                                <Pill tone="success" dot={false}>
+                                  Sold at POS
+                                </Pill>
+                              ) : (
+                                <span className="text-muted-foreground">Stock only</span>
+                              )}
+                            </Td>
+                          )}
                           <Td right>
                             {can("catalogue.manage") && (
                               <Button size="sm" variant="ghost" onClick={() => setEditing(item)} aria-label={`Edit ${item.name}`}>

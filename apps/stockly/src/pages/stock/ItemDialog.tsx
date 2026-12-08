@@ -3,7 +3,7 @@ import { Button, Checkbox, Dialog, Field, FormError, Input, Select } from "../..
 import { type Item } from "../../lib/domain";
 import { useWs } from "../../lib/store";
 
-/** Add or edit a catalogue item. SKU, unit and expiry tracking are fixed once created. */
+/** Add or edit a catalogue item. SKU and expiry tracking are fixed once created; the unit can change (see updateItem for which). */
 export function ItemDialog({ item, onClose }: { item?: Item; onClose: () => void }) {
   const { s, a, toast } = useWs();
   const [form, setForm] = useState({
@@ -31,10 +31,10 @@ export function ItemDialog({ item, onClose }: { item?: Item; onClose: () => void
           e.preventDefault();
           if (busy) return;
           setBusy(true);
-          const { name, dept, home } = form;
+          const { name, dept, home, unit } = form;
           const numbers = { reorder: Math.max(0, +form.reorder || 0), cost: Math.max(0, +form.cost || 0) };
           // The demo answers at once; the server's answer is waited for.
-          const result = await (item ? a.updateItem(item.id, { name, dept, home, ...numbers }) : a.addItem({ ...form, ...numbers }));
+          const result = await (item ? a.updateItem(item.id, { name, dept, home, ...(unit !== item.unit && { unit }), ...numbers }) : a.addItem({ ...form, ...numbers }));
           setBusy(false);
           if (!result.ok) return setError(result.msg);
           toast(result.msg);
@@ -49,7 +49,7 @@ export function ItemDialog({ item, onClose }: { item?: Item; onClose: () => void
             <Input id="item-sku" value={form.sku} disabled={!!item} onChange={(e) => set({ sku: e.target.value })} required placeholder="ABC-123" />
           </Field>
           <Field label="Unit" htmlFor="item-unit">
-            <Select id="item-unit" value={form.unit} disabled={!!item} onChange={(e) => set({ unit: e.target.value })}>
+            <Select id="item-unit" value={form.unit} onChange={(e) => set({ unit: e.target.value })}>
               {s.cfg.units.map((u) => (
                 <option key={u}>{u}</option>
               ))}
