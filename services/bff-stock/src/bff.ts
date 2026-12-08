@@ -1109,6 +1109,24 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     const reply = await asUser(req, res, POS + asked.path, asked.send, asked.method);
     return reply && typeof reply === "object" ? reply : { done: true };
   };
+  /** Where this app is served from, which Paystack sends the customer back to: never taken from the request body. */
+  function ownOrigin(req: IncomingMessage) {
+    const host = req.headers["x-forwarded-host"] ?? req.headers.host;
+    const proto = req.headers["x-forwarded-proto"] ?? (/^(localhost|127\.0\.0\.1)(:|$)/.test(String(host)) ? "http" : "https");
+    return `${String(proto).split(",")[0]}://${String(host).split(",")[0]}`;
+  }
+  /** Card or mobile money through Paystack's checkout: the amount and method go on; where the customer returns to is this app's own page. */
+  async function onlineStart(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { amount, method } = (await body(req)) ?? {};
+    if (!money(amount) || !["CARD", "MOBILE_MONEY"].includes(method)) throw unreadable();
+    return asUser(req, res, POS + "/online-payments", { amount, method, returnUrl: `${ownOrigin(req)}/paid.html` });
+  }
+  async function onlineStatus(req: IncomingMessage, res: ServerResponse) {
+    const reference = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("reference");
+    if (!reference || !/^POS-C[0-9a-f]{32}$/.test(reference)) throw unreadable();
+    return asUser(req, res, `${POS}/online-payments/${reference}`);
+  }
   async function tabDetail(req: IncomingMessage, res: ServerResponse) {
     const id = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("id");
     if (!id || !UUID.test(id)) throw unreadable();
@@ -1575,6 +1593,9 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     ...Object.fromEntries(Object.keys(BILL).map((name) => [`POST /api/bff/pos/bill/${name}`, billAction(name)])),
     ...Object.fromEntries(Object.keys(TABS).map((name) => [`POST /api/bff/pos/tab/${name}`, tabAction(name)])),
     ...Object.fromEntries(Object.keys(FLOOR).map((name) => [`POST /api/bff/pos/floor/${name}`, floorAction(name)])),
+    "GET /api/bff/pos/online-payments": (req, res) => asUser(req, res, POS + "/online-payments"),
+    "POST /api/bff/pos/online-payments": onlineStart,
+    "GET /api/bff/pos/online-status": onlineStatus,
     "GET /api/bff/pos/tills": (req, res) => asUser(req, res, POS + "/tills"),
     "GET /api/bff/pos/stores": (req, res) => asUser(req, res, POS + "/stores"),
     "POST /api/bff/pos/till-store": tillStore,

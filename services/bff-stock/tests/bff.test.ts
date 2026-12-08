@@ -115,6 +115,11 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...(Array.isArray(sent) ? { ids: sent } : sent) });
     return ok({ id: "g2" });
   }
+  if (path.includes("/workflows/pos/online-payments")) {
+    if (init?.method === "GET") return ok(path.endsWith("online-payments") ? { enabled: true } : { reference: path.split("/").pop(), status: "waiting", amount: null });
+    recorded.push({ method: init?.method, url: path, ...sent });
+    return ok({ reference: "POS-C" + "a".repeat(32), url: "https://checkout.paystack.com/abc" });
+  }
   if (path.includes("/workflows/pos/retail")) {
     if (init?.method === "GET") return ok([{ itemId: "i1", name: "Bottled water", selling: false, price: null }]);
     recorded.push({ method: init?.method, url: path, ...sent });
@@ -935,6 +940,21 @@ describe("a session", () => {
     ]) {
       expect((await send("bill/pay", bad)).status).toBe(400);
     }
+  });
+
+  it("starts a Paystack checkout for card or mobile money with the app's own return page, and asks how it stands", async () => {
+    const jar = cookieOf(await signIn());
+    const start = (body: unknown) => post("/api/bff/pos/online-payments", body, { cookie: jar });
+    expect((await (await fetch(base + "/api/bff/pos/online-payments", { headers: { cookie: jar, origin: base } })).json()).enabled).toBe(true);
+    const ref = "POS-C" + "a".repeat(32);
+    // Where the customer returns to is this app's page, whatever the request says.
+    expect((await start({ amount: 25.5, method: "CARD", returnUrl: "https://evil.example/", junk: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "CARD", url: "/api/v1/workflows/pos/online-payments", amount: 25.5, returnUrl: `${base}/paid.html` });
+    for (const bad of [{ amount: 0, method: "CARD" }, { amount: -5, method: "CARD" }, { amount: 5, method: "CASH" }, { amount: 5 }, { amount: "5", method: "CARD" }, { amount: 5.001, method: "CARD" }])
+      expect((await start(bad)).status).toBe(400);
+    const status = (reference: string) => fetch(base + "/api/bff/pos/online-status?reference=" + reference, { headers: { cookie: jar, origin: base } });
+    expect((await (await status(ref)).json()).status).toBe("waiting");
+    for (const bad of ["x", "POS-" + "a".repeat(36), ref + "0", "POS-C../../x"]) expect((await status(bad)).status).toBe(400);
   });
 
   it("asks to void or refund a sale with only its own fields, and lists what waits", async () => {

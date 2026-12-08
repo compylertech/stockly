@@ -950,7 +950,7 @@ const HELD_TAB = "11111111-1111-4111-8111-111111111111";
 
 async function quickTill(
   page: import("@playwright/test").Page,
-  options: { permissions?: string[]; sold?: Record<string, any>[]; discountLimit?: number; tabCalls?: Record<string, any>[] } = {},
+  options: { permissions?: string[]; sold?: Record<string, any>[]; discountLimit?: number; tabCalls?: Record<string, any>[]; paystack?: { started: Record<string, any>[]; answers: string[] } } = {},
 ) {
   const sold = options.sold ?? [];
   const tabCalls = options.tabCalls ?? [];
@@ -978,6 +978,12 @@ async function quickTill(
       held.length = 0;
       return json(200, { done: true });
     }
+    if (options.paystack && path === "pos/online-payments" && !body) return json(200, { enabled: true });
+    if (options.paystack && path === "pos/online-payments") {
+      options.paystack.started.push(body);
+      return json(200, { reference: "POS-C" + "b".repeat(32), url: "https://checkout.paystack.com/test#" });
+    }
+    if (options.paystack && path.startsWith("pos/online-status")) return json(200, { reference: "POS-C" + "b".repeat(32), status: options.paystack.answers.shift() ?? "paid", amount: null });
     if (path === "pos/sales" && route.request().method() === "GET") return json(200, []);
     if (path === "pos/sales") {
       sold.push(body);
@@ -1071,6 +1077,51 @@ test("a discount comes off with its reason and its tax is worked out on what is 
   await page.getByRole("button", { name: /Complete sale/ }).click();
   await expect(page.getByRole("article", { name: /Receipt/ })).toBeVisible();
   expect(sold[0]).toMatchObject({ discount: { kind: "PERCENT", value: 10, reason: "Regular customer" }, payments: [{ method: "CARD", amount: 139.5 }] });
+});
+
+test("card and mobile money go to Paystack's checkout, wait for it to be paid, and only then record the sale with its reference", async ({ page, context }) => {
+  const paystack = { started: [] as Record<string, any>[], answers: ["waiting", "paid"] };
+  const sold = await quickTill(page, { paystack });
+  // The checkout opens in a new tab, which is shut once it is paid.
+  const opened: string[] = [];
+  context.on("page", (tab) => opened.push(tab.url()));
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  await page.getByRole("button", { name: "Card", exact: true }).click();
+  await expect(page.getByText("Card is paid on Paystack's checkout")).toBeVisible();
+  await page.getByRole("button", { name: /Pay with Paystack/ }).click();
+  const dialog = page.getByRole("dialog", { name: /with Paystack/ });
+  await expect(dialog).toContainText("open in another tab");
+  expect(paystack.started).toEqual([{ amount: 85, method: "CARD" }]);
+  expect(sold).toHaveLength(0);
+  // Still waiting after the first answer; then Paystack says it was paid, and the sale is recorded against that payment.
+  await expect(page.getByRole("article", { name: /Receipt/ })).toBeVisible({ timeout: 15_000 });
+  expect(sold).toHaveLength(1);
+  expect(sold[0]).toMatchObject({ payments: [{ method: "CARD", amount: 85, reference: "POS-C" + "b".repeat(32) }] });
+  expect(opened.length).toBeGreaterThan(0);
+
+  // Mobile money asks for no number: Paystack's page takes it.
+  await page.getByRole("button", { name: /New sale/ }).click();
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  await page.getByRole("button", { name: "MoMo", exact: true }).click();
+  await expect(page.getByLabel("Payer's mobile number")).toHaveCount(0);
+  await page.getByRole("button", { name: /Pay with Paystack/ }).click();
+  await expect(page.getByRole("article", { name: /Receipt/ })).toBeVisible({ timeout: 15_000 });
+  expect(paystack.started.at(-1)).toEqual({ amount: 85, method: "MOBILE_MONEY" });
+  expect(sold.at(-1)).toMatchObject({ payments: [{ method: "MOBILE_MONEY", reference: "POS-C" + "b".repeat(32) }] });
+});
+
+test("cancelling the Paystack checkout records nothing, and Cash never goes to it", async ({ page }) => {
+  const paystack = { started: [] as Record<string, any>[], answers: ["waiting", "waiting", "waiting", "waiting"] };
+  const sold = await quickTill(page, { paystack });
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  await page.getByRole("button", { name: "Card", exact: true }).click();
+  await page.getByRole("button", { name: /Pay with Paystack/ }).click();
+  await page.getByRole("dialog", { name: /with Paystack/ }).getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog", { name: /with Paystack/ })).toHaveCount(0);
+  expect(sold).toHaveLength(0);
+  await page.getByRole("button", { name: "Cash", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Complete sale/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Pay with Paystack/ })).toHaveCount(0);
 });
 
 test("a manager may give a bigger discount", async ({ page }) => {
@@ -1628,7 +1679,7 @@ const evenShares = (total: number, n: number) => {
   return Array.from({ length: n }, (_, i) => (i === n - 1 ? cents(total) - each * (n - 1) : each) / 100);
 };
 
-async function billPage(page: import("@playwright/test").Page, calls: Record<string, any>[], options: { manager?: boolean; provider?: boolean; needsCode?: boolean } = {}) {
+async function billPage(page: import("@playwright/test").Page, calls: Record<string, any>[], options: { manager?: boolean; provider?: boolean; needsCode?: boolean; paystack?: boolean } = {}) {
   const lines: any[] = [
     { id: "b1", itemId: "d1", name: "Jollof rice", qty: 2, unitPrice: 85, payer: 1 },
     { id: "b2", itemId: "d2", name: "Tomato stew", qty: 1, unitPrice: 70, payer: 1 },
@@ -1683,6 +1734,9 @@ async function billPage(page: import("@playwright/test").Page, calls: Record<str
         lines: lines.map((l) => ({ id: l.id, itemId: l.itemId, name: l.name, qty: l.qty, unitPrice: l.unitPrice, note: null, sentAt: minutesAgo(30), servedAt: minutesAgo(20), voided: false, voidReason: null })), total: total() });
     if (path === "pos/rooms") return json(200, [{ bookingId: "b0000000-0000-4000-8000-000000000001", bookingNumber: "BK-1042", guest: "Ama Mensah", room: "Room 204", checkIn: "5 Dec", checkOut: "9 Dec", allowsCharges: true }]);
     if (path === "pos/bill") return json(200, view());
+    if (options.paystack && path === "pos/online-payments" && !body) return json(200, { enabled: true });
+    if (options.paystack && path === "pos/online-payments") return json(200, { reference: "POS-C" + "c".repeat(32), url: "https://checkout.paystack.com/test#" });
+    if (options.paystack && path.startsWith("pos/online-status")) return json(200, { reference: "POS-C" + "c".repeat(32), status: "paid", amount: null });
     if (path.startsWith("pos/bill/")) {
       const action = path.replace("pos/bill/", "");
       calls.push({ action, ...body });
@@ -1703,7 +1757,7 @@ async function billPage(page: import("@playwright/test").Page, calls: Record<str
       if (action === "discount-clear") return (state.discount = null), json(200, view());
       if (action === "pay") {
         const s = shares().find((x) => x.payer === body.payer)!;
-        const waiting = body.method === "MOBILE_MONEY";
+        const waiting = body.method === "MOBILE_MONEY" && !String(body.reference ?? "").startsWith("POS-C");
         const viaProvider = waiting && options.provider && body.network;
         state.payments.push({ id: "p" + state.payments.length, payer: body.payer, method: body.method, amount: s.amount, tendered: body.tendered ?? s.amount, reference: viaProvider ? `${body.network}:${body.reference}` : (body.reference ?? null), status: waiting ? "WAITING" : "PAID" });
         const all = shares().every((x) => state.payments.some((p: any) => p.payer === x.payer && p.status === "PAID"));
@@ -1890,6 +1944,20 @@ test("a mobile money payment prompts the customer's phone through Paystack, and 
   state.approved = true;
   await expect(page.getByRole("dialog", { name: "T7 is paid" })).toBeVisible({ timeout: 15_000 });
   expect(calls.some((c) => c.action === "check")).toBe(true);
+});
+
+test("a share paid by card goes to Paystack's checkout, and counts at once with its reference when it is paid", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  await billPage(page, calls, { paystack: true });
+  await page.getByRole("button", { name: "Bill and pay" }).click();
+  const dialog = page.getByRole("dialog", { name: "Bill and pay · Table T7" });
+  await dialog.getByRole("button", { name: "Card", exact: true }).click();
+  await expect(dialog.getByText("Card is paid on Paystack's checkout")).toBeVisible();
+  await dialog.getByRole("button", { name: "Pay GH₵410.00 with Paystack" }).click();
+  // Paystack says it was paid: the share is recorded against that reference, and the tab is done.
+  await expect(page.getByRole("dialog", { name: "T7 is paid" })).toBeVisible({ timeout: 15_000 });
+  expect(calls.at(-1)).toEqual({ action: "pay", id: TAB_ID, payer: 1, method: "CARD", reference: "POS-C" + "c".repeat(32) });
+  expect(calls.some((c) => c.action === "check")).toBe(false);
 });
 
 test("a network that wants a voucher code asks for it, and a request can be cancelled", async ({ page }) => {

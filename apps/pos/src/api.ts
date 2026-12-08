@@ -413,6 +413,11 @@ export const pos = {
   tabAction: (action: TabAction, change: Record<string, unknown>) =>
     call<{ done?: boolean; sent?: number; id?: string; voided?: boolean; waiting?: boolean }>("pos/tab/" + action, change),
   floorAction: (action: FloorAction, change: Record<string, unknown>) => call<{ done?: boolean; tab?: FloorTab }>("pos/floor/" + action, change),
+  /** Whether card and mobile money can go through Paystack's checkout here. */
+  onlinePayments: () => call<{ enabled: boolean }>("pos/online-payments"),
+  /** Starts a Paystack checkout for an amount; the customer pays on Paystack's own page. */
+  startOnline: (amount: number, method: "CARD" | "MOBILE_MONEY") => call<{ reference: string; url: string }>("pos/online-payments", { amount, method }),
+  onlineStatus: (reference: string) => call<{ reference: string; status: "paid" | "failed" | "waiting"; amount: number | null }>("pos/online-status?reference=" + encodeURIComponent(reference)),
   tills: () => call<Till[]>("pos/tills"),
   stores: () => call<Store[]>("pos/stores"),
   tillTaxes: () => call<TillTax[]>("pos/tax/tills"),

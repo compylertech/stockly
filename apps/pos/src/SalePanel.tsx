@@ -29,6 +29,8 @@ export function SalePanel(p: {
   given: string;
   payer: string;
   online: boolean;
+  /** Card and mobile money are paid on Paystack's checkout, not recorded by hand. */
+  paystack?: boolean;
   busy: boolean;
   error: string;
   manager: boolean;
@@ -51,7 +53,7 @@ export function SalePanel(p: {
   const items = p.lines.reduce((n, l) => n + l.count, 0);
   const tendered = p.given === "" ? p.totals.total : Number(p.given);
   const change = p.method === "CASH" ? Math.max(0, Math.round((tendered - p.totals.total) * 100) / 100) : 0;
-  const momoReady = p.method !== "MOBILE_MONEY" || /^[0-9+() -]{9,20}$/.test(p.payer.trim());
+  const momoReady = p.paystack || p.method !== "MOBILE_MONEY" || /^[0-9+() -]{9,20}$/.test(p.payer.trim());
   const covered = p.method === "CASH" ? tendered >= p.totals.total : true;
   const ready = !p.busy && p.lines.length > 0 && covered && momoReady;
   const btn = "h-11 rounded-xl border border-border bg-white px-3 text-sm hover:bg-muted";
@@ -212,7 +214,7 @@ export function SalePanel(p: {
           </div>
         </div>
       )}
-      {p.method === "MOBILE_MONEY" && (
+      {p.method === "MOBILE_MONEY" && !p.paystack && (
         <label className="block text-sm font-medium">
           Payer's mobile number
           <input
@@ -230,8 +232,9 @@ export function SalePanel(p: {
           {p.error}
         </p>
       )}
+      {p.paystack && <p className="text-xs text-muted-foreground">{p.method === "CARD" ? "Card" : "Mobile money"} is paid on Paystack's checkout, which opens in a new tab.</p>}
       <button type="button" disabled={!ready} onClick={p.onComplete} className="h-[52px] w-full rounded-xl bg-primary text-base font-semibold text-primary-foreground disabled:opacity-50">
-        {p.busy ? "Recording…" : `Complete sale · ${money(p.totals.total)}`}
+        {p.busy ? "Recording…" : p.paystack ? `Pay with Paystack · ${money(p.totals.total)}` : `Complete sale · ${money(p.totals.total)}`}
       </button>
 
       {asking === "discount" && (

@@ -4,6 +4,7 @@ import { quickAmounts } from "./lib/sale";
 import { Modal } from "./Modal";
 import { money } from "./ShiftGate";
 import { SaleComplete } from "./SaleComplete";
+import { PaystackCheckout, openCheckoutTab } from "./PaystackCheckout";
 
 type Method = "CASH" | "MOBILE_MONEY" | "CARD" | "ROOM";
 const METHODS: [Method, string][] = [
@@ -18,7 +19,7 @@ const NETWORKS = [
   ["AIRTELTIGO", "AirtelTigo"],
 ] as const;
 /** A recorded mobile money payment reads "MTN:0245550182" once Paystack was asked: show the network and the number. */
-const phoneOf = (reference: string | null) => (reference && reference.includes(":") ? reference.replace(":", " · ") : reference);
+const phoneOf = (reference: string | null) => (reference?.startsWith("POS-C") ? "Paystack" : reference && reference.includes(":") ? reference.replace(":", " · ") : reference);
 const numberOf = (reference: string | null) => (reference && reference.includes(":") ? reference.slice(reference.indexOf(":") + 1) : reference);
 
 /**
@@ -45,6 +46,13 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
+  // Card and mobile money go through Paystack's checkout when it is set up; this share's checkout, once opened.
+  const [paystack, setPaystack] = useState(false);
+  const [checkout, setCheckout] = useState<{ tab: Window | null } | null>(null);
+  useEffect(() => {
+    pos.onlinePayments().then((r) => setPaystack(r.enabled)).catch(() => setPaystack(false));
+  }, []);
+  const viaPaystack = paystack && online && (method === "CARD" || method === "MOBILE_MONEY");
 
   useEffect(() => {
     if (method !== "ROOM" || rooms) return;
@@ -109,14 +117,14 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
     setGiven("");
     setNumber("");
   };
-  const pay = () =>
+  const pay = (checkoutReference?: string) =>
     act(() =>
       pos.billAction<BillResult>("pay", {
         id: tab.id,
         payer,
         method,
         ...(method === "CASH" && given !== "" && { tendered: tendered }),
-        ...(method === "MOBILE_MONEY" && { reference: number.trim(), network }),
+        ...(checkoutReference ? { reference: checkoutReference } : method === "MOBILE_MONEY" && { reference: number.trim(), network }),
         ...(method === "ROOM" && { bookingId: booking, confirmBy, ...(confirmBy === "CODE" && { code: roomCode.trim() }), ...(Number(roomTip) > 0 && { tip: Math.round(Number(roomTip) * 100) / 100 }) }),
       }),
     ).then(settle);
@@ -151,8 +159,8 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
     );
 
   const action =
-    method === "ROOM" ? `Charge ${money(share?.amount ?? 0)} to ${guest?.room || "room"}` : method === "CASH" ? `Take ${money(share?.amount ?? 0)} cash` : method === "MOBILE_MONEY" ? `Send ${money(share?.amount ?? 0)} request` : `Take ${money(share?.amount ?? 0)} by card`;
-  const ready = !busy && !!share && share.status === null && (method !== "CASH" || tendered >= share.amount) && (method !== "MOBILE_MONEY" || /^[0-9+() -]{9,20}$/.test(number.trim())) && (method !== "ROOM" || (!!booking && (confirmBy === "SIGNATURE" || roomCode.trim() !== ""))) && online;
+    method === "ROOM" ? `Charge ${money(share?.amount ?? 0)} to ${guest?.room || "room"}` : method === "CASH" ? `Take ${money(share?.amount ?? 0)} cash` : viaPaystack ? `Pay ${money(share?.amount ?? 0)} with Paystack` : method === "MOBILE_MONEY" ? `Send ${money(share?.amount ?? 0)} request` : `Take ${money(share?.amount ?? 0)} by card`;
+  const ready = !busy && !!share && share.status === null && (method !== "CASH" || tendered >= share.amount) && (method !== "MOBILE_MONEY" || viaPaystack || /^[0-9+() -]{9,20}$/.test(number.trim())) && (method !== "ROOM" || (!!booking && (confirmBy === "SIGNATURE" || roomCode.trim() !== ""))) && online;
 
   return (
     <Modal
@@ -167,7 +175,7 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
             Back to tab
           </button>
           {!waiting && (
-            <button type="button" disabled={!ready} onClick={() => void pay()} className="h-11 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-50">
+            <button type="button" disabled={!ready} onClick={() => (viaPaystack ? setCheckout({ tab: openCheckoutTab() }) : void pay())} className="h-11 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-50">
               {action}
             </button>
           )}
@@ -412,7 +420,7 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
                     <p className="rounded-xl bg-[#EFF8FF] p-3 text-xs text-[#175CD3]">Room charges are settled at checkout. They count as sales now and leave the drawer total unchanged.</p>
                   </div>
                 )}
-                {method === "MOBILE_MONEY" && (
+                {method === "MOBILE_MONEY" && !viaPaystack && (
                   <div role="group" aria-label="Network" className="grid grid-cols-3 gap-2">
                     {NETWORKS.map(([key, label]) => (
                       <button key={key} type="button" aria-pressed={network === key} onClick={() => setNetwork(key)} className={`h-10 rounded-xl border text-sm ${network === key ? "border-primary bg-primary-soft font-semibold text-[#0B5454]" : "border-border"}`}>
@@ -421,12 +429,13 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
                     ))}
                   </div>
                 )}
-                {method === "MOBILE_MONEY" && (
+                {method === "MOBILE_MONEY" && !viaPaystack && (
                   <label className="block text-sm font-medium">
                     Payer's mobile number
                     <input className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm" inputMode="tel" value={number} placeholder="024 555 0182" onChange={(e) => setNumber(e.target.value.replace(/[^0-9+() -]/g, ""))} />
                   </label>
                 )}
+                {viaPaystack && <p className="text-xs text-muted-foreground">{method === "CARD" ? "Card" : "Mobile money"} is paid on Paystack's checkout, which opens in a new tab.</p>}
                 {!online && <p className="text-xs text-muted-foreground">Taking payments needs a connection.</p>}
               </>
             ) : (
@@ -444,6 +453,15 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
         <p role="alert" className="text-sm text-danger">
           {error}
         </p>
+      )}
+      {checkout && share && (
+        <PaystackCheckout
+          amount={share.amount}
+          method={method as "CARD" | "MOBILE_MONEY"}
+          tab={checkout.tab}
+          onCancel={() => setCheckout(null)}
+          onPaid={(reference) => (setCheckout(null), void pay(reference))}
+        />
       )}
     </Modal>
   );

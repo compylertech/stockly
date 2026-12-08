@@ -7,6 +7,7 @@ import { MenuGrid } from "./MenuGrid";
 import { PickTable } from "./PickTable";
 import { SaleComplete } from "./SaleComplete";
 import { SalePanel } from "./SalePanel";
+import { PaystackCheckout, openCheckoutTab } from "./PaystackCheckout";
 import { money } from "./ShiftGate";
 import type { useTillQueue } from "./useTillQueue";
 
@@ -37,6 +38,13 @@ export function Till({
   const [given, setGiven] = useState("");
   const [payer, setPayer] = useState("");
   const [error, setError] = useState("");
+  // Whether card and mobile money go through Paystack's checkout, the checkout under way, and one already paid whose sale didn't go through.
+  const [paystack, setPaystack] = useState(false);
+  const [checkout, setCheckout] = useState<{ tab: Window | null } | null>(null);
+  const [paidOnline, setPaidOnline] = useState<{ reference: string; amount: number } | null>(null);
+  useEffect(() => {
+    pos.onlinePayments().then((r) => setPaystack(r.enabled)).catch(() => setPaystack(false));
+  }, []);
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [note, setNote] = useState("");
@@ -175,11 +183,19 @@ export function Till({
     void queue.refresh().then(() => queue.syncNow());
   };
 
-  const complete = async () => {
+  // Card and mobile money are taken on Paystack's checkout when it can be reached; otherwise they are a record of what the customer did.
+  const viaPaystack = paystack && queue.online && method !== "CASH";
+  const complete = async (reference?: string) => {
     setBusy(true);
     setError("");
     const payments: Payment[] = [
-      method === "CASH" ? { method, amount: tendered } : method === "MOBILE_MONEY" ? { method, amount: total, reference: payer.trim() } : { method, amount: total },
+      method === "CASH"
+        ? { method, amount: tendered }
+        : reference
+          ? { method, amount: total, reference }
+          : method === "MOBILE_MONEY"
+            ? { method, amount: total, reference: payer.trim() }
+            : { method, amount: total },
     ];
     try {
       if (!navigator.onLine) return await keepHere(payments);
@@ -201,6 +217,7 @@ export function Till({
       }
     } catch (e) {
       setError(e instanceof PosError ? e.message : "The sale was NOT recorded: this browser couldn't save it.");
+      if (reference) setPaidOnline({ reference, amount: total });
       // The shift this till remembers is not open any more.
       if (e instanceof PosError && e.code === "NO_SHIFT") onNoShift?.();
     } finally {
@@ -279,8 +296,24 @@ export function Till({
           onMethod={setMethod}
           onGiven={setGiven}
           onPayer={setPayer}
-          onComplete={complete}
+          paystack={viaPaystack}
+          onComplete={() => {
+            if (!viaPaystack) return void complete();
+            // Paid already, and only the sale failed: send it again with the same payment.
+            if (paidOnline && paidOnline.amount === total) return void complete(paidOnline.reference);
+            // The tab must be opened by this click, before anything is awaited.
+            setCheckout({ tab: openCheckoutTab() });
+          }}
         />
+        {checkout && (
+          <PaystackCheckout
+            amount={total}
+            method={method as "CARD" | "MOBILE_MONEY"}
+            tab={checkout.tab}
+            onCancel={() => setCheckout(null)}
+            onPaid={(reference) => (setCheckout(null), void complete(reference))}
+          />
+        )}
       </div>
     </div>
   );
