@@ -51,7 +51,6 @@ export function PaystackCheckout({ amount, method, tab, onPaid, onCancel }: { am
   }, [started]);
 
   const cancel = () => (tab?.close(), onCancel());
-  const what = method === "CARD" ? "card" : "mobile money";
   return (
     <Modal
       title={`Pay ${money(amount)} with Paystack`}
@@ -76,16 +75,12 @@ export function PaystackCheckout({ amount, method, tab, onPaid, onCancel }: { am
           <p>Opening Paystack…</p>
         ) : (
           <>
-            <p>
-              Paystack's checkout for {money(amount)} by {what} is open in another tab. The customer pays there; this screen finishes the sale by itself when it comes
-              through.
-            </p>
+            <p>Paystack's checkout is open in a new tab. This screen carries on by itself once the payment goes through.</p>
             <p className="text-muted-foreground">
               Nothing opened?{" "}
               <a href={started.url} target="_blank" rel="noreferrer" className="font-semibold text-primary underline">
                 Open the checkout
-              </a>{" "}
-              (or show the customer this link on their phone).
+              </a>
             </p>
           </>
         )}

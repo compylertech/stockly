@@ -1090,7 +1090,7 @@ test("card and mobile money go to Paystack's checkout, wait for it to be paid, a
   await expect(page.getByText("Card is paid on Paystack's checkout")).toBeVisible();
   await page.getByRole("button", { name: /Pay with Paystack/ }).click();
   const dialog = page.getByRole("dialog", { name: /with Paystack/ });
-  await expect(dialog).toContainText("open in another tab");
+  await expect(dialog).toContainText("open in a new tab");
   expect(paystack.started).toEqual([{ amount: 85, method: "CARD" }]);
   expect(sold).toHaveLength(0);
   // Still waiting after the first answer; then Paystack says it was paid, and the sale is recorded against that payment.
