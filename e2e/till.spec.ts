@@ -1603,7 +1603,8 @@ test("a manager voids a big line at once, and the bill prints and reopens when m
   await expect(panel.getByLabel("Tab total")).toHaveText("GH₵12.00");
 
   await panel.getByRole("button", { name: "Print bill" }).click();
-  expect(sent.at(-1)).toEqual({ action: "bill", id: TAB_ID });
+  // The request is sent a moment after the click, so it is waited for.
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "bill", id: TAB_ID });
   const bill = page.getByRole("dialog", { name: "Bill · Table T7" });
   await expect(bill.getByRole("article", { name: "Bill T7-0412" })).toContainText("1 × Tomato stew");
   await expect(bill.getByRole("article")).toContainText("GH₵12.00");
