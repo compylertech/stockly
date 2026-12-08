@@ -1,4 +1,4 @@
-import { ShoppingCart } from "lucide-react";
+import { ReceiptText } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AppSwitcher } from "@stockly/ui";
 import type { Suite } from "@stockly/contracts";
@@ -51,8 +51,8 @@ export function TopBar({
     <header className="flex h-16 items-center justify-between gap-3 border-b border-border bg-white px-4 sm:px-6">
       <div className="flex min-w-0 items-center gap-6">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <ShoppingCart className="h-4 w-4" aria-hidden />
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#dc6803] text-white">
+            <ReceiptText className="h-4 w-4" aria-hidden />
           </span>
           <h1 className="font-display text-[18px] font-semibold leading-none text-foreground">POS</h1>
           {me?.organisation && <span className="hidden truncate text-[13px] text-muted-foreground sm:inline">{me.organisation}</span>}

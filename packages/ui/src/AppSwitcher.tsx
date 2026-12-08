@@ -1,9 +1,11 @@
-import { Boxes, Grip, ShoppingCart, type LucideIcon } from "lucide-react";
+import { Boxes, Grip, ReceiptText, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Suite, SuiteAppId } from "@stockly/contracts";
 import { lastRoute, useSuite, useSuiteIdentity } from "./suite";
 
-const ICONS: Record<SuiteAppId, LucideIcon> = { stockly: Boxes, pos: ShoppingCart };
+const ICONS: Record<SuiteAppId, LucideIcon> = { stockly: Boxes, pos: ReceiptText };
+/** Each app has its own colour, as it has in the browser tab. */
+const TILE: Record<SuiteAppId, string> = { stockly: "bg-primary", pos: "bg-[#dc6803]" };
 const ROLE: Record<SuiteAppId, string> = { stockly: "Inventory", pos: "Point of sale" };
 
 /**
@@ -81,7 +83,7 @@ export function AppSwitcher({ suite: given }: { suite?: Suite }) {
                     aria-current={here ? "page" : undefined}
                     className={`flex flex-col items-center gap-1.5 rounded-xl px-2 py-4 text-center hover:bg-muted ${here ? "bg-primary-soft" : ""}`}
                   >
-                    <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                    <span className={`flex h-12 w-12 items-center justify-center rounded-xl text-white ${TILE[app.id]}`}>
                       <Icon className="h-5 w-5" />
                     </span>
                     <span className="text-sm font-semibold text-foreground">{app.name}</span>
