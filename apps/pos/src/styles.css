@@ -10,6 +10,19 @@
 @source "../../../packages/ui/src";
 @source "./";
 
+/*
+ * The till has its own colour, the orange of its icon. The tokens are the suite's; this app overrides them for everything inside it.
+ * Darker than the icon's orange so white text on a button passes AA (5.4:1).
+ */
+@layer base {
+  [data-app="pos"] {
+    --primary: #b54708;
+    --primary-ink: #7a2e0e;
+    --primary-soft: #fef0e6;
+    --accent: #f79009;
+  }
+}
+
 @layer utilities {
   [data-app="pos"] {
     @tailwind utilities source(none);

@@ -116,6 +116,8 @@ const core: typeof fetch = async (input, init) => {
     return ok({ id: "g2" });
   }
   if (path.includes("/workflows/pos/online-payments")) {
+    if (init?.method === "GET" && path.endsWith("/unclaimed")) return ok([{ reference: "POS-C" + "a".repeat(32), amount: 20, state: "UNCLAIMED" }]);
+    if (init?.method === "GET" && path.includes("/report")) return ok({ rows: [], totals: { started: 0 } });
     if (init?.method === "GET") return ok(path.endsWith("online-payments") ? { enabled: true } : { reference: path.split("/").pop(), status: "waiting", amount: null });
     recorded.push({ method: init?.method, url: path, ...sent });
     return ok({ reference: "POS-C" + "a".repeat(32), url: "https://checkout.paystack.com/abc" });
@@ -955,6 +957,29 @@ describe("a session", () => {
     const status = (reference: string) => fetch(base + "/api/bff/pos/online-status?reference=" + reference, { headers: { cookie: jar, origin: base } });
     expect((await (await status(ref)).json()).status).toBe("waiting");
     for (const bad of ["x", "POS-" + "a".repeat(36), ref + "0", "POS-C../../x"]) expect((await status(bad)).status).toBe(400);
+
+    // The tab a checkout is for goes on when it is a tab's id.
+    const tab = "11111111-1111-4111-8111-111111111111";
+    expect((await start({ amount: 5, method: "MOBILE_MONEY", tabId: tab })).status).toBe(200);
+    expect(recorded.at(-1)).toMatchObject({ amount: 5, tabId: tab });
+    expect((await start({ amount: 5, method: "CARD", tabId: "x" })).status).toBe(400);
+  });
+
+  it("reconciles Paystack checkouts: lists the ones on no sale, reports a stretch of days, and refunds or marks one handled", async () => {
+    const jar = cookieOf(await signIn());
+    const get = (path: string) => fetch(base + "/api/bff/pos/" + path, { headers: { cookie: jar, origin: base } });
+    expect((await (await get("online-unclaimed")).json())[0]).toMatchObject({ state: "UNCLAIMED", amount: 20 });
+    expect((await get("online-report?from=2026-12-01&to=2026-12-08")).status).toBe(200);
+    for (const bad of ["", "?from=2026-12-01", "?from=x&to=y", "?from=2026-12-01&to=2026-13-45"]) expect((await get("online-report" + bad)).status).toBe(400);
+    const ref = "POS-C" + "a".repeat(32);
+    expect((await post("/api/bff/pos/online-refund", { reference: ref, note: "customer asked", junk: 1 }, { cookie: jar })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: `/api/v1/workflows/pos/online-payments/${ref}/refund`, note: "customer asked" });
+    expect((await post("/api/bff/pos/online-handled", { reference: ref, note: "repaid in cash" }, { cookie: jar })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "POST", url: `/api/v1/workflows/pos/online-payments/${ref}/handled`, note: "repaid in cash" });
+    // Handling by hand needs its reason; a reference has to be the till's own.
+    expect((await post("/api/bff/pos/online-handled", { reference: ref }, { cookie: jar })).status).toBe(400);
+    expect((await post("/api/bff/pos/online-handled", { reference: ref, note: "" }, { cookie: jar })).status).toBe(400);
+    for (const reference of ["x", "POS-" + "a".repeat(36), ref + "0"]) expect((await post("/api/bff/pos/online-refund", { reference }, { cookie: jar })).status).toBe(400);
   });
 
   it("asks to void or refund a sale with only its own fields, and lists what waits", async () => {

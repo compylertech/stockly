@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, Building2, Globe, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { AppSwitcher, setFavicon } from "@stockly/ui";
+import { AppSwitcher, setFavicon, setSuiteIdentity } from "@stockly/ui";
 import { Avatar, Button, Field, FormError, Input, Logo, Notice, OrgMark, cx } from "../components/ui";
 import { activeUsers, roleOf } from "../lib/domain";
 import { useStore } from "../lib/store";
@@ -134,6 +134,8 @@ function RealSignIn() {
   useEffect(() => {
     document.title = "Sign in · Stockly";
     setFavicon("stockly");
+    // Nobody is signed in here: the app switcher must not still name the organisation of whoever was.
+    setSuiteIdentity({});
     // Already signed in (the cookie outlives the tab): straight in, or to the picker when they came to switch.
     server
       .me()

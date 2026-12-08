@@ -118,7 +118,12 @@ test("signs in on the first screen into the Stockly dashboard, and out again", a
   await page.reload();
   await expect(pages(page)).toBeVisible();
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toMatch(/Rice|Esi|Elysium Test/);
+  // Signing out is in the page, with no reload; the app switcher must not still name the organisation of whoever was signed in.
   await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Stockly." })).toBeVisible();
+  await page.getByRole("button", { name: "Switch app" }).click();
+  await expect(page.getByRole("navigation", { name: "Apps" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Apps" })).not.toContainText(/Elysium/i);
   await page.goto("/#/app/dashboard");
   await expect(pages(page)).toHaveCount(0);
 });
@@ -1675,4 +1680,73 @@ test("an item's unit can change, but not between a measured and a counted unit o
   await dialog.getByRole("button", { name: "Add item" }).click();
   await expect(dialog).toBeHidden();
   expect(sent.at(-1)).toEqual({ path: "pos/retail", itemId: "n", selling: true, price: 3 });
+});
+
+test("the Payments tab reconciles what the tills took through Paystack: totals, where each payment went, and settling one that is on no sale", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  const ref = (c: string) => "POS-C" + c.repeat(32);
+  const at = new Date().toISOString();
+  let rows: Record<string, any>[] = [
+    { reference: ref("a"), amount: 85, method: "CARD", status: "PAID", startedAt: at, paidAt: at, cashier: "Kofi Cashier", tabId: null, state: "ON_SALE", label: "R20261208-00007", note: null },
+    { reference: ref("b"), amount: 40, method: "MOBILE_MONEY", status: "PAID", startedAt: at, paidAt: at, cashier: "Esi Owusu", tabId: null, state: "UNCLAIMED", label: null, note: null },
+    { reference: ref("c"), amount: 15, method: "CARD", status: "WAITING", startedAt: at, paidAt: null, cashier: "Esi Owusu", tabId: null, state: "UNCLAIMED", label: null, note: null },
+    { reference: ref("d"), amount: 10, method: "CARD", status: "FAILED", startedAt: at, paidAt: null, cashier: "Kofi Cashier", tabId: null, state: "UNCLAIMED", label: null, note: null },
+  ];
+  const totals = () => {
+    const paid = rows.filter((r) => r.status === "PAID");
+    const sum = (list: Record<string, any>[]) => list.reduce((n, r) => n + r.amount, 0);
+    const open = paid.filter((r) => r.state === "UNCLAIMED");
+    return {
+      started: rows.length, paidCount: paid.length, paid: sum(paid), onSales: sum(paid.filter((r) => r.state === "ON_SALE" || r.state === "ON_TAB")), unclaimed: sum(open), unclaimedCount: open.length,
+      refunded: sum(paid.filter((r) => r.state === "REFUNDED")), handled: sum(paid.filter((r) => r.state === "HANDLED")), failed: rows.filter((r) => r.status === "FAILED").length, waiting: rows.filter((r) => r.status === "WAITING").length,
+    };
+  };
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : null;
+    const me = { userId: "u1", email: "a@example.invalid", name: "Ama Admin", roles: ["STOCKLY_BOSS"], permissions: ["AUTH_USER_WRITE", "HR_EMPLOYMENT_WRITE", "INVENTORY_LOCATION_ADMIN"], departmentName: null };
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return reply(200, me);
+    if (path === "staff") return reply(200, { roles: [], people: [], others: [] });
+    if (path === "payments") return reply(200, { keysInUse: "TENANT", activeMode: "TEST", credentials: [], webhookUrl: "https://api.example.invalid/api/v1/webhooks/paystack" });
+    if (path.startsWith("pos/online-report")) return reply(200, { rows, totals: totals() });
+    if (path.startsWith("pos/online-status")) return reply(200, { reference: "x", status: "waiting", amount: null });
+    if (path === "pos/online-refund" || path === "pos/online-handled") {
+      sent.push({ path, ...body });
+      rows = rows.map((r) => (r.reference === body!.reference ? { ...r, state: path === "pos/online-refund" ? "REFUNDED" : "HANDLED", label: path === "pos/online-refund" ? "Refunded on Paystack" : "Handled by hand", note: body!.note ?? null } : r));
+      return reply(200, { done: true });
+    }
+    return reply(200, { organisation: "elysium", settings: { name: "Elysium Test", short: "ET", template: "hospitality" }, me, departments: [], locations: [], stocks: [], items: [], movements: [], waiting: [], mine: [] });
+  });
+  await page.goto("/");
+  await signIn(page);
+  await pages(page).getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Payments" }).click();
+
+  const online = page.getByRole("region", { name: "Online payments" });
+  const totalsBox = online.getByLabel("Totals");
+  await expect(totalsBox).toContainText("Paid through Paystack");
+  await expect(totalsBox).toContainText("GH₵125.00");
+  await expect(totalsBox).toContainText("2 payments");
+  await expect(totalsBox).toContainText("GH₵40.00");
+  await expect(totalsBox).toContainText("1 to deal with");
+  await expect(totalsBox).toContainText("1 failed · 1 waiting");
+  // Where each went.
+  await expect(online.getByRole("listitem", { name: /GH₵85.00/ })).toContainText("On sale R20261208-00007");
+  await expect(online.getByRole("listitem", { name: /GH₵40.00/ })).toContainText("Paid, not on a sale");
+  await expect(online.getByRole("listitem", { name: /GH₵15.00/ })).toContainText("Waiting for the customer");
+  await expect(online.getByRole("listitem", { name: /GH₵10.00/ })).toContainText("Failed, nothing taken");
+  // Only the one that is on no sale can be settled; one still open can be checked.
+  await expect(online.getByRole("listitem", { name: /GH₵85.00/ }).getByRole("button")).toHaveCount(0);
+  await expect(online.getByRole("listitem", { name: /GH₵15.00/ }).getByRole("button", { name: "Check now" })).toBeVisible();
+  expect((await new AxeBuilder({ page }).include("[aria-label='Online payments']").analyze()).violations).toEqual([]);
+
+  await online.getByRole("listitem", { name: /GH₵40.00/ }).getByRole("button", { name: "Mark handled" }).click();
+  await online.getByLabel("How was it dealt with?").fill("Repaid in cash");
+  await online.getByRole("button", { name: "Mark handled" }).last().click();
+  expect(sent.at(-1)).toEqual({ path: "pos/online-handled", reference: ref("b"), note: "Repaid in cash" });
+  await expect(online.getByRole("listitem", { name: /GH₵40.00/ })).toContainText("Handled by hand · Repaid in cash");
+  await expect(totalsBox).toContainText("0 to deal with");
+  await expect(totalsBox).toContainText("GH₵40.00");
 });

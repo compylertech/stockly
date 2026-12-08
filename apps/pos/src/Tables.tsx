@@ -137,7 +137,7 @@ export function Tables({ manager, online }: { manager: boolean; online: boolean 
                       type="button"
                       aria-selected={current?.id === a.id}
                       onClick={() => setArea(a.id)}
-                      className={`h-9 rounded-lg px-3 text-sm ${current?.id === a.id ? "bg-primary-soft font-semibold text-[#0B5454]" : "text-muted-foreground hover:bg-muted"}`}
+                      className={`h-9 rounded-lg px-3 text-sm ${current?.id === a.id ? "bg-primary-soft font-semibold text-primary-ink" : "text-muted-foreground hover:bg-muted"}`}
                     >
                       {a.name} · {counts[a.id]}
                     </button>

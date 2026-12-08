@@ -4,8 +4,8 @@ import type { Suite, SuiteAppId } from "@stockly/contracts";
 import { lastRoute, useSuite, useSuiteIdentity } from "./suite";
 
 const ICONS: Record<SuiteAppId, LucideIcon> = { stockly: Boxes, pos: ReceiptText };
-/** Each app has its own colour, as it has in the browser tab. */
-const TILE: Record<SuiteAppId, string> = { stockly: "bg-primary", pos: "bg-[#dc6803]" };
+/** Each app has its own colour, as it has in the browser tab: fixed, since the page's own theme token is the open app's. */
+const TILE: Record<SuiteAppId, string> = { stockly: "bg-[#0f6e6e]", pos: "bg-[#dc6803]" };
 const ROLE: Record<SuiteAppId, string> = { stockly: "Inventory", pos: "Point of sale" };
 
 /**

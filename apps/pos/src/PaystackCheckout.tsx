@@ -8,7 +8,7 @@ import { money } from "./ShiftGate";
  * Paystack every few seconds whether it was paid, and hands the checkout's reference back once it was. `tab` is the window the click
  * opened (a browser only allows that straight from a click); without it, a link is shown.
  */
-export function PaystackCheckout({ amount, method, tab, onPaid, onCancel }: { amount: number; method: "CARD" | "MOBILE_MONEY"; tab: Window | null; onPaid: (reference: string) => void; onCancel: () => void }) {
+export function PaystackCheckout({ amount, method, tabId, tab, onPaid, onCancel }: { amount: number; method: "CARD" | "MOBILE_MONEY"; tabId?: string; tab: Window | null; onPaid: (reference: string) => void; onCancel: () => void }) {
   const [started, setStarted] = useState<{ reference: string; url: string } | null>(null);
   const [error, setError] = useState("");
   const [failed, setFailed] = useState(false);
@@ -17,7 +17,7 @@ export function PaystackCheckout({ amount, method, tab, onPaid, onCancel }: { am
   useEffect(() => {
     let live = true;
     pos
-      .startOnline(amount, method)
+      .startOnline(amount, method, tabId)
       .then((s) => {
         if (!live) return;
         setStarted(s);

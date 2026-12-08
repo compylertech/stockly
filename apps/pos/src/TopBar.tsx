@@ -64,7 +64,7 @@ export function TopBar({
                 key={t}
                 href={`#/pos/${t}`}
                 aria-current={tab === t ? "page" : undefined}
-                className={`flex h-10 items-center whitespace-nowrap rounded-lg px-3 text-sm ${tab === t ? "bg-primary-soft font-semibold text-[#0B5454]" : "text-muted-foreground hover:bg-muted"}`}
+                className={`flex h-10 items-center whitespace-nowrap rounded-lg px-3 text-sm ${tab === t ? "bg-primary-soft font-semibold text-primary-ink" : "text-muted-foreground hover:bg-muted"}`}
               >
                 {TAB_NAMES[t]}
               </a>

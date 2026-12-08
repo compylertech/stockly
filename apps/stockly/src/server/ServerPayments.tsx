@@ -1,12 +1,21 @@
 // The workspace's own Paystack keys: one set for testing and one for live payments, which is in use, and where Paystack should post.
 import { Copy } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { OnlinePayments } from "@stockly/ui";
 import { Button, Field, FormError, Input, Notice, Pill, Section } from "../components/ui";
 import { useWs } from "../lib/store";
 import { server, type PaystackCredential, type PaystackSetup, type ServerError } from "./api";
 
 type Mode = "TEST" | "LIVE";
 const MODES: Mode[] = ["TEST", "LIVE"];
+
+const onlineApi = {
+  unclaimed: server.onlineUnclaimed,
+  report: server.onlineReport,
+  check: server.onlineCheck,
+  refund: server.onlineRefund,
+  handled: server.onlineHandled,
+};
 
 export function ServerPayments() {
   const { toast, can } = useWs();
@@ -71,6 +80,9 @@ export function ServerPayments() {
             </div>
           )}
           <Webhook url={setup.webhookUrl} />
+          <Section title="Online payments" sub="Reconciling what the tills took through Paystack against the sales and tabs it was recorded on">
+            <OnlinePayments api={onlineApi} canSettle={!readOnly} />
+          </Section>
         </>
       )}
     </div>

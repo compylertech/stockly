@@ -30,6 +30,8 @@ export interface MenuItem {
 /** What the till shows: dishes, awaiting their approver or not, and the stock items that are on sale. */
 export const onTheMenu = (items: MenuItem[]): MenuItem[] => items.filter((m) => !(m.retail && m.waiting));
 
+import type { OnlineRow, OnlineTotals } from "@stockly/ui";
+
 export interface RetailItem {
   itemId: string;
   sku: string;
@@ -416,7 +418,12 @@ export const pos = {
   /** Whether card and mobile money can go through Paystack's checkout here. */
   onlinePayments: () => call<{ enabled: boolean }>("pos/online-payments"),
   /** Starts a Paystack checkout for an amount; the customer pays on Paystack's own page. */
-  startOnline: (amount: number, method: "CARD" | "MOBILE_MONEY") => call<{ reference: string; url: string }>("pos/online-payments", { amount, method }),
+  startOnline: (amount: number, method: "CARD" | "MOBILE_MONEY", tabId?: string) => call<{ reference: string; url: string }>("pos/online-payments", { amount, method, ...(tabId && { tabId }) }),
+  /** Paystack payments paid (or still open) and on no sale: the caller's own, or everyone's for a manager. */
+  onlineUnclaimed: () => call<OnlineRow[]>("pos/online-unclaimed"),
+  onlineReport: (from: string, to: string) => call<{ rows: OnlineRow[]; totals: OnlineTotals }>(`pos/online-report?from=${from}&to=${to}`),
+  onlineRefund: (reference: string, note: string) => call<{ done: boolean }>("pos/online-refund", { reference, ...(note && { note }) }),
+  onlineHandled: (reference: string, note: string) => call<{ done: boolean }>("pos/online-handled", { reference, note }),
   onlineStatus: (reference: string) => call<{ reference: string; status: "paid" | "failed" | "waiting"; amount: number | null }>("pos/online-status?reference=" + encodeURIComponent(reference)),
   tills: () => call<Till[]>("pos/tills"),
   stores: () => call<Store[]>("pos/stores"),

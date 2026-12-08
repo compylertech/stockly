@@ -8,6 +8,8 @@ import { PickTable } from "./PickTable";
 import { SaleComplete } from "./SaleComplete";
 import { SalePanel } from "./SalePanel";
 import { PaystackCheckout, openCheckoutTab } from "./PaystackCheckout";
+import { ReceivedBanner } from "./PaystackReview";
+import { useReceived } from "./useReceived";
 import { money } from "./ShiftGate";
 import type { useTillQueue } from "./useTillQueue";
 
@@ -45,6 +47,8 @@ export function Till({
   useEffect(() => {
     pos.onlinePayments().then((r) => setPaystack(r.enabled)).catch(() => setPaystack(false));
   }, []);
+  // Paystack payments received that are on no sale, so a customer who paid and whose sale failed is never lost.
+  const received = useReceived(paystack);
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [note, setNote] = useState("");
@@ -185,14 +189,14 @@ export function Till({
 
   // Card and mobile money are taken on Paystack's checkout when it can be reached; otherwise they are a record of what the customer did.
   const viaPaystack = paystack && queue.online && method !== "CASH";
-  const complete = async (reference?: string) => {
+  const complete = async (reference?: string, asMethod: Payment["method"] = method) => {
     setBusy(true);
     setError("");
     const payments: Payment[] = [
-      method === "CASH"
-        ? { method, amount: tendered }
+      asMethod === "CASH"
+        ? { method: asMethod, amount: tendered }
         : reference
-          ? { method, amount: total, reference }
+          ? { method: asMethod, amount: total, reference }
           : method === "MOBILE_MONEY"
             ? { method, amount: total, reference: payer.trim() }
             : { method, amount: total },
@@ -222,6 +226,7 @@ export function Till({
       if (e instanceof PosError && e.code === "NO_SHIFT") onNoShift?.();
     } finally {
       setBusy(false);
+      void received.reload();
     }
   };
 
@@ -240,6 +245,7 @@ export function Till({
           Offline. This is the menu and prices as they were at {new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "short" }).format(staleAt)}.
         </p>
       )}
+      <ReceivedBanner rows={received.rows} canSettle={manager} onChanged={() => void received.reload()} />
       {receipt && (
         <SaleComplete
           receipt={receipt}
@@ -297,6 +303,8 @@ export function Till({
           onGiven={setGiven}
           onPayer={setPayer}
           paystack={viaPaystack}
+          received={viaPaystack ? received.paid.filter((r) => r.amount === total) : []}
+          onUseReceived={(r) => void complete(r.reference, r.method)}
           onComplete={() => {
             if (!viaPaystack) return void complete();
             // Paid already, and only the sale failed: send it again with the same payment.
@@ -310,7 +318,7 @@ export function Till({
             amount={total}
             method={method as "CARD" | "MOBILE_MONEY"}
             tab={checkout.tab}
-            onCancel={() => setCheckout(null)}
+            onCancel={() => (setCheckout(null), void received.reload())}
             onPaid={(reference) => (setCheckout(null), void complete(reference))}
           />
         )}

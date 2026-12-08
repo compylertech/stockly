@@ -366,6 +366,8 @@ export interface Line {
   reason: string;
 }
 
+import type { OnlineRow, OnlineTotals } from "@stockly/ui";
+
 /** A stock item as the till's retail list has it. */
 export interface PosItem {
   itemId: string;
@@ -494,6 +496,12 @@ export const server = {
   setPassword: (token: string, organisation: string, password: string) => call<{ set: boolean }>("password", { token, organisation, password }),
   addItem: (item: ItemFields & { sku: string }) => call<{ saved: boolean }>("items", item),
   changeItem: (item: ItemFields & { id: string }) => call<{ saved: boolean }>("item-update", item),
+  /** Paystack checkouts the till started, where each went, and settling the ones on no sale. */
+  onlineUnclaimed: () => call<OnlineRow[]>("pos/online-unclaimed"),
+  onlineReport: (from: string, to: string) => call<{ rows: OnlineRow[]; totals: OnlineTotals }>(`pos/online-report?from=${from}&to=${to}`),
+  onlineCheck: (reference: string) => call<unknown>("pos/online-status?reference=" + encodeURIComponent(reference)),
+  onlineRefund: (reference: string, note: string) => call<{ done: boolean }>("pos/online-refund", { reference, ...(note && { note }) }),
+  onlineHandled: (reference: string, note: string) => call<{ done: boolean }>("pos/online-handled", { reference, note }),
   /** Which stock items are on sale at the till. Only people who manage the POS may ask. */
   posItems: () => call<PosItem[]>("pos/retail"),
   /** Puts a stock item on sale at the till at a price, or takes it off. */

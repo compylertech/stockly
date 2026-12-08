@@ -1,3 +1,4 @@
+import type { OnlineRow } from "@stockly/ui";
 import { Minus, Plus } from "lucide-react";
 import { useState } from "react";
 import type { Customer, Discount, MenuItem, Payment } from "./api";
@@ -31,6 +32,9 @@ export function SalePanel(p: {
   online: boolean;
   /** Card and mobile money are paid on Paystack's checkout, not recorded by hand. */
   paystack?: boolean;
+  /** Paystack payments already received, of exactly this total, that are on no sale. */
+  received?: OnlineRow[];
+  onUseReceived?: (row: OnlineRow) => void;
   busy: boolean;
   error: string;
   manager: boolean;
@@ -174,7 +178,7 @@ export function SalePanel(p: {
                 disabled={needsLink}
                 title={needsLink ? "Needs a connection" : undefined}
                 onClick={() => p.onMethod(key)}
-                className={`h-11 rounded-xl border text-sm disabled:opacity-40 ${p.method === key ? "border-primary bg-primary-soft font-semibold text-[#0B5454]" : "border-border bg-white"}`}
+                className={`h-11 rounded-xl border text-sm disabled:opacity-40 ${p.method === key ? "border-primary bg-primary-soft font-semibold text-primary-ink" : "border-border bg-white"}`}
               >
                 {label}
               </button>
@@ -233,6 +237,16 @@ export function SalePanel(p: {
         </p>
       )}
       {p.paystack && <p className="text-xs text-muted-foreground">{p.method === "CARD" ? "Card" : "Mobile money"} is paid on Paystack's checkout, which opens in a new tab.</p>}
+      {!!p.received?.length && (
+        <div className="space-y-1 rounded-lg border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
+          <p className="font-medium">A payment of {money(p.totals.total)} was already received through Paystack:</p>
+          {p.received.map((r) => (
+            <button key={r.reference} type="button" disabled={p.busy || !p.lines.length} onClick={() => p.onUseReceived?.(r)} className="block w-full rounded-md border border-[#FEDF89] bg-white px-2 py-1.5 text-left font-semibold disabled:opacity-50">
+              Use the payment already received · {r.method === "CARD" ? "Card" : "Mobile money"} · {new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(r.startedAt))}
+            </button>
+          ))}
+        </div>
+      )}
       <button type="button" disabled={!ready} onClick={p.onComplete} className="h-[52px] w-full rounded-xl bg-primary text-base font-semibold text-primary-foreground disabled:opacity-50">
         {p.busy ? "Recording…" : p.paystack ? `Pay with Paystack · ${money(p.totals.total)}` : `Complete sale · ${money(p.totals.total)}`}
       </button>
@@ -299,7 +313,7 @@ export function DiscountModal({
               type="button"
               aria-pressed={kind === k}
               onClick={() => setKind(k)}
-              className={`h-11 rounded-xl border text-sm ${kind === k ? "border-primary bg-primary-soft font-semibold text-[#0B5454]" : "border-border"}`}
+              className={`h-11 rounded-xl border text-sm ${kind === k ? "border-primary bg-primary-soft font-semibold text-primary-ink" : "border-border"}`}
             >
               {k === "PERCENT" ? "Percent" : "Amount"}
             </button>

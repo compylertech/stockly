@@ -1,13 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PosError, pos, type Receipt, type SalesPage, type Till } from "./api";
-import { Loader } from "@stockly/ui";
+import { Loader, OnlinePayments } from "@stockly/ui";
 import { Approvals, AskUndo } from "./Undo";
+import { ReceivedBanner } from "./PaystackReview";
+import { useReceived } from "./useReceived";
 import type { TillSale } from "./lib/queue";
 
 const money = (n: number) => new Intl.NumberFormat("en-GH", { style: "currency", currency: "GHS" }).format(n);
 const time = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeStyle: "short" }).format(new Date(iso));
 const METHOD: Record<string, string> = { CASH: "Cash", CARD: "Card", MOBILE_MONEY: "Mobile money", ROOM: "Charged to room" };
 const today = () => new Date().toLocaleDateString("en-CA");
+
+/** The reconciliation's calls, as the POS makes them. */
+const onlineApi = {
+  unclaimed: pos.onlineUnclaimed,
+  report: pos.onlineReport,
+  check: (reference: string) => pos.onlineStatus(reference),
+  refund: pos.onlineRefund,
+  handled: pos.onlineHandled,
+};
 
 const pill = (status: string, refunded: number) =>
   status === "CANCELLED"
@@ -29,7 +40,13 @@ export function Sales({
   canDecide,
   canRefund,
   canVoid,
+  canSettle,
+  paystack,
 }: {
+  /** May refund a Paystack payment that is on no sale, or mark it handled. */
+  canSettle: boolean;
+  /** Card and mobile money go through Paystack's checkout here. */
+  paystack: boolean;
   everyone: boolean;
   queued: TillSale[];
   waiting: number;
@@ -49,6 +66,8 @@ export function Sales({
   const [open, setOpen] = useState<Receipt | null>(null);
   const [undoing, setUndoing] = useState<"VOID" | "REFUND" | null>(null);
   const [asked, setAsked] = useState("");
+  const [reconciling, setReconciling] = useState(false);
+  const received = useReceived(paystack);
   const zone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
   const LABEL = { waiting: "Waiting to send", sent: "Sent", held: "Held for review" } as const;
 
@@ -106,6 +125,17 @@ export function Sales({
         <p className="text-sm text-muted-foreground">{everyone ? "Every sale from this workspace's tills. Select one to see its receipt, refund or void it." : "Your sales. Select one to see its receipt."}</p>
       </div>
       <Approvals canDecide={canDecide} onChanged={() => void load()} />
+      <ReceivedBanner rows={received.rows} canSettle={canSettle} onChanged={() => void received.reload()} />
+      {everyone && paystack && (
+        <details className="card-elevated p-4" onToggle={(e) => setReconciling((e.currentTarget as HTMLDetailsElement).open)}>
+          <summary className="cursor-pointer text-sm font-semibold">Paystack payments · reconciliation</summary>
+          {reconciling && (
+            <div className="mt-3">
+              <OnlinePayments api={onlineApi} canSettle={canSettle} onChanged={() => void received.reload()} />
+            </div>
+          )}
+        </details>
+      )}
       {asked && (
         <p role="status" className="text-sm">
           {asked}

@@ -91,6 +91,10 @@ const CHANGE_REFUSALS = [
   "AMOUNT_MISMATCH",
   "ALREADY_USED",
   "NOT_A_CHECKOUT",
+  "NOTE_REQUIRED",
+  "BAD_RANGE",
+  "BAD_FACTOR",
+  "UNIT_IN_USE",
   "ALREADY_YOURS",
   "STORE_NOT_FOUND",
   "ROOM_REQUIRED",
@@ -1124,10 +1128,26 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   /** Card or mobile money through Paystack's checkout: the amount and method go on; where the customer returns to is this app's own page. */
   async function onlineStart(req: IncomingMessage, res: ServerResponse) {
     requireOwnPage(req);
-    const { amount, method } = (await body(req)) ?? {};
-    if (!money(amount) || !["CARD", "MOBILE_MONEY"].includes(method)) throw unreadable();
-    return asUser(req, res, POS + "/online-payments", { amount, method, returnUrl: `${ownOrigin(req)}/paid.html` });
+    const { amount, method, tabId = null } = (await body(req)) ?? {};
+    if (!money(amount) || !["CARD", "MOBILE_MONEY"].includes(method) || !(tabId === null || UUID.test(tabId))) throw unreadable();
+    return asUser(req, res, POS + "/online-payments", { amount, method, returnUrl: `${ownOrigin(req)}/paid.html`, ...(tabId && { tabId }) });
   }
+  /** Checkouts paid and on no sale, and the reconciliation of a stretch of days. */
+  async function onlineReport(req: IncomingMessage, res: ServerResponse) {
+    const query = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
+    const [from, to] = [query.get("from"), query.get("to")];
+    if (!from || !to || ![from, to].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)))) throw unreadable();
+    return asUser(req, res, `${POS}/online-payments/report?from=${from}&to=${to}`);
+  }
+  /** Refunding a paid checkout on Paystack, or marking it handled by hand with a note. */
+  const onlineSettle = (action: "refund" | "handled") => async (req: IncomingMessage, res: ServerResponse) => {
+    requireOwnPage(req);
+    const { reference, note = null } = (await body(req)) ?? {};
+    if (typeof reference !== "string" || !/^POS-C[0-9a-f]{32}$/.test(reference) || !(note === null || text(note, 200))) throw unreadable();
+    if (action === "handled" && !text(note, 200)) throw unreadable();
+    await asUser(req, res, `${POS}/online-payments/${reference}/${action}`, { note });
+    return { done: true };
+  };
   async function onlineStatus(req: IncomingMessage, res: ServerResponse) {
     const reference = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("reference");
     if (!reference || !/^POS-C[0-9a-f]{32}$/.test(reference)) throw unreadable();
@@ -1602,6 +1622,10 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/pos/online-payments": (req, res) => asUser(req, res, POS + "/online-payments"),
     "POST /api/bff/pos/online-payments": onlineStart,
     "GET /api/bff/pos/online-status": onlineStatus,
+    "GET /api/bff/pos/online-unclaimed": (req, res) => asUser(req, res, POS + "/online-payments/unclaimed"),
+    "GET /api/bff/pos/online-report": onlineReport,
+    "POST /api/bff/pos/online-refund": onlineSettle("refund"),
+    "POST /api/bff/pos/online-handled": onlineSettle("handled"),
     "GET /api/bff/pos/tills": (req, res) => asUser(req, res, POS + "/tills"),
     "GET /api/bff/pos/stores": (req, res) => asUser(req, res, POS + "/stores"),
     "POST /api/bff/pos/till-store": tillStore,

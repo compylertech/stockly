@@ -85,7 +85,7 @@ export function TabScreen({ id, me, online, discountLimit = 10 }: { id: string; 
             key={c.id}
             href={`#/pos/tabs/${c.id}`}
             aria-current={c.id === id ? "page" : undefined}
-            className={`rounded-full border px-3 py-1 ${c.id === id ? "border-primary bg-primary-soft font-semibold text-[#0B5454]" : c.status === "BILLED" ? "border-[#FEDF89] bg-[#FFFAEB] text-[#93370D]" : "border-border bg-white"}`}
+            className={`rounded-full border px-3 py-1 ${c.id === id ? "border-primary bg-primary-soft font-semibold text-primary-ink" : c.status === "BILLED" ? "border-[#FEDF89] bg-[#FFFAEB] text-[#93370D]" : "border-border bg-white"}`}
           >
             {c.label} {money(c.total).replace(/\.00$/, "")}
             {c.status === "BILLED" ? " · bill" : ""}

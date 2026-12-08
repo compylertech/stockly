@@ -39,13 +39,20 @@ export default function PosApp({ suite }: RemoteProps) {
   const [wantedTill, setWantedTill] = useState<string | undefined>(undefined);
   const [error, setError] = useState("");
   const queue = useTillQueue();
+  // Whether card and mobile money go through Paystack's checkout, for the screens that show its payments.
+  const [paystackOn, setPaystackOn] = useState(false);
+  useEffect(() => {
+    if (me) pos.onlinePayments().then((r) => setPaystackOn(r.enabled)).catch(() => setPaystackOn(false));
+  }, [me]);
   const shifts = useShift();
   const asked = useSyncExternalStore(subscribe, () => tabOf(window.location.hash));
   const openTab = useSyncExternalStore(subscribe, () => tabIdOf(window.location.hash));
   // A screen the person may not use opens the till instead.
   const tab = me && tabsFor(me).includes(asked) ? asked : "till";
   useEffect(() => {
+    // Signed out (or not yet): the switcher doesn't name an organisation.
     if (me) setSuiteIdentity({ user: me.userId, organisation: me.organisation, apps: appsFor(me) });
+    else if (me === null) setSuiteIdentity({});
   }, [me]);
 
   useEffect(() => {
@@ -170,6 +177,8 @@ export default function PosApp({ suite }: RemoteProps) {
                 canDecide={me.permissions.includes("APPROVAL_REQUEST_DECIDE")}
                 canRefund={me.permissions.includes("POS_MANAGE") || me.permissions.includes("POS_REFUND")}
                 canVoid={me.permissions.includes("POS_MANAGE") || me.permissions.includes("POS_VOID")}
+                canSettle={me.permissions.includes("POS_MANAGE")}
+                paystack={paystackOn}
               />
             ) : tab === "shifts" ? (
               <Shifts

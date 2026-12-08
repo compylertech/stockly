@@ -950,7 +950,7 @@ const HELD_TAB = "11111111-1111-4111-8111-111111111111";
 
 async function quickTill(
   page: import("@playwright/test").Page,
-  options: { permissions?: string[]; sold?: Record<string, any>[]; discountLimit?: number; tabCalls?: Record<string, any>[]; paystack?: { started: Record<string, any>[]; answers: string[] } } = {},
+  options: { permissions?: string[]; sold?: Record<string, any>[]; discountLimit?: number; tabCalls?: Record<string, any>[]; paystack?: { started: Record<string, any>[]; answers: string[]; unclaimed?: Record<string, any>[]; settled?: Record<string, any>[] } } = {},
 ) {
   const sold = options.sold ?? [];
   const tabCalls = options.tabCalls ?? [];
@@ -982,6 +982,12 @@ async function quickTill(
     if (options.paystack && path === "pos/online-payments") {
       options.paystack.started.push(body);
       return json(200, { reference: "POS-C" + "b".repeat(32), url: "https://checkout.paystack.com/test#" });
+    }
+    if (options.paystack && path === "pos/online-unclaimed") return json(200, options.paystack.unclaimed ?? []);
+    if (options.paystack && (path === "pos/online-refund" || path === "pos/online-handled")) {
+      options.paystack.settled?.push({ path, ...body });
+      options.paystack.unclaimed = (options.paystack.unclaimed ?? []).filter((r) => r.reference !== body.reference);
+      return json(200, { done: true });
     }
     if (options.paystack && path.startsWith("pos/online-status")) return json(200, { reference: "POS-C" + "b".repeat(32), status: options.paystack.answers.shift() ?? "paid", amount: null });
     if (path === "pos/sales" && route.request().method() === "GET") return json(200, []);
@@ -1108,6 +1114,75 @@ test("card and mobile money go to Paystack's checkout, wait for it to be paid, a
   await expect(page.getByRole("article", { name: /Receipt/ })).toBeVisible({ timeout: 15_000 });
   expect(paystack.started.at(-1)).toEqual({ amount: 85, method: "MOBILE_MONEY" });
   expect(sold.at(-1)).toMatchObject({ payments: [{ method: "MOBILE_MONEY", reference: "POS-C" + "b".repeat(32) }] });
+});
+
+test("the till wears its own orange, not the Stockly green", async ({ page }) => {
+  await quickTill(page);
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  const colour = (name: RegExp) => page.getByRole("button", { name }).evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await colour(/Complete sale/)).toBe("rgb(181, 71, 8)");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+const RECEIVED = (over: Record<string, any> = {}) => ({
+  reference: "POS-C" + "d".repeat(32), amount: 85, method: "CARD", status: "PAID", startedAt: new Date().toISOString(), paidAt: new Date().toISOString(),
+  cashier: "Kofi Cashier", tabId: null, state: "UNCLAIMED", label: null, note: null, ...over,
+});
+
+test("a payment Paystack took that is on no sale is shown on the till, and can be used for a sale of the same amount", async ({ page }) => {
+  const paystack = { started: [] as Record<string, any>[], answers: [], unclaimed: [RECEIVED()] };
+  const sold = await quickTill(page, { paystack });
+  await expect(page.getByRole("status").filter({ hasText: "1 Paystack payment (GH₵85.00) received but not on a sale." })).toBeVisible();
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  await page.getByRole("button", { name: "Card", exact: true }).click();
+  // The same amount as the payment received: it can be used instead of taking the customer's money again.
+  await page.getByRole("button", { name: /Use the payment already received/ }).click();
+  await expect(page.getByRole("article", { name: /Receipt/ })).toBeVisible();
+  expect(paystack.started).toHaveLength(0);
+  expect(sold[0]).toMatchObject({ payments: [{ method: "CARD", amount: 85, reference: "POS-C" + "d".repeat(32) }] });
+});
+
+test("a payment of another amount is not offered for a sale; it is not lost either", async ({ page }) => {
+  await quickTill(page, { paystack: { started: [], answers: [], unclaimed: [RECEIVED({ amount: 20 })] } });
+  await page.getByRole("button", { name: "Add Jollof rice" }).click();
+  await page.getByRole("button", { name: "Card", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Use the payment already received/ })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "received but not on a sale" })).toContainText("GH₵20.00");
+});
+
+test("a cashier sees the payments waiting and can only check them; a manager can refund one or mark it handled with a note", async ({ page }) => {
+  const settled: Record<string, any>[] = [];
+  const other = "POS-C" + "e".repeat(32);
+  const paystack = { started: [] as Record<string, any>[], answers: [], settled, unclaimed: [RECEIVED(), RECEIVED({ reference: other, amount: 30, method: "MOBILE_MONEY" })] };
+  await quickTill(page, { paystack, permissions: ["POS_SELL", "POS_MANAGE"] });
+  await page.getByRole("status").filter({ hasText: "received but not on a sale" }).getByRole("button", { name: "Review" }).click();
+  const dialog = page.getByRole("dialog", { name: "Paystack payments to deal with" });
+  await expect(dialog.getByRole("listitem")).toHaveCount(2);
+  await expect(dialog.getByText("Paid, not on a sale").first()).toBeVisible();
+  expect((await new AxeBuilder({ page }).include("[role=dialog]").analyze()).violations).toEqual([]);
+
+  await dialog.getByRole("listitem", { name: /GH₵85.00/ }).getByRole("button", { name: "Refund" }).click();
+  await dialog.getByLabel(/Note/).fill("Customer left");
+  await dialog.getByRole("button", { name: "Refund on Paystack" }).click();
+  await expect(dialog.getByRole("status")).toContainText("is being refunded on Paystack");
+  expect(settled.at(-1)).toEqual({ path: "pos/online-refund", reference: "POS-C" + "d".repeat(32), note: "Customer left" });
+
+  await dialog.getByRole("listitem", { name: /GH₵30.00/ }).getByRole("button", { name: "Mark handled" }).click();
+  await expect(dialog.getByRole("button", { name: "Mark handled" }).last()).toBeDisabled();
+  await dialog.getByLabel("How was it dealt with?").fill("Repaid in cash");
+  await dialog.getByRole("button", { name: "Mark handled" }).last().click();
+  expect(settled.at(-1)).toEqual({ path: "pos/online-handled", reference: other, note: "Repaid in cash" });
+  await expect(dialog.getByText("Nothing is waiting")).toBeVisible();
+});
+
+test("without the manager's right a cashier can't refund or mark a payment handled", async ({ page }) => {
+  await quickTill(page, { paystack: { started: [], answers: [], unclaimed: [RECEIVED()] } });
+  await page.getByRole("status").filter({ hasText: "received but not on a sale" }).getByRole("button", { name: "Review" }).click();
+  const dialog = page.getByRole("dialog", { name: "Paystack payments to deal with" });
+  await expect(dialog.getByRole("listitem")).toHaveCount(1);
+  await expect(dialog.getByRole("button", { name: "Refund" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Mark handled" })).toHaveCount(0);
+  await expect(dialog).toContainText("A manager can refund it to the customer.");
 });
 
 test("cancelling the Paystack checkout records nothing, and Cash never goes to it", async ({ page }) => {

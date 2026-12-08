@@ -5,6 +5,7 @@ import { Modal } from "./Modal";
 import { money } from "./ShiftGate";
 import { SaleComplete } from "./SaleComplete";
 import { PaystackCheckout, openCheckoutTab } from "./PaystackCheckout";
+import { useReceived } from "./useReceived";
 
 type Method = "CASH" | "MOBILE_MONEY" | "CARD" | "ROOM";
 const METHODS: [Method, string][] = [
@@ -53,6 +54,7 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
     pos.onlinePayments().then((r) => setPaystack(r.enabled)).catch(() => setPaystack(false));
   }, []);
   const viaPaystack = paystack && online && (method === "CARD" || method === "MOBILE_MONEY");
+  const received = useReceived(paystack);
 
   useEffect(() => {
     if (method !== "ROOM" || rooms) return;
@@ -117,12 +119,12 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
     setGiven("");
     setNumber("");
   };
-  const pay = (checkoutReference?: string) =>
+  const pay = (checkoutReference?: string, asMethod: Method = method) =>
     act(() =>
       pos.billAction<BillResult>("pay", {
         id: tab.id,
         payer,
-        method,
+        method: asMethod,
         ...(method === "CASH" && given !== "" && { tendered: tendered }),
         ...(checkoutReference ? { reference: checkoutReference } : method === "MOBILE_MONEY" && { reference: number.trim(), network }),
         ...(method === "ROOM" && { bookingId: booking, confirmBy, ...(confirmBy === "CODE" && { code: roomCode.trim() }), ...(Number(roomTip) > 0 && { tip: Math.round(Number(roomTip) * 100) / 100 }) }),
@@ -260,7 +262,7 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
                       </span>
                     </span>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${s.status === "PAID" ? "bg-[#ECFDF3] text-[#067647]" : s.status === "WAITING" ? "bg-[#EFF8FF] text-[#175CD3]" : payer === s.payer ? "bg-primary-soft text-[#0B5454]" : "bg-muted text-secondary-foreground"}`}
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${s.status === "PAID" ? "bg-[#ECFDF3] text-[#067647]" : s.status === "WAITING" ? "bg-[#EFF8FF] text-[#175CD3]" : payer === s.payer ? "bg-primary-soft text-primary-ink" : "bg-muted text-secondary-foreground"}`}
                     >
                       {s.status === "PAID" ? "Paid" : s.status === "WAITING" ? "Waiting for approval" : payer === s.payer ? "Now" : "To pay"}
                     </span>
@@ -332,7 +334,7 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
                       type="button"
                       aria-pressed={method === key}
                       onClick={() => setMethod(key)}
-                      className={`h-11 rounded-xl border text-sm ${method === key ? "border-primary bg-primary-soft font-semibold text-[#0B5454]" : "border-border"}`}
+                      className={`h-11 rounded-xl border text-sm ${method === key ? "border-primary bg-primary-soft font-semibold text-primary-ink" : "border-border"}`}
                     >
                       {label}
                     </button>
@@ -423,7 +425,7 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
                 {method === "MOBILE_MONEY" && !viaPaystack && (
                   <div role="group" aria-label="Network" className="grid grid-cols-3 gap-2">
                     {NETWORKS.map(([key, label]) => (
-                      <button key={key} type="button" aria-pressed={network === key} onClick={() => setNetwork(key)} className={`h-10 rounded-xl border text-sm ${network === key ? "border-primary bg-primary-soft font-semibold text-[#0B5454]" : "border-border"}`}>
+                      <button key={key} type="button" aria-pressed={network === key} onClick={() => setNetwork(key)} className={`h-10 rounded-xl border text-sm ${network === key ? "border-primary bg-primary-soft font-semibold text-primary-ink" : "border-border"}`}>
                         {label}
                       </button>
                     ))}
@@ -435,6 +437,11 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
                     <input className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm" inputMode="tel" value={number} placeholder="024 555 0182" onChange={(e) => setNumber(e.target.value.replace(/[^0-9+() -]/g, ""))} />
                   </label>
                 )}
+                {viaPaystack && share && received.paid.filter((r) => r.amount === share.amount).map((r) => (
+                  <button key={r.reference} type="button" disabled={busy} onClick={() => void pay(r.reference, r.method).then(() => received.reload())} className="block w-full rounded-lg border border-[#FEDF89] bg-[#FFFAEB] px-3 py-2 text-left text-xs font-semibold text-[#93370D] disabled:opacity-50">
+                    Use the {money(share.amount)} payment already received through Paystack ({r.method === "CARD" ? "card" : "mobile money"})
+                  </button>
+                ))}
                 {viaPaystack && <p className="text-xs text-muted-foreground">{method === "CARD" ? "Card" : "Mobile money"} is paid on Paystack's checkout, which opens in a new tab.</p>}
                 {!online && <p className="text-xs text-muted-foreground">Taking payments needs a connection.</p>}
               </>
@@ -458,6 +465,7 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
         <PaystackCheckout
           amount={share.amount}
           method={method as "CARD" | "MOBILE_MONEY"}
+          tabId={tab.id}
           tab={checkout.tab}
           onCancel={() => setCheckout(null)}
           onPaid={(reference) => (setCheckout(null), void pay(reference))}
