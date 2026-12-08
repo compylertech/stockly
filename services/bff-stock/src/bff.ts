@@ -1120,10 +1120,10 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "discount-clear": (b) => (UUID.test(b.id) ? { path: `/tabs/${b.id}/discount/clear`, send: {} } : null),
     pay: (b) =>
       UUID.test(b.id) && between(b.payer, 1, 30) && ["CASH", "CARD", "MOBILE_MONEY", "ROOM"].includes(b.method) && (b.tendered === undefined || b.tendered === null || money(b.tendered)) &&
-      (b.method !== "ROOM" || (UUID.test(b.bookingId) && ["SIGNATURE", "CODE"].includes(b.confirmBy) && (b.confirmBy !== "CODE" || text(b.code, 50)))) &&
+      (b.method !== "ROOM" || (UUID.test(b.bookingId) && ["SIGNATURE", "CODE"].includes(b.confirmBy) && (b.confirmBy !== "CODE" || text(b.code, 50)) && (b.tip === undefined || b.tip === null || b.tip === 0 || money(b.tip)))) &&
       (b.reference === undefined || b.reference === null || text(b.reference, 40)) && (b.network === undefined || b.network === null || ["MTN", "VODAFONE", "AIRTELTIGO"].includes(b.network))
         ? { path: `/tabs/${b.id}/pay`, send: { payer: b.payer, method: b.method, ...(b.tendered && { tendered: b.tendered }), ...(b.reference && { reference: b.reference }), ...(b.network && { network: b.network }),
-            ...(b.method === "ROOM" && { bookingId: b.bookingId, confirmBy: b.confirmBy, ...(b.code && { code: b.code }) }) } }
+            ...(b.method === "ROOM" && { bookingId: b.bookingId, confirmBy: b.confirmBy, ...(b.code && { code: b.code }), ...(b.tip && { tip: b.tip }) }) } }
         : null,
     check: (b) => (UUID.test(b.id) && UUID.test(b.paymentId) ? { path: `/tabs/${b.id}/payments/${b.paymentId}/check`, send: {} } : null),
     otp: (b) => (UUID.test(b.id) && UUID.test(b.paymentId) && typeof b.otp === "string" && /^[0-9A-Za-z]{1,12}$/.test(b.otp) ? { path: `/tabs/${b.id}/payments/${b.paymentId}/otp`, send: { otp: b.otp } } : null),

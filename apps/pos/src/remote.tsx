@@ -35,6 +35,8 @@ export default function PosApp({ suite }: RemoteProps) {
   const [handling, setHandling] = useState<Shift | null>(null);
   const [taking, setTaking] = useState<Shift | null>(null);
   const [tillsSeen, setTillsSeen] = useState(0);
+  // A till chosen in the Tills panel, which the open-shift dialog then starts on.
+  const [wantedTill, setWantedTill] = useState<string | undefined>(undefined);
   const [error, setError] = useState("");
   const queue = useTillQueue();
   const shifts = useShift();
@@ -110,8 +112,9 @@ export default function PosApp({ suite }: RemoteProps) {
                   )}
                   {opening && !handling && !taking && (
                     <OpenShiftModal
-                      key={tillsSeen}
+                      key={`${tillsSeen}-${wantedTill ?? ""}`}
                       me={me}
+                      tillId={wantedTill}
                       onContinue={
                         me.permissions.includes("POS_MANAGE")
                           ? (id) =>
@@ -168,7 +171,12 @@ export default function PosApp({ suite }: RemoteProps) {
                 canVoid={me.permissions.includes("POS_MANAGE") || me.permissions.includes("POS_VOID")}
               />
             ) : tab === "shifts" ? (
-              <Shifts manager={me.permissions.includes("POS_MANAGE")} ownShiftId={shifts.shift?.id ?? null} onTaken={() => void shifts.reload()} />
+              <Shifts
+                manager={me.permissions.includes("POS_MANAGE")}
+                ownShiftId={shifts.shift?.id ?? null}
+                onTaken={() => void shifts.reload()}
+                onOpenShift={(tillId) => (setWantedTill(tillId), setOpening(true), (window.location.hash = "#/pos"))}
+              />
             ) : tab === "retail" ? (
               <Retail />
             ) : (

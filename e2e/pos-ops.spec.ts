@@ -198,3 +198,23 @@ test("each till can follow the workspace's tax, use its own group, or charge non
   await section.getByLabel("Tax for Bar till").selectOption("NONE");
   await expect.poll(() => sent.at(-1)).toEqual({ id: "t1", group: "NONE" });
 });
+
+test("with no shift open, a free till in the Tills panel offers to open a shift on it", async ({ page }) => {
+  await serve(page, (path) => {
+    if (path === "pos/menu" || path === "pos/cashiers") return [];
+    if (path === "pos/shifts") return [];
+    if (path === "pos/stores") return [];
+    if (path === "pos/tills") return [
+      { id: "t1", name: "Bar till", active: true, openBy: "Kofi Cashier", store: null },
+      { id: "t2", name: "Pool bar", active: true, openBy: null, store: null },
+    ];
+    return undefined;
+  });
+  await page.route("**/api/bff/pos/shift", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ shift: null }) }));
+  await page.goto("/#/pos/shifts");
+  const panel = page.getByRole("region", { name: "Tills" });
+  await expect(panel.getByRole("button", { name: "Open shift" })).toHaveCount(1);
+  await panel.getByRole("button", { name: "Open shift" }).click();
+  const dialog = page.getByRole("dialog", { name: "Open a shift" });
+  await expect(dialog.getByRole("radio", { name: /Pool bar/ })).toBeChecked();
+});

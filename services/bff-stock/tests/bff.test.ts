@@ -919,14 +919,16 @@ describe("a session", () => {
     coreFault = 503;
     expect((await (await get("rooms")).json()).code).toBe("SERVER_UNAVAILABLE");
     coreFault = 0;
-    const room = { id, payer: 1, method: "ROOM", bookingId: id, confirmBy: "CODE", code: "BK-1234", junk: 1 };
+    const room = { id, payer: 1, method: "ROOM", bookingId: id, confirmBy: "CODE", code: "BK-1234", tip: 5, junk: 1 };
     expect((await send("bill/pay", room)).status).toBe(200);
-    expect(recorded.at(-1)).toEqual({ url: `/api/v1/workflows/pos/tabs/${id}/pay`, payer: 1, method: "ROOM", bookingId: id, confirmBy: "CODE", code: "BK-1234" });
+    expect(recorded.at(-1)).toEqual({ url: `/api/v1/workflows/pos/tabs/${id}/pay`, payer: 1, method: "ROOM", bookingId: id, confirmBy: "CODE", code: "BK-1234", tip: 5 });
     for (const bad of [
       { id, payer: 1, method: "ROOM" },
       { id, payer: 1, method: "ROOM", bookingId: id, confirmBy: "CODE" },
       { id, payer: 1, method: "ROOM", bookingId: "x", confirmBy: "SIGNATURE" },
       { id, payer: 1, method: "ROOM", bookingId: id, confirmBy: "TRUST" },
+      { id, payer: 1, method: "ROOM", bookingId: id, confirmBy: "SIGNATURE", tip: -3 },
+      { id, payer: 1, method: "ROOM", bookingId: id, confirmBy: "SIGNATURE", tip: "lots" },
     ]) {
       expect((await send("bill/pay", bad)).status).toBe(400);
     }

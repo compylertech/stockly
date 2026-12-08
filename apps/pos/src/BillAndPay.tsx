@@ -40,6 +40,7 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
   const [booking, setBooking] = useState("");
   const [confirmBy, setConfirmBy] = useState<"SIGNATURE" | "CODE">("SIGNATURE");
   const [roomCode, setRoomCode] = useState("");
+  const [roomTip, setRoomTip] = useState("");
   const [needsCode, setNeedsCode] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -116,7 +117,7 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
         method,
         ...(method === "CASH" && given !== "" && { tendered: tendered }),
         ...(method === "MOBILE_MONEY" && { reference: number.trim(), network }),
-        ...(method === "ROOM" && { bookingId: booking, confirmBy, ...(confirmBy === "CODE" && { code: roomCode.trim() }) }),
+        ...(method === "ROOM" && { bookingId: booking, confirmBy, ...(confirmBy === "CODE" && { code: roomCode.trim() }), ...(Number(roomTip) > 0 && { tip: Math.round(Number(roomTip) * 100) / 100 }) }),
       }),
     ).then(settle);
 
@@ -396,6 +397,18 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
                         <input className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm" value={roomCode} onChange={(e) => setRoomCode(e.target.value)} autoComplete="off" />
                       </label>
                     )}
+                    <label className="block text-sm font-medium">
+                      Tip, if the guest adds one
+                      <input
+                        inputMode="decimal"
+                        aria-label="Tip"
+                        placeholder="0.00"
+                        className="mt-1 h-11 w-full rounded-xl border border-border bg-white px-3 text-sm"
+                        value={roomTip}
+                        onChange={(e) => setRoomTip(e.target.value.replace(/[^0-9.]/g, "").slice(0, 9))}
+                      />
+                      <span className="mt-1 block text-xs font-normal text-muted-foreground">Goes on the guest's booking as its own line, not into the sale.</span>
+                    </label>
                     <p className="rounded-xl bg-[#EFF8FF] p-3 text-xs text-[#175CD3]">Room charges are settled at checkout. They count as sales now and leave the drawer total unchanged.</p>
                   </div>
                 )}

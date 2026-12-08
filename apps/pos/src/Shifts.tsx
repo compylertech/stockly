@@ -5,7 +5,7 @@ import { CloseShiftModal } from "./CloseShiftModal";
 import { TakeOverModal } from "./TakeOverModal";
 import { ShiftSummary, money } from "./ShiftGate";
 
-export function Shifts({ manager, ownShiftId, onTaken }: { manager: boolean; ownShiftId?: string | null; onTaken?: () => void }) {
+export function Shifts({ manager, ownShiftId, onTaken, onOpenShift }: { manager: boolean; ownShiftId?: string | null; onTaken?: () => void; onOpenShift?: (tillId: string) => void }) {
   const [shifts, setShifts] = useState<Shift[] | null>(null);
   const [open, setOpen] = useState<Shift | null>(null);
   const [handling, setHandling] = useState(false);
@@ -173,8 +173,15 @@ export function Shifts({ manager, ownShiftId, onTaken }: { manager: boolean; own
                 <span className="font-medium">{t.name}</span>
                 <span className="ml-2 text-xs text-muted-foreground">{t.store ? `Sells from ${t.store}` : "Any store"}</span>
               </span>
-              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${t.openBy ? "bg-[#ECFDF3] text-[#067647]" : "bg-secondary text-muted-foreground"}`}>
-                {t.openBy ? `Open · ${t.openBy}` : "Free"}
+              <span className="flex items-center gap-2">
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${t.openBy ? "bg-[#ECFDF3] text-[#067647]" : "bg-secondary text-muted-foreground"}`}>
+                  {t.openBy ? `Open · ${t.openBy}` : "Free"}
+                </span>
+                {!t.openBy && !ownShiftId && onOpenShift && (
+                  <button type="button" onClick={() => onOpenShift(t.id)} className="h-9 rounded-md border border-primary bg-white px-3 text-sm font-medium text-primary">
+                    Open shift
+                  </button>
+                )}
               </span>
             </li>
           ))}

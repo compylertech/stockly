@@ -66,8 +66,11 @@ export function OpenShiftModal({
   onClose,
   onTakeOver,
   onContinue,
+  tillId,
 }: {
   me: Me;
+  /** A till the person already chose, such as from the Tills panel. */
+  tillId?: string;
   /** A manager closing a shift left open, or handing its till on: asked with the shift's id. */
   onTakeOver?: (shiftId: string) => void;
   /** A manager continuing it as their own, without a count. */
@@ -88,7 +91,7 @@ export function OpenShiftModal({
       .then((all) => {
         const usable = all.filter((t) => t.active);
         setTills(usable);
-        setTill(usable.find((t) => !t.openBy)?.id ?? "");
+        setTill(usable.find((t) => t.id === tillId && !t.openBy)?.id ?? usable.find((t) => !t.openBy)?.id ?? "");
       })
       .catch((e: PosError) => (setTills([]), setError(e.message)));
   }, []);

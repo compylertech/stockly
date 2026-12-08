@@ -1765,9 +1765,10 @@ test("a bill is charged to a checked-in guest's room, confirmed by their booking
   await dialog.getByLabel("Guest confirms by").selectOption("CODE");
   await expect(charge).toBeDisabled();
   await dialog.getByLabel("Booking code").fill("K7Q2");
+  await dialog.getByLabel("Tip").fill("5");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await charge.click();
-  expect(calls.at(-1)).toMatchObject({ action: "pay", method: "ROOM", bookingId: "b0000000-0000-4000-8000-000000000001", confirmBy: "CODE", code: "K7Q2" });
+  expect(calls.at(-1)).toMatchObject({ action: "pay", method: "ROOM", bookingId: "b0000000-0000-4000-8000-000000000001", confirmBy: "CODE", code: "K7Q2", tip: 5 });
   const paid = page.getByRole("dialog", { name: "T7 is paid" });
   await expect(paid.getByRole("article", { name: /Receipt R20261207-00042/ })).toContainText("Charged to room");
 });
