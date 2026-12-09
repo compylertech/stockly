@@ -58,6 +58,12 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
       <button type="submit" disabled={busy} className="h-11 w-full rounded-md bg-primary text-sm font-medium text-primary-foreground disabled:opacity-60">
         {choose ? "Continue" : "Sign in"}
       </button>
+      {/* Choosing a new password is done on Stockly's own sign-in screen: the same account signs in to both. */}
+      <p className="text-center text-sm">
+        <a href="/#/?forgot=1" className="font-medium text-primary underline">
+          Forgot password?
+        </a>
+      </p>
     </form>
   );
 }

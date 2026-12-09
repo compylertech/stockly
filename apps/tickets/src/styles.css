@@ -1,0 +1,179 @@
+/*
+ * Ticketly's own look (blue, hairline borders, no shadows), scoped to this app's root so it never touches Stockly or POS.
+ * Utilities are scoped the same way: every app's styles stay in the page once loaded, and unscoped copies of a utility
+ * would override another app's responsive ones.
+ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tw-animate-css";
+/* Folders are listed, never auto-detected: a scan would hand the build config to the dev server. */
+@source "../../../packages/ui/src";
+@source "./";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+}
+
+@layer base {
+[data-app="tickets"] {
+  --radius: 0.5rem;
+  --background: #F6F7F9;
+  --foreground: #101828;
+  --card: oklch(1 0 0);
+  --card-foreground: #101828;
+  --popover: oklch(1 0 0);
+  --popover-foreground: #101828;
+  --primary: oklch(0.42 0.16 258);
+  --primary-foreground: oklch(0.985 0.004 240);
+  --secondary: #F2F4F7;
+  --secondary-foreground: #344054;
+  --muted: #F2F4F7;
+  --muted-foreground: #667085;
+  --accent: oklch(0.58 0.18 258);
+  --accent-foreground: oklch(0.985 0.004 240);
+  --destructive: oklch(0.58 0.2 25);
+  --destructive-foreground: oklch(0.985 0.004 240);
+  --border: #EAECF0;
+  --input: #EAECF0;
+  --ring: oklch(0.42 0.16 258);
+  --success: oklch(0.62 0.13 160);
+  --success-foreground: oklch(0.985 0.004 240);
+  --warning: oklch(0.72 0.13 65);
+  --warning-foreground: oklch(0.25 0.04 65);
+  --info: oklch(0.55 0.06 230);
+  --info-foreground: oklch(0.985 0.004 90);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #475467;
+  --sidebar-primary: oklch(0.42 0.16 258);
+  --sidebar-primary-foreground: oklch(0.985 0.004 240);
+  --sidebar-accent: #F6F7F9;
+  --sidebar-accent-foreground: #101828;
+  --sidebar-border: #EAECF0;
+  --sidebar-ring: oklch(0.42 0.16 258);
+  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Status pill tokens */
+  --pill-success-bg: #ECFDF3;
+  --pill-success-fg: #067647;
+  --pill-danger-bg: #FEF3F2;
+  --pill-danger-fg: #D92D20;
+  --pill-neutral-bg: #F2F4F7;
+  --pill-neutral-fg: #475467;
+  --pill-info-bg: #EFF4FF;
+  --pill-info-fg: #175CD3;
+  --pill-warning-bg: #FFFAEB;
+  --pill-warning-fg: #B54708;
+
+  /* Kanban column tint */
+  --panel: #F0F2F5;
+}
+
+
+  [data-app="tickets"] {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01", "ss03";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  [data-app="tickets"] * {
+    border-color: var(--color-border);
+  }
+  [data-app="tickets"] .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    font-weight: 600;
+  }
+  /* The design uses borders, not shadows, to separate things. */
+  [data-app="tickets"] *,
+  [data-app="tickets"] *::before,
+  [data-app="tickets"] *::after {
+    box-shadow: none !important;
+  }
+  /* Interactive elements show a pointer. */
+  [data-app="tickets"] :is(button:not(:disabled), [role="button"]:not([aria-disabled="true"]), a[href], summary, label[for], select:not(:disabled), [data-slot="trigger"], [data-state][role="tab"], [role="menuitem"], [role="option"], [data-radix-collection-item]) {
+    cursor: pointer;
+  }
+}
+
+@layer utilities {
+  [data-app="tickets"] {
+    @tailwind utilities source(none);
+  }
+}
+
+@utility card-elevated {
+  background-color: #FFFFFF;
+  border-radius: 14px;
+  border: 1px solid #E4E7EC;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+@utility card-elevated-sm {
+  background-color: #FFFFFF;
+  border-radius: 12px;
+  border: 1px solid #E4E7EC;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+@utility hover-lift {
+  &:hover {
+    border-color: #CBD5E1;
+    background-color: #FCFCFD;
+  }
+}

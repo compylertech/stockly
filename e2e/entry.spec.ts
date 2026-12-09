@@ -87,8 +87,9 @@ test("the first screen is a sign-in, with the generic hero and Demo mode off", a
   await expect(page.getByText("EN-GB · Africa/Accra")).toBeVisible();
   // The Demo mode switch is commented out for production, so the first screen has none.
   await expect(page.getByRole("switch", { name: "Demo mode" })).toHaveCount(0);
+  // Forgot password opens the form that asks for an emailed link (its own test is in server.spec).
   await page.getByRole("button", { name: "Forgot password?" }).click();
-  await expect(page.getByRole("note")).toContainText("Ask your administrator");
+  await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 

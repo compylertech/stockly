@@ -1,6 +1,6 @@
 // What the shell and the apps agree on. Types only, so apps never import each other.
 
-export type SuiteAppId = "stockly" | "pos";
+export type SuiteAppId = "stockly" | "pos" | "tickets";
 
 export interface SuiteApp {
   id: SuiteAppId;

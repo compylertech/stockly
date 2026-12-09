@@ -38,15 +38,25 @@ export const useSuiteIdentity = (): SuiteIdentity =>
     () => identity,
   );
 
-/** What an account may use. Stockly is for anyone with a Stockly role or an administrator; the till needs a till right. */
-export function appsFor(me: { roles?: string[]; permissions: string[] }): SuiteAppId[] {
+/**
+ * What an account may use. Two things must hold: the organisation has the part of the suite (`modules`; none named means it has all, as
+ * for one not set up yet), and the person's role allows it. Stockly is for anyone with a Stockly role or an administrator; the till
+ * needs a till right.
+ */
+export function appsFor(me: { roles?: string[]; permissions: string[]; modules?: string[] | null }): SuiteAppId[] {
+  const has = (module: string) => !me.modules || me.modules.includes(module);
   const apps: SuiteAppId[] = [];
-  if (me.roles === undefined || me.roles.includes("ADMIN") || me.roles.some((r) => r.startsWith("STOCKLY_"))) apps.push("stockly");
-  if (me.permissions.includes("POS_SELL") || me.permissions.includes("POS_MANAGE")) apps.push("pos");
+  if (has("STOCKLY") && (me.roles === undefined || me.roles.includes("ADMIN") || me.roles.some((r) => r.startsWith("STOCKLY_")))) apps.push("stockly");
+  if (has("POS") && (me.permissions.includes("POS_SELL") || me.permissions.includes("POS_MANAGE"))) apps.push("pos");
+  // Tickets is for organisations that have been given it by name: one that has not been set up is not offered it.
+  if (me.modules?.includes("TICKETING")) apps.push("tickets");
   return apps;
 }
 
-const currentApp = (): SuiteAppId => (/^#\/pos(\/|\?|$)/.test(window.location.hash) ? "pos" : "stockly");
+/** Where someone lands on signing in: the first app they may use. */
+export const landingOf = (app: SuiteAppId | undefined): string => (app === "pos" ? "#/pos" : app === "tickets" ? "#/tickets/dashboard" : "#/app/dashboard");
+
+const currentApp = (): SuiteAppId => (/^#\/pos(\/|\?|$)/.test(window.location.hash) ? "pos" : /^#\/tickets(\/|\?|$)/.test(window.location.hash) ? "tickets" : "stockly");
 const key = (app: SuiteAppId) => `stockly-route:${identity.user ?? "anon"}:${app}`;
 
 /** The shell calls this on every address change: the screen last used in an app is where switching back lands. */
@@ -67,7 +77,7 @@ export function lastRoute(app: SuiteAppId): string | undefined {
 }
 
 /** Each app has its own icon in the browser tab, so open tabs tell them apart. The shell starts with Stockly's. */
-export function setFavicon(app: "stockly" | "pos"): void {
+export function setFavicon(app: "stockly" | "pos" | "tickets"): void {
   if (typeof document === "undefined") return;
   let link = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (!link) {

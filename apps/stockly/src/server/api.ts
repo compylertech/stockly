@@ -8,6 +8,8 @@ export interface Me {
   roles: string[];
   permissions: string[];
   departmentName: string | null;
+  /** The parts of the suite the organisation has; none named (null) means all. */
+  modules?: string[] | null;
 }
 
 /** Quantities are whole numbers of the item's smallest unit; `metadata.factor` of them make one `metadata.unit`. */
@@ -334,6 +336,8 @@ export interface WorkspaceChoice {
   template: string | null;
   role: string;
   active?: boolean;
+  /** The parts of the suite the organisation has, when it has been told which. */
+  modules?: string[];
 }
 
 /** A void or a refund of a till sale, waiting for someone other than the person who asked. */
@@ -493,6 +497,10 @@ export const server = {
   changeStaff: (userId: string, change: Pick<Access, "roleKey" | "departmentId" | "storeIds">) =>
     call<{ changed: boolean }>("staff/change", { userId, ...change }),
   sendLink: (email: string) => call<{ sent: boolean }>("staff/resend", { email }),
+  /** Asks for an emailed link to choose a new password. The answer is the same whether or not an account exists. */
+  forgotPassword: (email: string) => call<{ sent: boolean }>("forgot", { email }),
+  /** Whether an emailed link can still be used. */
+  passwordLink: (token: string, organisation: string) => call<{ valid: boolean }>(`password-link?token=${encodeURIComponent(token)}&organisation=${encodeURIComponent(organisation)}`),
   setPassword: (token: string, organisation: string, password: string) => call<{ set: boolean }>("password", { token, organisation, password }),
   addItem: (item: ItemFields & { sku: string }) => call<{ saved: boolean }>("items", item),
   changeItem: (item: ItemFields & { id: string }) => call<{ saved: boolean }>("item-update", item),

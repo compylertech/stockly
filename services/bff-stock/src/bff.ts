@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { cookie, open, readCookie, seal, type Session, type Workspace } from "./session.ts";
 import { roleLabelsOf, roleTitle } from "./roles.ts";
+import { BackendError, attachFile, caller, reportFile, ticketFunctions } from "./tickets/index.ts";
 
 export interface Config {
   backendUrl: string;
@@ -19,6 +20,8 @@ export interface Config {
 }
 
 const FAILURES_ALLOWED = 10;
+/** The largest file attached to a ticket. */
+const UPLOAD_LIMIT = 12 * 1024 * 1024;
 const FAILURE_WINDOW_MS = 15 * 60_000;
 /** Refusals of something sent whose wording is meant for the person. */
 const CHANGE_REFUSALS = [
@@ -92,6 +95,7 @@ const CHANGE_REFUSALS = [
   "ALREADY_USED",
   "NOT_A_CHECKOUT",
   "NOTE_REQUIRED",
+  "MODULE_NOT_ENABLED",
   "BAD_RANGE",
   "BAD_FACTOR",
   "UNIT_IN_USE",
@@ -310,6 +314,102 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return reply.data;
   }
 
+  /**
+   * Runs something as the signed-in person against the core API, the way Ticketly's own server functions expect: with their token and
+   * organisation, refreshed once if it has run out, and a refusal from the core API told in the person's terms.
+   */
+  async function asTickets<T>(req: IncomingMessage, res: ServerResponse, work: () => Promise<T>): Promise<T> {
+    let session = sessionOf(req);
+    if (session.accessExpires - now() < 30_000) session = await refresh(res, session);
+    const as = (s: Session) => {
+      let me: Promise<{ id: string } | undefined> | undefined;
+      return {
+        backendUrl: config.backendUrl,
+        fetch: fetcher,
+        token: s.access,
+        tenantId: s.tenant,
+        user: () =>
+          (me ??= core("GET", "/api/v1/workflows/auth/me", { tenant: s.tenant, token: s.access }).then((r) => (r.status === 200 && r.data?.userId ? { id: String(r.data.userId) } : undefined))),
+      };
+    };
+    const attempt = (s: Session) => caller.run(as(s), work);
+    try {
+      try {
+        return await attempt(session);
+      } catch (e) {
+        // A 401 means nothing was done: try again as a refreshed session.
+        if (!(e instanceof BackendError && e.status === 401)) throw e;
+        session = await refresh(res, session);
+        return await attempt(session);
+      }
+    } catch (e) {
+      if (e instanceof Refusal) throw e;
+      if (e instanceof BackendError) {
+        if (e.status === 401) {
+          clearSession(res);
+          throw signedOut();
+        }
+        if (e.status === 403) throw new Refusal(403, e.code === "MODULE_NOT_ENABLED" ? "MODULE_NOT_ENABLED" : "NOT_ALLOWED", e.code === "MODULE_NOT_ENABLED" ? e.message : "Your role doesn't allow that.");
+        if (e.status === 502 || e.status === 503 || e.status === 504) throw unavailable();
+        if (e.status >= 500) throw failed();
+        // The core API's own words for a refusal (a missing field, a ticket that has moved on) are meant for the person.
+        throw new Refusal(e.status === 404 ? 404 : 409, e.code, e.message);
+      }
+      // A request the function's own checks refused.
+      if (e instanceof Error && e.name === "ZodError") throw new Refusal(400, "BAD_REQUEST", "That request couldn't be read.");
+      throw e;
+    }
+  }
+
+  /** Ticketly's server functions, run for the signed-in person: `{ name, data }` in, what the function returns out. */
+  async function ticketsRpc(req: IncomingMessage, res: ServerResponse) {
+    requireOwnPage(req);
+    const { name, data } = (await body(req, 262_144)) ?? {};
+    const fn = typeof name === "string" ? ticketFunctions.get(name) : undefined;
+    if (!fn) throw new Refusal(404, "NOT_FOUND", "There is no such request.");
+    const result = await asTickets(req, res, () => fn.serverFn.run(data));
+    return result === undefined ? null : result;
+  }
+
+  /** A file for a ticket, sent as multipart: kept by the media service and attached to the ticket. */
+  async function ticketsUpload(req: IncomingMessage, res: ServerResponse) {
+    requireSameOrigin(req);
+    const type = String(req.headers["content-type"] ?? "");
+    if (!type.startsWith("multipart/form-data")) throw new Refusal(415, "BAD_REQUEST", "Send the file as a form.");
+    if (Number(req.headers["content-length"] ?? 0) > UPLOAD_LIMIT) throw new Refusal(413, "TOO_LARGE", "That file is too large.");
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > UPLOAD_LIMIT) throw new Refusal(413, "TOO_LARGE", "That file is too large.");
+      chunks.push(Buffer.from(chunk));
+    }
+    let form: FormData;
+    try {
+      form = await new Response(Buffer.concat(chunks), { headers: { "content-type": type } }).formData();
+    } catch {
+      throw new Refusal(400, "BAD_REQUEST", "That upload couldn't be read.");
+    }
+    return asTickets(req, res, async () => ({ success: true, data: await attachFile(form) }));
+  }
+
+  /** The team's or one member's performance report as a spreadsheet, passed on from the core API as it is. */
+  const ticketsReport = (kind: "team" | "member") => async (req: IncomingMessage, res: ServerResponse): Promise<unknown> => {
+    const query = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
+    const [start, end, member] = [query.get("start") ?? "", query.get("end") ?? "", query.get("memberId") ?? ""];
+    const date = /^\d{4}-\d{2}-\d{2}$/;
+    if (!date.test(start) || !date.test(end) || (kind === "member" && !/^[0-9a-f-]{36}$/i.test(member))) throw new Refusal(400, "BAD_REQUEST", "Choose the dates (and the person) for the report.");
+    const reply = await asTickets(req, res, () => reportFile(kind, { start, end, member }));
+    res.writeHead(200, {
+      "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "content-disposition": reply.disposition ?? `attachment; filename="${kind}-report.xlsx"`,
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    });
+    res.end(reply.bytes);
+    return undefined;
+  };
+
   const address = (req: IncomingMessage) =>
     (config.trustProxy &&
       String(req.headers["x-forwarded-for"] ?? "")
@@ -337,6 +437,11 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
 
   /** A change must come from our own page: same origin, and sent as JSON, which a plain form cannot do. */
   function requireOwnPage(req: IncomingMessage) {
+    requireSameOrigin(req);
+    if (!req.headers["content-type"]?.startsWith("application/json")) throw new Refusal(415, "BAD_REQUEST", "Send JSON.");
+  }
+  /** From our own page: the same origin as this server. */
+  function requireSameOrigin(req: IncomingMessage) {
     const origin = req.headers.origin;
     const host = req.headers["x-forwarded-host"] ?? req.headers.host;
     let same = false;
@@ -346,7 +451,6 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       same = false;
     }
     if (!same && req.headers["sec-fetch-site"] !== "same-origin") throw new Refusal(403, "BAD_ORIGIN", "That request didn't come from this app.");
-    if (!req.headers["content-type"]?.startsWith("application/json")) throw new Refusal(415, "BAD_REQUEST", "Send JSON.");
   }
 
   /** The organisations this email has an account with, as the core API's directory lists them. */
@@ -356,8 +460,14 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return ((reply.status === 200 && reply.data?.tenants) || []).map((t: any) => ({ code: String(t.tenantCode), name: String(t.tenantName) }));
   }
 
-  /** The workspaces a person belongs to are those where they hold a Stockly role, or administer the organisation. */
-  const belongs = (me: any) => (me.roles ?? []).some((r: string) => r.startsWith("STOCKLY_") || r === "ADMIN");
+  /** Whether the organisation has one of these parts of the suite. None named (the core says null) means it has not been set up, and has all. */
+  const hasModule = (me: any, ...wanted: string[]) => !Array.isArray(me.modules) || wanted.some((w) => me.modules.includes(w));
+
+  /** The workspaces a person belongs to: where they hold a Stockly role or administer the organisation, or where the organisation has Tickets. */
+  const belongs = (me: any) =>
+    // An organisation that has been given Tickets by name is the suite's for everyone in it; Stockly and POS are for those with a role there.
+    (Array.isArray(me.modules) && me.modules.includes("TICKETING")) ||
+    (hasModule(me, "STOCKLY", "POS") && (me.roles ?? []).some((r: string) => r.startsWith("STOCKLY_") || r === "ADMIN"));
   const roleName = (me: any): string => {
     const names: string[] = me.roles ?? [];
     const labels: string[] = roleLabelsOf(names, me.roleLabels);
@@ -414,6 +524,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       name: f.settings.name || f.o.name,
       template: f.settings.template ?? null,
       role: roleName(f.me),
+      ...(Array.isArray(f.me.modules) && { modules: f.me.modules as string[] }),
     });
     if (!mine.length) return { choose: [] };
     const chosen = organisation === undefined ? (mine.length === 1 ? mine[0] : null) : mine.find((f) => f.o.code === organisation);
@@ -714,6 +825,46 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       throw new Refusal(400, "LINK_EXPIRED", "This link has run out or was already used. Ask your administrator for a new one.");
     }
     return { set: true };
+  }
+
+  /** Requests for a reset link: counted apart from failed sign-ins, per address and per email, in the last hour. */
+  const asks = new Map<string, number[]>();
+  const ASK_WINDOW_MS = 60 * 60_000;
+  const recentAsks = (key: string) => (asks.get(key) ?? []).filter((at) => now() - at < ASK_WINDOW_MS);
+  const countAsk = (key: string) => asks.set(key, [...recentAsks(key), now()]);
+
+  /**
+   * Asking for a link to choose a new password. The answer is the same whether or not an account exists, so this can't be used to find
+   * out who has one; the core API emails the link, to the address of the organisation's own site. Asked often, nothing more is sent.
+   */
+  async function forgot(req: IncomingMessage) {
+    requireOwnPage(req);
+    const { email } = (await body(req)) ?? {};
+    if (typeof email !== "string" || email.length > 200 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) throw new Refusal(400, "BAD_REQUEST", "Enter a valid email address.");
+    const mail = email.trim().toLowerCase();
+    const place = `a:${address(req)}`;
+    if (recentAsks(place).length >= 6) throw new Refusal(429, "TOO_MANY_ATTEMPTS", "Too many requests. Try again in a while.");
+    countAsk(place);
+    if (recentAsks(`e:${mail}`).length < 3) {
+      countAsk(`e:${mail}`);
+      const listed = await organisations(mail).catch(() => []);
+      await Promise.all(listed.map((o) => core("POST", `/api/v1/credentials/forgot-password?email=${encodeURIComponent(mail)}`, { tenant: o.code }).catch(() => null)));
+    }
+    return { sent: true };
+  }
+
+  /** Whether an emailed link can still be used, so a dead one is said so before a password is typed. */
+  async function passwordLink(req: IncomingMessage) {
+    const query = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
+    const [token, organisation] = [query.get("token") ?? "", query.get("organisation") ?? ""];
+    if (!text(token, 200) || !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(organisation)) throw unreadable();
+    const key = address(req);
+    if (recentFailures(key).length >= FAILURES_ALLOWED) throw new Refusal(429, "TOO_MANY_ATTEMPTS", "Too many attempts. Try again in a few minutes.");
+    const reply = await core("GET", `/api/v1/credentials/reset-password?token=${encodeURIComponent(token)}`, { tenant: organisation });
+    if (reply.status >= 500) throw unavailable();
+    const valid = reply.status === 200 && reply.data?.valid === true;
+    if (!valid) failures.set(key, [...recentFailures(key), now()]);
+    return { valid };
   }
 
   /** A catalogue item's fields, and nothing else, in the shape the core API keeps them. */
@@ -1601,6 +1752,12 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "POST /api/bff/staff/suspend": suspend,
     "POST /api/bff/staff/change": changeStaff,
     "POST /api/bff/password": setPassword,
+    "POST /api/bff/tickets/rpc": ticketsRpc,
+    "POST /api/bff/tickets/upload": ticketsUpload,
+    "GET /api/bff/tickets/report-team": ticketsReport("team"),
+    "GET /api/bff/tickets/report-member": ticketsReport("member"),
+    "POST /api/bff/forgot": forgot,
+    "GET /api/bff/password-link": passwordLink,
     "POST /api/bff/items": addItem,
     "POST /api/bff/item-update": changeItem,
     "GET /api/bff/pos/menu": (req, res) => asUser(req, res, POS + "/menu"),
@@ -1679,7 +1836,9 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     try {
       const route = routes[`${req.method} ${(req.url ?? "").split("?")[0]}`];
       if (!route) return reply(404, { code: "NOT_FOUND", message: "No such address." });
-      reply(200, await route(req, res));
+      const out = await route(req, res);
+      // A route that wrote its own reply (a file) has nothing more to say.
+      if (!res.headersSent) reply(200, out);
     } catch (error) {
       if (error instanceof Refusal) return reply(error.status, { code: error.code, message: error.message });
       console.error(error);

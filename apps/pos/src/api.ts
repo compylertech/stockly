@@ -8,6 +8,8 @@ export interface Me {
   /** The role as the workspace words it, when the server says. */
   roleLabels?: string[];
   organisation?: string;
+  /** The parts of the suite the organisation has; none named (null) means all. */
+  modules?: string[] | null;
 }
 export interface Organisation {
   code: string;

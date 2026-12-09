@@ -8,6 +8,8 @@ export interface Workspace {
   template: string | null;
   /** Their role there, as people say it. */
   role: string;
+  /** The parts of the suite the organisation has, when it has been told which. */
+  modules?: string[];
 }
 
 export interface Session {

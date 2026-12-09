@@ -7,12 +7,13 @@ import { AppSwitcher, Loader, rememberRoute } from "@stockly/ui";
 const APPS: SuiteApp[] = [
   { id: "stockly", name: "Stockly", description: "Inventory", href: "#/app/dashboard" },
   { id: "pos", name: "POS", description: "Point of sale", href: "#/pos" },
+  { id: "tickets", name: "Tickets", description: "Support tickets", href: "#/tickets/dashboard" },
 ];
 
-const REMOTES = { stockly: lazy(() => import("stockly/App")), pos: lazy(() => import("pos/App")) };
+const REMOTES = { stockly: lazy(() => import("stockly/App")), pos: lazy(() => import("pos/App")), tickets: lazy(() => import("tickets/App")) };
 
 // Stockly keeps its own addresses, so anything that isn't another app's belongs to it.
-const appFor = (hash: string): SuiteAppId => (/^#\/pos(\/|\?|$)/.test(hash) ? "pos" : "stockly");
+const appFor = (hash: string): SuiteAppId => (/^#\/pos(\/|\?|$)/.test(hash) ? "pos" : /^#\/tickets(\/|\?|$)/.test(hash) ? "tickets" : "stockly");
 
 // popstate comes before hashchange: leaving on it stops the old app's router reacting to another app's address.
 function subscribe(onChange: () => void) {

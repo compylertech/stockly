@@ -341,6 +341,8 @@ test("an administrator adds staff through HR and adds a catalogue item", async (
 
 test("the emailed link sets a password", async ({ page }) => {
   const sent: object[] = [];
+  // The link is usable: checked before the form is shown.
+  await page.route("**/api/bff/password-link**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: '{"valid":true}' }));
   await page.route("**/api/bff/password", (route) => {
     sent.push(route.request().postDataJSON());
     return route.fulfill({ status: 200, contentType: "application/json", body: '{"set":true}' });
@@ -1749,4 +1751,44 @@ test("the Payments tab reconciles what the tills took through Paystack: totals, 
   await expect(online.getByRole("listitem", { name: /GH₵40.00/ })).toContainText("Handled by hand · Repaid in cash");
   await expect(totalsBox).toContainText("0 to deal with");
   await expect(totalsBox).toContainText("GH₵40.00");
+});
+
+test("Forgot password asks for a link, says the same whatever the address, and an expired emailed link offers a new one", async ({ page }) => {
+  const asked: Record<string, any>[] = [];
+  await page.route("**/api/bff/forgot", (route) => {
+    asked.push(route.request().postDataJSON());
+    return route.fulfill({ status: 200, contentType: "application/json", body: '{"sent":true}' });
+  });
+  await page.route("**/api/bff/me", (route) => route.fulfill({ status: 401, contentType: "application/json", body: '{"code":"SIGNED_OUT","message":"Sign in to continue."}' }));
+  await page.goto("/");
+  await page.getByLabel("Email or username").fill("esi@example.invalid");
+  await page.getByRole("button", { name: "Forgot password?" }).click();
+  await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeVisible();
+  // What was typed on the sign-in form is carried over, and an address that isn't one is not sent.
+  await expect(page.getByLabel("Email")).toHaveValue("esi@example.invalid");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByLabel("Email").fill("not an address");
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Enter a valid email address.");
+  expect(asked).toHaveLength(0);
+  await page.getByLabel("Email").fill("Esi@Example.invalid");
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.getByRole("heading", { name: "Link on its way." })).toBeVisible();
+  // It never says whether there is an account.
+  await expect(page.getByText(/If there is an account for/)).toContainText("Esi@Example.invalid");
+  expect(asked).toEqual([{ email: "Esi@Example.invalid" }]);
+  await page.getByRole("button", { name: "Back to sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Stockly." })).toBeVisible();
+
+  // POS and an expired link send people here with the form already open.
+  await page.goto("/#/?forgot=1");
+  await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeVisible();
+
+  // An emailed link that has run out is said so before a password is typed.
+  await page.route("**/api/bff/password-link**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: '{"valid":false}' }));
+  await page.goto("/reset-password?token=old&tenant=lodge");
+  await expect(page.getByRole("heading", { name: "This link has run out." })).toBeVisible();
+  await expect(page.getByLabel("New password")).toHaveCount(0);
+  await page.getByRole("button", { name: "Send me a new link" }).click();
+  await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeVisible();
 });

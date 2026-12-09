@@ -7,7 +7,7 @@ const root = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 // Local settings such as BACKEND_URL. Git ignores the file; anything already set in the shell wins.
 if (existsSync(root(".env"))) process.loadEnvFile(root(".env"));
 // Vite is run directly: stopping an `npm run` wrapper can leave its server behind.
-const children = ["stockly", "pos", "shell"].map((app) =>
+const children = ["stockly", "pos", "tickets", "shell"].map((app) =>
   spawn(process.execPath, [root("node_modules/vite/bin/vite.js")], { cwd: root(`apps/${app}`), stdio: "inherit" }),
 );
 // The BFF needs a core API to talk to, so it only starts when told where one is.

@@ -1,5 +1,5 @@
 // Where the emailed link lands: /reset-password?token=…&tenant=…
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Field, FormError, Input, Logo } from "../components/ui";
 import { server, type ServerError } from "./api";
 
@@ -20,6 +20,16 @@ export function SetPassword({ link }: { link: InvitationLink }) {
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Whether the link can still be used, asked before a password is typed: a dead one says so, with a way to ask for a new one.
+  const [usable, setUsable] = useState<boolean | null>(link.token && link.organisation ? null : false);
+  useEffect(() => {
+    if (!link.token || !link.organisation) return;
+    server
+      .passwordLink(link.token, link.organisation)
+      .then((r) => setUsable(r.valid))
+      // Not asked (the server can't be reached): the form is shown and the answer comes when the password is sent.
+      .catch(() => setUsable(true));
+  }, [link.token, link.organisation]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -27,8 +37,17 @@ export function SetPassword({ link }: { link: InvitationLink }) {
         <Logo wordmark />
       </header>
       <main className="mx-auto max-w-sm px-4 py-10">
-        <h1 className="font-display text-3xl">{done ? "Your password is set." : "Choose your password."}</h1>
-        {done ? (
+        <h1 className="font-display text-3xl">{done ? "Your password is set." : usable === false ? "This link has run out." : "Choose your password."}</h1>
+        {usable === false && !done ? (
+          <>
+            <p className="mt-3 text-sm text-muted-foreground">A link works for an hour, and once. Ask for a new one and we'll email it.</p>
+            <Button className="mt-6 w-full" onClick={() => window.location.replace("/#/?forgot=1")}>
+              Send me a new link
+            </Button>
+          </>
+        ) : usable === null && !done ? (
+          <p className="mt-3 text-sm text-muted-foreground">Checking your link…</p>
+        ) : done ? (
           // A full load, so the used link leaves the address bar.
           <Button className="mt-6 w-full" onClick={() => window.location.replace("/#/server")}>
             Sign in

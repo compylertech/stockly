@@ -6,7 +6,7 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const NOT_CACHED = /^(sw\.js$|remotes\/stockly\/)|\.map$|\.DS_Store$/;
+const NOT_CACHED = /^(sw\.js$|remotes\/(stockly|tickets)\/)|\.map$|\.DS_Store$/;
 
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
 

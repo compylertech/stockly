@@ -14,13 +14,16 @@ let accessGood: string;
 let recorded: Record<string, unknown>[];
 let clock: number;
 let coreFault = 0;
+let ticketsOnly = false;
+let ticketsFault = 0;
+let hotelModules: string[] | null = null;
 
 const core: typeof fetch = async (input, init) => {
   const path = new URL(String(input)).pathname;
   const search = new URL(String(input)).search;
   const headers = init?.headers as Record<string, string>;
   const token = headers.authorization?.slice(7);
-  const sent = init?.body ? JSON.parse(String(init.body)) : {};
+  const sent = typeof init?.body === "string" ? JSON.parse(init.body) : {};
   calls.push({ path, search, token, tenant: headers["x-tenant-id"] });
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
   const ok = (data: unknown) => json(200, { success: true, data });
@@ -37,6 +40,8 @@ const core: typeof fetch = async (input, init) => {
           expiresIn: 3600,
         })
       : fail(401, sent.password === "locked" ? "ACCOUNT_LOCKED" : "BAD_CREDENTIALS");
+  if (path.endsWith("/credentials/forgot-password")) return ok({ resetTokenSent: true });
+  if (path.endsWith("/credentials/reset-password") && init?.method === "GET") return ok({ valid: search.includes("token=good") });
   if (path.endsWith("/credentials/reset-password")) return recorded.push(sent), sent.resetToken === "good" ? ok(null) : fail(400, "INVALID_TOKEN");
   if (path.endsWith("/auth/refresh"))
     return sent.refreshToken === "R1" || sent.refreshToken === "R-depot"
@@ -64,10 +69,13 @@ const core: typeof fetch = async (input, init) => {
   if (path.includes("/inventory/items")) return recorded.push({ method: init?.method, ...sent }), ok({ id: "i" });
   if (path.endsWith("/auth/me"))
     return ok({
+      userId: "u1",
       name: "Esi",
       roles: token === "AP" ? ["AUTH_REGULAR_USER"] : headers["x-tenant-id"] === "depot" ? ["STOCKLY_SUP"] : ["STOCKLY_KITCHEN"],
       roleLabels: token === "AP" ? ["Regular user"] : headers["x-tenant-id"] === "depot" ? ["Supervisor"] : ["Kitchen cook"],
       permissions: token === "A9" ? ["INVENTORY_WRITEOFF_REQUEST", "AUDIT_EVENT_READ"] : ["INVENTORY_WRITEOFF_REQUEST"],
+      // The organisation's parts of the suite: the depot has only tickets here when asked to, as one not set up has none named.
+      modules: headers["x-tenant-id"] === "depot" && ticketsOnly ? ["TICKETING"] : headers["x-tenant-id"] === "hotel" && hotelModules ? hotelModules : null,
     });
   if (path.endsWith("/stock/snapshot"))
     return token === "A1" || token === "A9" ? ok({ items: [{ sku: "R" }], movements: [], movementsTotal: 7 }) : fail(403, "ACCESS_DENIED");
@@ -115,6 +123,11 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...(Array.isArray(sent) ? { ids: sent } : sent) });
     return ok({ id: "g2" });
   }
+  if (path.endsWith("/media/upload")) return ok({ id: "med1", publicId: "pub1", originalFileName: "photo.png", displayName: "photo.png", secureUrl: "https://files.example/photo.png", thumbnailUrl: null, fileSize: 4 });
+  if (path.endsWith("/api/v1/ticket-attachments")) return recorded.push(sent), ok({ id: "att1", ticketId: sent.ticketId, fileName: sent.fileName });
+  if (path.endsWith("/performance-report")) return init?.method === "GET" && ticketsFault ? json(ticketsFault, { success: false, error: { code: "X", message: "No report." } }) : new Response(new Uint8Array([80, 75, 3, 4]), { status: 200, headers: { "content-disposition": 'attachment; filename="team.xlsx"' } });
+  if (path.endsWith("/api/v1/roles/active")) return ticketsFault ? json(ticketsFault, { success: false, error: { code: ticketsFault === 403 ? "MODULE_NOT_ENABLED" : "X", message: ticketsFault === 403 ? "This organisation doesn't have that part of the suite." : "Ticket 7 has moved on." } }) : ok([{ id: "r1", name: "TICKET_AGENT", alias: "Agent", active: true }]);
+  if (path.includes("/crm/organizations/")) return ok({ id: path.split("/").pop(), name: "Acme Bank" });
   if (path.includes("/workflows/pos/online-payments")) {
     if (init?.method === "GET" && path.endsWith("/unclaimed")) return ok([{ reference: "POS-C" + "a".repeat(32), amount: 20, state: "UNCLAIMED" }]);
     if (init?.method === "GET" && path.includes("/report")) return ok({ rows: [], totals: { started: 0 } });
@@ -942,6 +955,126 @@ describe("a session", () => {
     ]) {
       expect((await send("bill/pay", bad)).status).toBe(400);
     }
+  });
+
+  it("runs Ticketly's own server functions as the signed-in person, and says what the core API refused in its own words", async () => {
+    const rpc = (jar: string, name: unknown, data?: unknown) => post("/api/bff/tickets/rpc", { name, data }, { cookie: jar });
+    // Nobody signed in: nothing runs.
+    expect((await rpc("", "listRoles")).status).toBe(401);
+    const jar = cookieOf(await signIn());
+    expect(await (await rpc(jar, "listRoles")).json()).toEqual([{ id: "r1", name: "TICKET_AGENT", alias: "Agent" }]);
+    // It reaches the core API with this person's token and organisation.
+    expect(calls.at(-1)).toMatchObject({ path: "/api/v1/roles/active", token: "A1", tenant: "hotel" });
+    // A function with input: checked first, and what it asks for is passed on.
+    expect(await (await rpc(jar, "getOrganization", { id: "o-9" })).json()).toMatchObject({ id: "o-9", name: "Acme Bank" });
+    expect((await rpc(jar, "getOrganization", {})).status).toBe(400);
+    expect((await rpc(jar, "getOrganization", { id: "" })).status).toBe(400);
+    // Only the functions that exist can be asked for, and only by name.
+    for (const name of ["nope", "", 5, null, "constructor", "__proto__", "ticketFunctions"]) expect((await rpc(jar, name)).status).toBe(404);
+    // A part of the suite the organisation doesn't have is said so; the core API's own wording for a refusal is passed on.
+    ticketsFault = 403;
+    try {
+      const closed = await rpc(jar, "listRoles");
+      expect([closed.status, (await closed.json()).code]).toEqual([403, "MODULE_NOT_ENABLED"]);
+      ticketsFault = 409;
+      const refused = await rpc(jar, "listRoles");
+      expect([refused.status, await refused.json()]).toEqual([409, { code: "X", message: "Ticket 7 has moved on." }]);
+      ticketsFault = 500;
+      expect((await (await rpc(jar, "listRoles")).json()).code).toBe("SERVER_ERROR");
+    } finally {
+      ticketsFault = 0;
+    }
+    // Only from our own page.
+    expect((await fetch(base + "/api/bff/tickets/rpc", { method: "POST", headers: { "content-type": "application/json", cookie: jar, origin: "https://evil.example" }, body: JSON.stringify({ name: "listRoles" }) })).status).toBe(403);
+  });
+
+  it("attaches an uploaded file to a ticket as the signed-in person, and hands over a report as the file it is", async () => {
+    const jar = cookieOf(await signIn());
+    const upload = (form: FormData, headers: Record<string, string> = {}) => fetch(base + "/api/bff/tickets/upload", { method: "POST", headers: { cookie: jar, origin: base, ...headers }, body: form });
+    const form = new FormData();
+    form.append("ticketId", "t1");
+    form.append("file", new File([new Uint8Array([1, 2, 3, 4])], "photo.png", { type: "image/png" }));
+    form.append("description", "the screen");
+    const sent = await upload(form);
+    expect(sent.status).toBe(200);
+    expect(await sent.json()).toMatchObject({ success: true, data: { id: "att1", ticketId: "t1" } });
+    // Kept by the media service, then recorded against the ticket as this person.
+    expect(recorded.at(-1)).toMatchObject({ ticketId: "t1", uploadedById: "u1", originalFileName: "photo.png", storagePath: "https://files.example/photo.png", storageProvider: "CLOUDINARY" });
+    // No file, or not a form, or from another site: refused.
+    const noFile = new FormData();
+    noFile.append("ticketId", "t1");
+    expect((await upload(noFile)).status).toBe(409);
+    expect((await fetch(base + "/api/bff/tickets/upload", { method: "POST", headers: { cookie: jar, origin: base, "content-type": "application/json" }, body: "{}" })).status).toBe(415);
+    expect((await upload(form, { origin: "https://evil.example" })).status).toBe(403);
+    expect((await fetch(base + "/api/bff/tickets/upload", { method: "POST", headers: { origin: base }, body: form })).status).toBe(401);
+
+    const report = (query: string) => fetch(base + "/api/bff/tickets/report-team" + query, { headers: { cookie: jar, origin: base } });
+    const file = await report("?start=2026-12-01&end=2026-12-08");
+    expect(file.status).toBe(200);
+    expect(file.headers.get("content-type")).toContain("spreadsheetml");
+    expect(file.headers.get("content-disposition")).toContain("team.xlsx");
+    expect([...new Uint8Array(await file.arrayBuffer())]).toEqual([80, 75, 3, 4]);
+    expect(calls.at(-1)).toMatchObject({ path: "/api/v1/workflows/ticketing/reporting/team/performance-report", search: "?start=2026-12-01&end=2026-12-08", tenant: "hotel" });
+    for (const bad of ["", "?start=x&end=y", "?start=2026-12-01"]) expect((await report(bad)).status).toBe(400);
+    const member = await fetch(base + "/api/bff/tickets/report-member?memberId=11111111-1111-4111-8111-111111111111&start=2026-12-01&end=2026-12-08", { headers: { cookie: jar, origin: base } });
+    expect(member.status).toBe(200);
+    expect(calls.at(-1)?.path).toBe("/api/v1/workflows/ticketing/reporting/members/11111111-1111-4111-8111-111111111111/performance-report");
+    expect((await fetch(base + "/api/bff/tickets/report-member?memberId=../x&start=2026-12-01&end=2026-12-08", { headers: { cookie: jar, origin: base } })).status).toBe(400);
+  });
+
+  it("offers an organisation that has no Stockly or POS only to those it has Tickets for, and tells the apps which parts the one signed in to has", async () => {
+    // The depot has only ticketing: a person with a Stockly role there is still offered it, as the suite's (for Tickets), with its parts named.
+    ticketsOnly = true;
+    try {
+      const asked = await post("/api/bff/sign-in", { email: "ama@example.invalid", password: "right" });
+      const body = await asked.json();
+      const depot = body.choose.find((w: any) => w.code === "depot");
+      expect(depot).toMatchObject({ code: "depot", modules: ["TICKETING"] });
+      expect(body.choose.find((w: any) => w.code === "hotel").modules).toBeUndefined();
+    } finally {
+      ticketsOnly = false;
+    }
+    // The signed-in organisation's modules reach the apps with who the person is.
+    hotelModules = ["STOCKLY", "POS"];
+    try {
+      const jar = cookieOf(await signIn());
+      const me = await (await fetch(base + "/api/bff/me", { headers: { cookie: jar, origin: base } })).json();
+      expect(me.modules).toEqual(["STOCKLY", "POS"]);
+    } finally {
+      hotelModules = null;
+    }
+    // One not set up has none named.
+    const jar = cookieOf(await signIn());
+    expect((await (await fetch(base + "/api/bff/me", { headers: { cookie: jar, origin: base } })).json()).modules).toBeNull();
+  });
+
+  it("sends a reset link for every organisation that has the address, says the same of one that has none, and limits how often", async () => {
+    const forgot = (email: string, from = "10.0.0.1") => post("/api/bff/forgot", { email }, { "x-forwarded-for": from });
+    const sentTo = () => calls.filter((c) => c.path.endsWith("/credentials/forgot-password")).map((c) => `${c.tenant}${c.search}`);
+    // Someone in two organisations gets a link from each; an unknown address gets the same answer and nothing is sent.
+    expect(await (await forgot("ama@example.invalid")).json()).toEqual({ sent: true });
+    expect(sentTo()).toEqual(["hotel?email=ama%40example.invalid", "depot?email=ama%40example.invalid"]);
+    calls.length = 0;
+    expect(await (await forgot("new@example.invalid")).json()).toEqual({ sent: true });
+    expect(sentTo()).toEqual([]);
+    // Nothing is passed on for what isn't an address.
+    for (const bad of ["", "no-at-sign", "a@b", "x".repeat(250) + "@example.invalid"]) expect((await forgot(bad)).status).toBe(400);
+    expect((await post("/api/bff/forgot", {})).status).toBe(400);
+    // The same address asked for more than three times an hour is sent nothing more, and is still told it was sent.
+    calls.length = 0;
+    for (let i = 0; i < 4; i++) expect((await forgot("kofi@example.invalid")).status).toBe(200);
+    expect(sentTo()).toHaveLength(3);
+    // One place asking too often is refused (six an hour: the three above, and the two before them, and one more).
+    expect((await forgot("another@example.invalid")).status).toBe(429);
+  });
+
+  it("says whether an emailed link can still be used, and slows someone trying links", async () => {
+    const check = (token: string, organisation = "hotel") => fetch(`${base}/api/bff/password-link?token=${token}&organisation=${organisation}`, { headers: { "x-forwarded-for": "10.0.3.1" } });
+    expect(await (await check("good")).json()).toEqual({ valid: true });
+    expect(await (await check("dead")).json()).toEqual({ valid: false });
+    expect(calls.at(-1)).toMatchObject({ path: "/api/v1/credentials/reset-password", tenant: "hotel" });
+    for (const bad of ["", "x".repeat(300)]) expect((await check(bad)).status).toBe(400);
+    expect((await check("good", "Not A Tenant!")).status).toBe(400);
   });
 
   it("starts a Paystack checkout for card or mobile money with the app's own return page, and asks how it stands", async () => {

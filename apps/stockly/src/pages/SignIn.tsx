@@ -1,12 +1,13 @@
 import { ArrowLeft, ArrowRight, Building2, Globe, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { AppSwitcher, setFavicon, setSuiteIdentity } from "@stockly/ui";
+import { AppSwitcher, appsFor, landingOf, setFavicon, setSuiteIdentity } from "@stockly/ui";
+import { ForgotPassword } from "../server/ForgotPassword";
 import { Avatar, Button, Field, FormError, Input, Logo, Notice, OrgMark, cx } from "../components/ui";
 import { activeUsers, roleOf } from "../lib/domain";
 import { useStore } from "../lib/store";
 import { TEMPLATES } from "../templates";
-import { server, type ServerError, type WorkspaceChoice } from "../server/api";
+import { server, type Me, type ServerError, type WorkspaceChoice } from "../server/api";
 import { SetupWorkspace } from "../server/SetupWorkspace";
 import { CreateWorkspaceDialog } from "./CreateWorkspaceDialog";
 
@@ -121,14 +122,25 @@ function RealSignIn() {
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [forgot, setForgot] = useState(false);
+  // Asking for a link to choose a new password: from the link on this form, or from POS or an expired link (?forgot=1).
+  const [forgot, setForgot] = useState(params.get("forgot") === "1");
   const [explaining, setExplaining] = useState(false);
+  // Sent here to ask for a link (from POS, or an expired one) while this screen is already open.
+  const asked = params.get("forgot") === "1";
+  useEffect(() => {
+    if (asked) setForgot(true);
+  }, [asked]);
 
-  const enter = () =>
-    connectServer().then((result) => {
-      if (result === "open") return navigate("/app/dashboard");
-      setStage("setup");
-      setChecking(false);
+  // Signed in: to the first app the organisation has and the person may use. Only Stockly itself needs its workspace opened here.
+  const enter = (known?: Me) =>
+    (known ? Promise.resolve(known) : server.me().catch(() => undefined)).then((me) => {
+      const first = me ? appsFor(me)[0] : undefined;
+      if (first && first !== "stockly") return void window.location.assign("/" + landingOf(first));
+      return connectServer().then((result) => {
+        if (result === "open") return navigate("/app/dashboard");
+        setStage("setup");
+        setChecking(false);
+      });
     });
 
   useEffect(() => {
@@ -166,7 +178,7 @@ function RealSignIn() {
           setBusy(false);
           return;
         }
-        return enter();
+        return enter(result);
       })
       .catch((failure: ServerError) => {
         setError(failure.message);
@@ -193,7 +205,8 @@ function RealSignIn() {
   if (stage === "setup") {
     return (
       <SetupWorkspace
-        onDone={enter}
+        // Not `enter` itself: it would be handed whatever the form passes, and take that for the signed-in person.
+        onDone={() => enter()}
         onCancel={() => {
           void server.signOut().catch(() => {});
           back();
@@ -236,6 +249,12 @@ function RealSignIn() {
                   if (!password) {
                     // Switching, signed in: no password is needed.
                     setBusy(true);
+                    // An organisation with only Tickets has no Stockly workspace to open: sign in to it and go to Tickets.
+                    if (w.modules && !w.modules.includes("STOCKLY") && !w.modules.includes("POS"))
+                      return void server
+                        .switchTo(w.code)
+                        .then(() => window.location.assign("/" + landingOf("tickets")))
+                        .catch((failure: ServerError) => (setError(failure.message), setBusy(false)));
                     switchWorkspace(w.code)
                       .then(() => navigate("/app/dashboard"))
                       .catch((failure: ServerError) => (setError(failure.message), setBusy(false)));
@@ -279,6 +298,8 @@ function RealSignIn() {
     );
   }
 
+  if (forgot) return <ForgotPassword email={email} onBack={() => setForgot(false)} />;
+
   return (
     <>
       <div className="eyebrow">Welcome</div>
@@ -315,15 +336,10 @@ function RealSignIn() {
         </Button>
       </form>
       <p className="mt-4 text-center text-sm">
-        <button type="button" onClick={() => setForgot((on) => !on)} className="font-medium text-primary-ink underline">
+        <button type="button" onClick={() => setForgot(true)} className="font-medium text-primary-ink underline">
           Forgot password?
         </button>
       </p>
-      {forgot && (
-        <p role="note" className="mt-2 text-center text-xs text-muted-foreground">
-          Password reset isn't available on this screen yet. Ask your administrator to send you a new link.
-        </p>
-      )}
     </>
   );
 }

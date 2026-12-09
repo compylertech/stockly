@@ -1,0 +1,42 @@
+# Roadmap: password reset, tenant modules, and Ticketly inside the suite
+
+Decisions taken (2026-12-09): Ticketly (`proj/internal/AT/ADTECH/frontend/v2`) is **rebuilt under `apps/tickets`** in this monorepo.
+The ADTECH v2 folder is **read-only source**: nothing in it is changed, and it keeps running on its own for Addtech until the port replaces it.
+
+## 1. Forgot / reset password  (done)
+Backend (project-x) already had `POST /credentials/forgot-password`, `GET|POST /credentials/reset-password`, tokens hashed, one hour, single use, and the
+password change bumps the token version (existing sessions die). Added: a 60 second cooldown so asking again sends nothing (no inbox flooding).
+Stockly/POS: `POST /api/bff/forgot` (same answer whether or not an account exists; one email per organisation the address belongs to; 6 asks/hour/address,
+3/hour/email), `GET /api/bff/password-link` (is an emailed link still usable), a Forgot password screen, an expired-link screen, POS links to it.
+**Needs checking in production:** each tenant's `company_website` (platform `tenants` table) is where the emailed link points. Elysium must be
+`https://portal.elysiumsuites.com`; Addtech must be the Ticketly address, or the link lands on the wrong app.
+
+## 2. Tenant modules  (done)
+Two layers, both required: the **tenant** has been given a module, and the **person's role** allows what they do (that already existed).
+* Platform DB: `tenants.modules` (comma-separated STOCKLY, POS, TICKETING; migration `platform/V7`). **Empty means not set up, and then everything is allowed**,
+  so no tenant that exists today loses anything. V7 fills in only Elysium (STOCKLY,POS) and Addtech `addtech-ghana-ltd` (TICKETING), and only when not already set.
+  Anyone else is set by the platform operator: `PUT /api/v1/platform/tenants/{code}/modules` `{"modules":["STOCKLY","POS"]}` (empty list puts it back to "not set up").
+* Exposed: `platform/auth/lookup` (per tenant) and `/workflows/auth/me` (`modules`).
+* Enforced in project-x (`TenantFilter` -> `TenantModules`): `workflows/pos/**` needs POS; `workflows/stock|workspace|rooms|linen|equipment|maintenance|property` needs STOCKLY;
+  `inventory/**` needs STOCKLY or POS (the till sells stock items); `tickets`, `ticket-*`, `workflows/ticketing/**` need TICKETING. Everything else (sign-in, HR, tax,
+  approvals, CRM, notifications) belongs to every tenant. A closed module answers 403 `MODULE_NOT_ENABLED`. Changes show within 30 seconds.
+* Front ends: `appsFor(me)` = organisation has it AND role allows it. Tickets is offered only to an organisation that has TICKETING by name. The BFF offers a
+  person only organisations that have a part of this suite, and signing in lands on the first app they may use (`landingOf`).
+
+## 3. Ticketly as `apps/tickets`  (built; see "Not yet" below)
+A module-federation remote like Stockly and POS: `apps/tickets`, `#/tickets/...`, its look scoped to `[data-app="tickets"]`.
+* **UI** was copied from `AT/ADTECH/frontend/v2` by script (imports rewritten), not retyped. Only the 12 shadcn components it uses came across. React Router replaces
+  TanStack Router through `src/compat/router.tsx`, so screens still say `to: "/app/clients/$id", params: {id}`.
+* **Data**: Ticketly's 11 server-function files (63 functions) are copied unchanged into `services/bff-stock/src/tickets/api` and run by the suite's BFF for the
+  signed-in person (`POST /api/bff/tickets/rpc` with `{name, data}`), over a stand-in `createServerFn` and a stand-in backend client (`start.ts`, `api/backend.server.ts`).
+  The browser side (`apps/tickets/src/lib/api/*.functions.ts`) is generated: same names and types, but each call is an rpc. To add or change a function, edit the copy
+  in the BFF and regenerate the stub (see the header of a stub file).
+* Also ported: attachment upload (`/api/bff/tickets/upload`, multipart, 12 MB) and the team and member Excel reports.
+* The original `AT/ADTECH/frontend/v2` is untouched.
+
+### Not yet
+* Push notifications (they need their own service worker; the suite's is the offline till's). The button is left out of the panel.
+* "Keep me signed in", Ticketly's own sign-in/register/verify screens (the suite has one).
+* `defaultRole`: Ticketly has one role per person, the suite has a list; the screens pick `CRM_CLIENT_USER`, then `ADMIN`, then `AUTH_MANAGER`, then the first.
+  Check this against real Addtech users before they use it.
+* Each tenant's `company_website` (platform `tenants`) must point at the app its emails should open (Elysium: portal.elysiumsuites.com; Addtech: wherever Tickets lives).
