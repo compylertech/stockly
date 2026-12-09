@@ -189,3 +189,35 @@ test("an organisation with all three parts offers them from Tickets, and a perso
   await expect(apps.getByRole("link")).toHaveText([/Stockly/, /POS/, /Tickets/]);
   expect((await new AxeBuilder({ page: tab }).include("nav[aria-label=Apps]").analyze()).violations).toEqual([]);
 });
+
+test("a modal opens over the page, styled: it is fixed in the window with a solid background, inside the app's root", async ({ page: tab }) => {
+  await serve(tab, {});
+  await tab.goto("/#/tickets/ticket-management");
+  await tab.getByRole("button", { name: /Log Ticket/i }).first().click();
+  const dialog = tab.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  // The page's own styles must reach it (it is drawn outside the page's root unless told otherwise).
+  const look = await dialog.evaluate((el) => {
+    const s = getComputedStyle(el);
+    const box = el.getBoundingClientRect();
+    return { position: s.position, background: s.backgroundColor, inRoot: !!el.closest('[data-app="tickets"]'), top: box.top, bottom: box.bottom, height: window.innerHeight };
+  });
+  expect(look.inRoot).toBe(true);
+  expect(look.position).toBe("fixed");
+  expect(look.background).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+  expect(look.top).toBeGreaterThanOrEqual(0);
+  expect(look.bottom).toBeLessThanOrEqual(look.height + 1);
+  await tab.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("a menu opens styled too: drawn inside the app's root, not at the end of the page", async ({ page: tab }) => {
+  await serve(tab, { changeTicketStatus: (d: any) => ticket(1, { status: d.status }) });
+  await tab.goto("/#/tickets/ticket-management/t1");
+  await tab.getByRole("button", { name: "Registered" }).click();
+  const menu = tab.getByRole("menu");
+  await expect(menu).toBeVisible();
+  const look = await menu.evaluate((el) => ({ inRoot: !!el.closest('[data-app="tickets"]'), background: getComputedStyle(el).backgroundColor }));
+  expect(look.inRoot).toBe(true);
+  expect(look.background).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+});
