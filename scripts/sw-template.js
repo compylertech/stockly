@@ -66,3 +66,43 @@ self.addEventListener("fetch", (event) => {
     })(),
   );
 });
+
+// Web Push for Tickets: an OS notification for each push, and clicking it opens the screen it names. The backend names Ticketly's own
+// addresses (/app/ticket-management/…); in the suite those are #/tickets/….
+const screenOf = (url) => {
+  const path = typeof url === "string" ? url : "";
+  if (path.startsWith("/app/")) return urlOf("#/tickets/" + path.slice(5));
+  try {
+    const target = new URL(path, self.registration.scope);
+    if (target.origin === new URL(self.registration.scope).origin) return target.href;
+  } catch {
+    // not an address
+  }
+  return urlOf("#/tickets/dashboard");
+};
+
+self.addEventListener("push", (event) => {
+  let data = { title: "Tickets", body: "You have a new notification.", url: "/app/dashboard" };
+  try {
+    if (event.data) data = { ...data, ...event.data.json() };
+  } catch {
+    // not JSON: the plain message above
+  }
+  event.waitUntil(self.registration.showNotification(String(data.title).slice(0, 100), { body: String(data.body).slice(0, 300), data: { url: screenOf(data.url) } }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = event.notification.data?.url || screenOf("/app/dashboard");
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((open) => {
+      for (const client of open) {
+        if ("focus" in client) {
+          // The page is already open: go to the screen in it (a change of hash, so nothing is reloaded).
+          return client.navigate(url).then(() => client.focus(), () => client.focus());
+        }
+      }
+      return self.clients.openWindow(url);
+    }),
+  );
+});

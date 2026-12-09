@@ -20,6 +20,8 @@ export interface Config {
 }
 
 const FAILURES_ALLOWED = 10;
+/** How long "Keep me signed in" keeps someone signed in. */
+const REMEMBER_DAYS = 30;
 /** The largest file attached to a ticket. */
 const UPLOAD_LIMIT = 12 * 1024 * 1024;
 const FAILURE_WINDOW_MS = 15 * 60_000;
@@ -485,8 +487,8 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     requireOwnPage(req);
     const key = address(req);
     if (recentFailures(key).length >= FAILURES_ALLOWED) throw new Refusal(429, "TOO_MANY_ATTEMPTS", "Too many attempts. Try again in a few minutes.");
-    const { email, password, organisation } = (await body(req)) ?? {};
-    if (typeof email !== "string" || typeof password !== "string" || !email || !password)
+    const { email, password, organisation, remember = false } = (await body(req)) ?? {};
+    if (typeof email !== "string" || typeof password !== "string" || !email || !password || typeof remember !== "boolean")
       throw new Refusal(400, "BAD_REQUEST", "Enter your email and password.");
 
     const listed = await organisations(email.trim());
@@ -494,7 +496,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     if (organisation !== undefined && !known.some((o) => o.code === organisation)) throw new Refusal(401, "BAD_CREDENTIALS", SIGN_IN_REFUSALS.BAD_CREDENTIALS);
 
     const tries = await Promise.all(
-      known.map(async (o) => ({ o, reply: await core("POST", "/api/v1/auth/login", { tenant: o.code, body: { email: email.trim(), password } }) })),
+      known.map(async (o) => ({ o, reply: await core("POST", "/api/v1/auth/login", { tenant: o.code, body: { email: email.trim(), password, ...(remember && { rememberMe: true }) } }) })),
     );
     const worked = tries.filter((t) => t.reply.status === 200 && t.reply.data?.accessToken);
     if (!worked.length) {
@@ -532,7 +534,8 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       if (organisation !== undefined) return { choose: mine.map(describe) };
       return { choose: mine.map(describe) };
     }
-    const ends = now() + config.sessionHours * 3600_000;
+    // "Keep me signed in": the person asked for the longer stay, on this device.
+    const ends = now() + (remember ? REMEMBER_DAYS * 24 : config.sessionHours) * 3600_000;
     const session: Session = {
       ...toSession(chosen.data, ends, chosen.o.code),
       workspace: describe(chosen),
@@ -851,6 +854,26 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       await Promise.all(listed.map((o) => core("POST", `/api/v1/credentials/forgot-password?email=${encodeURIComponent(mail)}`, { tenant: o.code }).catch(() => null)));
     }
     return { sent: true };
+  }
+
+  /**
+   * Confirming an email address from the emailed link: `success`, `expired` (the core API says false for a link that has run out and for
+   * one it never knew, so both read the same), or `error` when it could not be asked. No session: the token is what proves it.
+   */
+  async function verifyEmail(req: IncomingMessage) {
+    requireOwnPage(req);
+    const key = address(req);
+    if (recentFailures(key).length >= FAILURES_ALLOWED) throw new Refusal(429, "TOO_MANY_ATTEMPTS", "Too many attempts. Try again in a few minutes.");
+    const { token, organisation } = (await body(req)) ?? {};
+    if (!text(token, 200) || typeof organisation !== "string" || !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(organisation)) throw unreadable();
+    const reply = await core("POST", `/api/v1/credentials/verify-email?token=${encodeURIComponent(token)}&tenant=${encodeURIComponent(organisation)}`, { tenant: organisation });
+    if (reply.status >= 500) throw unavailable();
+    if (reply.status !== 200) {
+      failures.set(key, [...recentFailures(key), now()]);
+      return { status: "error" };
+    }
+    if (reply.data?.verified !== true) failures.set(key, [...recentFailures(key), now()]);
+    return { status: reply.data?.verified === true ? "success" : "expired" };
   }
 
   /** Whether an emailed link can still be used, so a dead one is said so before a password is typed. */
@@ -1757,6 +1780,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "GET /api/bff/tickets/report-team": ticketsReport("team"),
     "GET /api/bff/tickets/report-member": ticketsReport("member"),
     "POST /api/bff/forgot": forgot,
+    "POST /api/bff/verify-email": verifyEmail,
     "GET /api/bff/password-link": passwordLink,
     "POST /api/bff/items": addItem,
     "POST /api/bff/item-update": changeItem,

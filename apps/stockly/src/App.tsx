@@ -16,6 +16,7 @@ import { Stock } from "./pages/stock/Stock";
 import { Settings } from "./pages/settings/Settings";
 import { SignIn } from "./pages/SignIn";
 import { SetPassword, invitationIn } from "./server/SetPassword";
+import { VerifyEmail, verificationIn } from "./server/VerifyEmail";
 
 const PAGES: [Page, ReactNode][] = [
   ["dashboard", <Overview />],
@@ -43,6 +44,8 @@ export function App() {
   // The emailed link arrives on its own path, outside the hash routes.
   const link = invitationIn(window.location);
   if (link) return <SetPassword link={link} />;
+  const verification = verificationIn(window.location);
+  if (verification) return <VerifyEmail link={verification} />;
   return (
     <Routes>
       <Route path="/" element={<SignIn />} />

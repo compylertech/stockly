@@ -1792,3 +1792,58 @@ test("Forgot password asks for a link, says the same whatever the address, and a
   await page.getByRole("button", { name: "Send me a new link" }).click();
   await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeVisible();
 });
+
+test("an emailed 'confirm your email' link says whether it worked, has run out, or couldn't be checked, and can be tried again", async ({ page }) => {
+  const asked: Record<string, any>[] = [];
+  let boomOnce = true;
+  await page.route("**/api/bff/verify-email", (route) => {
+    const sent = route.request().postDataJSON();
+    asked.push(sent);
+    const status = sent.token === "good" ? "success" : sent.token === "old" ? "expired" : boomOnce ? ((boomOnce = false), "error") : "success";
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status }) });
+  });
+  await page.goto("/verify-email?token=good&tenant=lodge");
+  await expect(page.getByRole("heading", { name: "Your email is confirmed." })).toBeVisible();
+  expect(asked).toEqual([{ token: "good", organisation: "lodge" }]);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+
+  await page.goto("/verify-email?token=old&tenant=lodge");
+  await expect(page.getByRole("heading", { name: "This link has run out." })).toBeVisible();
+  await expect(page.getByText("Ask your administrator to send you a new one.")).toBeVisible();
+
+  // Couldn't be asked: try again, and it goes through.
+  await page.goto("/verify-email?token=retry&tenant=lodge");
+  await expect(page.getByRole("heading", { name: "We couldn't check your link." })).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: "Your email is confirmed." })).toBeVisible();
+
+  // No token: nothing is asked.
+  asked.length = 0;
+  await page.goto("/verify-email");
+  await expect(page.getByRole("heading", { name: "This link has run out." })).toBeVisible();
+  expect(asked).toEqual([]);
+});
+
+test("Keep me signed in is asked for only when ticked", async ({ page }) => {
+  const sent: Record<string, any>[] = [];
+  await page.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (path === "me") return reply(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") return sent.push(route.request().postDataJSON()), reply(401, { code: "BAD_CREDENTIALS", message: "Wrong email or password." });
+    return reply(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  await page.goto("/");
+  await expect(page.getByLabel("Keep me signed in on this device")).not.toBeChecked();
+  await page.getByLabel("Email or username").fill("esi@example.invalid");
+  await page.getByLabel("Password").fill("x");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Wrong email or password.");
+  await page.getByLabel("Keep me signed in on this device").check();
+  await page.getByLabel("Password").fill("y");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[0]).not.toHaveProperty("remember");
+  expect(sent[1]).toMatchObject({ remember: true });
+});

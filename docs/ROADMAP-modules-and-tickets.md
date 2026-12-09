@@ -34,9 +34,16 @@ A module-federation remote like Stockly and POS: `apps/tickets`, `#/tickets/...`
 * Also ported: attachment upload (`/api/bff/tickets/upload`, multipart, 12 MB) and the team and member Excel reports.
 * The original `AT/ADTECH/frontend/v2` is untouched.
 
+### Also brought over from Ticketly's own sign-in flows (done)
+* **Keep me signed in**: a checkbox on Stockly's sign-in; the session lasts 30 days instead of the server's hours, and the core API is told (`rememberMe`).
+* **Confirm your email** (`/verify-email?token&tenant`): a page for the emailed link with its four states (checking, confirmed, run out, couldn't check + try again).
+* **Push notifications**: the suite's service worker now shows Web Push notifications and opens the screen they name (Ticketly's `/app/...` addresses become `#/tickets/...`).
+  The backend needs its VAPID keys set for pushes to be sent.
+
 ### Not yet
-* Push notifications (they need their own service worker; the suite's is the offline till's). The button is left out of the panel.
-* "Keep me signed in", Ticketly's own sign-in/register/verify screens (the suite has one).
-* `defaultRole`: Ticketly has one role per person, the suite has a list; the screens pick `CRM_CLIENT_USER`, then `ADMIN`, then `AUTH_MANAGER`, then the first.
-  Check this against real Addtech users before they use it.
-* Each tenant's `company_website` (platform `tenants`) must point at the app its emails should open (Elysium: portal.elysiumsuites.com; Addtech: wherever Tickets lives).
+* **Self-registration** (Ticketly's Register page): left out on purpose. The suite adds people by invitation into an organisation; open sign-up would need the organisation
+  chosen and a role given, which is a policy decision.
+* `defaultRole`: Ticketly keeps one role per person, the suite has a list. The screens pick `CRM_CLIENT_USER` (a client), then `ADMIN`, then `AUTH_MANAGER`, then the first role.
+  That one role decides: whether someone is treated as a client (no reassign/resolve, no internal notes, no Clients/People/Reporting), and whether they may manage groups
+  and employment details. Check it against real Addtech users.
+* Each tenant's `company_website` (platform `tenants`) must point at the app its emails should open (Elysium: portal.elysiumsuites.com; Addtech: wherever Tickets lives). **Ask the owner.**

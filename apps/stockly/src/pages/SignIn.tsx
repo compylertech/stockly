@@ -118,6 +118,8 @@ function RealSignIn() {
   const [checking, setChecking] = useState(true);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // "Keep me signed in on this device": a longer stay, for a device that is the person's own.
+  const [remember, setRemember] = useState(false);
   const [choices, setChoices] = useState<WorkspaceChoice[]>([]);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -170,7 +172,7 @@ function RealSignIn() {
     setBusy(true);
     setError("");
     server
-      .signIn(email.trim(), password, organisation)
+      .signIn(email.trim(), password, organisation, remember)
       .then((result) => {
         if ("choose" in result) {
           setChoices(result.choose);
@@ -330,6 +332,10 @@ function RealSignIn() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </Field>
+        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 rounded border-border" />
+          Keep me signed in on this device
+        </label>
         <FormError>{error}</FormError>
         <Button type="submit" className="h-12 w-full text-[15px]" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}

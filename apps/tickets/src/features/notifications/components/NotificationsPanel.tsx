@@ -11,7 +11,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "../../../components/ui/popover";
 import { cn } from "../../../lib/utils";
 import { useNotifications, type NotifKind } from "../hooks/useNotifications";
-
+import { EnablePushButton } from "./EnablePushButton";
 const ICON: Record<NotifKind, { Icon: typeof Bell; color: string; bg: string }> = {
   assigned: { Icon: Ticket, color: "#175CD3", bg: "#EFF4FF" },
   comment: { Icon: MessageSquare, color: "#5925DC", bg: "#F4F3FF" },
@@ -71,7 +71,7 @@ export function NotificationsPanel() {
             Mark all read
           </button>
         </div>
-        {/* Push notifications are not in the suite yet: they need their own service worker, and the suite's is the offline till's. */}
+        <EnablePushButton />
         <ul className="max-h-[420px] divide-y divide-border overflow-y-auto">
           {items.map((n) => {
             const { Icon, color, bg } = ICON[n.kind];

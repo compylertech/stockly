@@ -14,6 +14,8 @@ let accessGood: string;
 let recorded: Record<string, unknown>[];
 let clock: number;
 let coreFault = 0;
+/** What each sign-in asked the core API for. */
+let logins: { rememberMe?: boolean }[] = [];
 let ticketsOnly = false;
 let ticketsFault = 0;
 let hotelModules: string[] | null = null;
@@ -32,7 +34,7 @@ const core: typeof fetch = async (input, init) => {
     const codes = sent.email.startsWith("ama") ? ["hotel", "depot"] : sent.email.startsWith("new") ? [] : ["hotel"];
     return ok({ tenants: codes.map((tenantCode) => ({ tenantCode, tenantName: tenantCode.toUpperCase(), tenantId: "t", firstName: "X" })) });
   }
-  if (path.endsWith("/auth/login"))
+  if (path.endsWith("/auth/login") && logins.push({ rememberMe: sent.rememberMe }))
     return sent.password === "right" || sent.password === "auditor" || (sent.password === "depotonly" && headers["x-tenant-id"] === "depot")
       ? ok({
           accessToken: sent.email.startsWith("plain") ? "AP" : sent.password === "auditor" ? "A9" : "A1",
@@ -40,6 +42,7 @@ const core: typeof fetch = async (input, init) => {
           expiresIn: 3600,
         })
       : fail(401, sent.password === "locked" ? "ACCOUNT_LOCKED" : "BAD_CREDENTIALS");
+  if (path.endsWith("/credentials/verify-email")) return search.includes("token=good") ? ok({ verified: true }) : search.includes("token=boom") ? fail(400, "BAD") : search.includes("token=down") ? json(503, {}) : ok({ verified: false });
   if (path.endsWith("/credentials/forgot-password")) return ok({ resetTokenSent: true });
   if (path.endsWith("/credentials/reset-password") && init?.method === "GET") return ok({ valid: search.includes("token=good") });
   if (path.endsWith("/credentials/reset-password")) return recorded.push(sent), sent.resetToken === "good" ? ok(null) : fail(400, "INVALID_TOKEN");
@@ -217,6 +220,7 @@ const config: Config = { backendUrl: "http://core", tenant: "hotel", secret, sec
 
 beforeEach(async () => {
   calls = [];
+  logins = [];
   recorded = [];
   accessGood = "A1";
   clock = Date.now();
@@ -230,6 +234,23 @@ const post = (path: string, body: unknown, headers: Record<string, string> = {})
   fetch(base + path, { method: "POST", headers: { "content-type": "application/json", origin: base, ...headers }, body: JSON.stringify(body) });
 const signIn = (password = "right") => post("/api/bff/sign-in", { email: "esi@example.invalid", password });
 const cookieOf = (response: Response) => response.headers.get("set-cookie")!.split(";")[0];
+
+describe("keep me signed in", () => {
+  const maxAge = (response: Response) => Number(/Max-Age=(\d+)/.exec(response.headers.get("set-cookie") ?? "")?.[1]);
+
+  it("keeps the session for the hours the server is set to, unless the person asks for longer", async () => {
+    const usual = await signIn();
+    expect(maxAge(usual)).toBe(12 * 3600);
+    expect(logins.at(-1)).toEqual({ rememberMe: undefined });
+    const kept = await post("/api/bff/sign-in", { email: "esi@example.invalid", password: "right", remember: true });
+    expect(kept.status).toBe(200);
+    // Thirty days, and the core API is told, so its own refresh token lasts as long.
+    expect(maxAge(kept)).toBe(30 * 24 * 3600);
+    expect(logins.at(-1)).toEqual({ rememberMe: true });
+    // Only a true or false is taken.
+    expect((await post("/api/bff/sign-in", { email: "esi@example.invalid", password: "right", remember: "yes" })).status).toBe(400);
+  });
+});
 
 describe("sign-in", () => {
   it("keeps the tokens in a sealed, script-proof cookie", async () => {
@@ -1066,6 +1087,16 @@ describe("a session", () => {
     expect(sentTo()).toHaveLength(3);
     // One place asking too often is refused (six an hour: the three above, and the two before them, and one more).
     expect((await forgot("another@example.invalid")).status).toBe(429);
+  });
+
+  it("confirms an email address from its emailed link, and tells a link that has run out from one that couldn't be checked", async () => {
+    const verify = (token: unknown, organisation: unknown = "hotel") => post("/api/bff/verify-email", { token, organisation }, { "x-forwarded-for": "10.0.4.1" });
+    expect(await (await verify("good")).json()).toEqual({ status: "success" });
+    expect(calls.at(-1)).toMatchObject({ path: "/api/v1/credentials/verify-email", search: "?token=good&tenant=hotel", tenant: "hotel" });
+    expect(await (await verify("old")).json()).toEqual({ status: "expired" });
+    expect(await (await verify("boom")).json()).toEqual({ status: "error" });
+    expect((await verify("down")).status).toBe(502);
+    for (const bad of [["", "hotel"], [5, "hotel"], ["good", "Not A Tenant!"], ["good", null], ["x".repeat(300), "hotel"]]) expect([bad, (await verify(bad[0], bad[1])).status]).toEqual([bad, 400]);
   });
 
   it("says whether an emailed link can still be used, and slows someone trying links", async () => {

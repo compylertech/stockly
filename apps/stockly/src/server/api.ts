@@ -390,7 +390,7 @@ export class ServerError extends Error {
 
 const UNREACHABLE = "The server couldn't be reached. Try again shortly.";
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
+export async function call<T>(path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
     response = await fetch("/api/bff/" + path, {
@@ -469,8 +469,8 @@ export const server = {
     ),
   me: () => call<Me>("me"),
   /** Someone with accounts in several organisations is first asked which. */
-  signIn: (email: string, password: string, organisation?: string) =>
-    call<(Me & { workspaces: WorkspaceChoice[] }) | { choose: WorkspaceChoice[] }>("sign-in", { email, password, organisation }),
+  signIn: (email: string, password: string, organisation?: string, remember = false) =>
+    call<(Me & { workspaces: WorkspaceChoice[] }) | { choose: WorkspaceChoice[] }>("sign-in", { email, password, organisation, ...(remember && { remember: true }) }),
   workspaces: () => call<{ active: string; workspaces: WorkspaceChoice[] }>("workspaces"),
   switchTo: (organisation: string) => call<Me & { workspaces: WorkspaceChoice[] }>("switch", { organisation }),
   signOut: () => call<{ signedOut: boolean }>("sign-out", {}),
