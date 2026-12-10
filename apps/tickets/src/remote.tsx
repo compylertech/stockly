@@ -4,8 +4,11 @@ import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { QueryClient } from "@tanstack/react-query";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import type { RemoteProps } from "@stockly/contracts";
-import { Loader, SuiteContext, appsFor, setFavicon, setSuiteIdentity } from "@stockly/ui";
+import { Loader, SuiteContext, appsFor, landingOf, setFavicon, setSuiteIdentity } from "@stockly/ui";
 import { UserProvider, type TicketsUser } from "./compat/router";
+import { SignInPage } from "./pages/SignIn";
+import { ForgotPage } from "./pages/Forgot";
+import type { SignedIn } from "./lib/api/auth.functions";
 import { AppProviders } from "./app/providers";
 import { SIGNED_OUT_EVENT } from "./lib/rpc";
 import "./styles.css";
@@ -62,12 +65,36 @@ export default function TicketsApp({ suite }: RemoteProps) {
     if (me) setSuiteIdentity({ user: me.userId, organisation: me.organisation, apps: appsFor(me) });
     else if (me === null) setSuiteIdentity({});
   }, [me]);
-  useEffect(() => {
-    if (me === null) window.location.replace("/#/");
-  }, [me]);
 
   const user = useMemo(() => (me ? userOf(me) : null), [me]);
-  if (!me || !user) return <Loader label="Loading…" />;
+  // The organisation they signed in to may not have Tickets: they are taken to the first app it does have.
+  const apps = me ? appsFor(me) : [];
+  useEffect(() => {
+    if (me && !apps.includes("tickets") && apps[0]) window.location.replace("/" + landingOf(apps[0]));
+  }, [me, apps]);
+
+  if (me === undefined) return <Loader label="Loading…" />;
+  // Tickets is a main app: it has its own sign-in, and its own way to ask for a new password.
+  if (me === null)
+    return (
+      <div data-app="tickets" className="min-h-screen">
+        <AppProviders queryClient={queryClient}>
+          <HashRouter>
+            <Routes>
+              <Route path="/tickets/forgot" element={<ForgotPage />} />
+              <Route path="*" element={<SignInPage onSignedIn={(who: SignedIn) => (setMe(who), (window.location.hash = "#/tickets/dashboard"))} />} />
+            </Routes>
+          </HashRouter>
+        </AppProviders>
+      </div>
+    );
+  if (!user) return <Loader label="Loading…" />;
+  if (!apps.includes("tickets"))
+    return (
+      <div data-app="tickets" className="grid min-h-screen place-items-center px-6 text-center text-sm text-muted-foreground">
+        <p>Your organisation doesn't have Tickets. Use the app switcher to open another app.</p>
+      </div>
+    );
 
   return (
     <div data-app="tickets" className="min-h-screen">

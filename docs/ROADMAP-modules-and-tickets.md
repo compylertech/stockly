@@ -3,6 +3,14 @@
 Decisions taken (2026-12-09): Ticketly (`proj/internal/AT/ADTECH/frontend/v2`) is **rebuilt under `apps/tickets`** in this monorepo.
 The ADTECH v2 folder is **read-only source**: nothing in it is changed, and it keeps running on its own for Addtech until the port replaces it.
 
+## App kinds (decided 2026-12-10)
+* **Main (native) apps** (Stockly, Ticketly): each has its **own branded sign-in page** (and its own forgot-password page) at its own address. They sign in to the
+  same suite BFF, so it is one account, one session; Tickets' login is Ticketly's own design (`apps/tickets/src/pages/SignIn.tsx`, `Forgot.tsx`, `layouts/AuthLayout.tsx`).
+  Someone who belongs to several organisations chooses one; one whose organisation lacks the app is sent to the first app it has.
+* **Add-on apps** (POS): no branded login of their own; they use a small embedded sign-in inside the suite.
+* Emailed set-password and confirm-email links still open the suite's Stockly-styled pages (`/reset-password`, `/verify-email`).
+* Self-registration ("Create an account") is not offered anywhere yet.
+
 ## 1. Forgot / reset password  (done)
 Backend (project-x) already had `POST /credentials/forgot-password`, `GET|POST /credentials/reset-password`, tokens hashed, one hour, single use, and the
 password change bumps the token version (existing sessions die). Added: a 60 second cooldown so asking again sends nothing (no inbox flooding).

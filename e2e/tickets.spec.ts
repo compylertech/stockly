@@ -221,3 +221,96 @@ test("a menu opens styled too: drawn inside the app's root, not at the end of th
   expect(look.inRoot).toBe(true);
   expect(look.background).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
 });
+
+/** The BFF with nobody signed in until sign-in is posted: what it was sent, and what to answer. */
+async function signedOutServer(tab: Page, answer: (body: any) => { status?: number; body: unknown }) {
+  const sent: { path: string; body: any }[] = [];
+  let signedIn = false;
+  await tab.route("**/api/bff/**", (route) => {
+    const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+    if (path === "me") return signedIn ? json(200, ME) : json(401, { code: "SIGNED_OUT", message: "Sign in to continue." });
+    if (path === "sign-in") {
+      sent.push({ path, body });
+      const out = answer(body);
+      if (!out.status || out.status === 200) signedIn = !("choose" in (out.body as object));
+      return json(out.status ?? 200, out.body);
+    }
+    if (path === "sign-out") return (signedIn = false), json(200, { signedOut: true });
+    if (path === "forgot") return sent.push({ path, body }), json(200, { sent: true });
+    if (path === "tickets/rpc") return json(200, route.request().postDataJSON().name in DEFAULTS ? DEFAULTS[route.request().postDataJSON().name] : []);
+    return json(404, { code: "NOT_FOUND", message: "No such address." });
+  });
+  return sent;
+}
+
+test("Tickets has its own sign-in, not the suite's: nobody signed in is shown Ticketly's login, and signing in opens the dashboard", async ({ page: tab }) => {
+  const sent = await signedOutServer(tab, () => ({ body: ME }));
+  await tab.goto("/#/tickets/dashboard");
+  await expect(tab.getByRole("heading", { name: /Sign in to your workspace/ })).toBeVisible();
+  await expect(tab.getByText("Every ticket,")).toBeVisible();
+  // Ticketly's own page: no self-registration link, and Keep me signed in is there, unticked.
+  await expect(tab.getByText("Create an account")).toHaveCount(0);
+  await expect(tab.getByLabel("Keep me signed in")).not.toBeChecked();
+  await tab.getByLabel("Email").fill("ama@addtechgh.com");
+  await tab.getByLabel("Password", { exact: true }).fill("right");
+  await tab.getByLabel("Keep me signed in").check();
+  await tab.getByRole("button", { name: "Continue" }).click();
+  await expect(tab.getByRole("heading", { name: "Hello, Ama" })).toBeVisible();
+  await expect(tab).toHaveURL(/#\/tickets\/dashboard$/);
+  expect(sent[0].body).toEqual({ email: "ama@addtechgh.com", password: "right", remember: true });
+});
+
+test("someone in more than one organisation chooses which to sign in to", async ({ page: tab }) => {
+  const sent = await signedOutServer(tab, (body) =>
+    body.organisation ? { body: ME } : { body: { choose: [{ code: "addtech", name: "Addtech Ghana", template: null, role: "Manager", modules: ["TICKETING"] }, { code: "lodge", name: "Coastal Lodge", template: null, role: "Cook" }] } },
+  );
+  await tab.goto("/#/tickets");
+  await tab.getByLabel("Email").fill("ama@addtechgh.com");
+  await tab.getByLabel("Password", { exact: true }).fill("right");
+  await tab.getByRole("button", { name: "Continue" }).click();
+  await expect(tab.getByRole("heading", { name: /Which one/ })).toBeVisible();
+  await tab.getByRole("button", { name: /Addtech Ghana/ }).click();
+  await expect(tab.getByRole("heading", { name: "Hello, Ama" })).toBeVisible();
+  expect(sent.at(-1)?.body).toMatchObject({ organisation: "addtech" });
+});
+
+test("a wrong password says so on Ticketly's own page", async ({ page: tab }) => {
+  await signedOutServer(tab, () => ({ status: 401, body: { code: "BAD_CREDENTIALS", message: "Wrong email or password." } }));
+  await tab.goto("/#/tickets");
+  await tab.getByLabel("Email").fill("ama@addtechgh.com");
+  await tab.getByLabel("Password", { exact: true }).fill("nope");
+  await tab.getByRole("button", { name: "Continue" }).click();
+  await expect(tab.getByText("Wrong email or password.")).toBeVisible();
+  await expect(tab.getByRole("heading", { name: /Sign in to your workspace/ })).toBeVisible();
+});
+
+test("Forgot password is Ticketly's own recovery page, which asks the suite to email the link", async ({ page: tab }) => {
+  const sent = await signedOutServer(tab, () => ({ body: ME }));
+  await tab.goto("/#/tickets");
+  await tab.getByRole("link", { name: "Forgot password?" }).click();
+  await expect(tab).toHaveURL(/#\/tickets\/forgot$/);
+  await expect(tab.getByRole("heading", { name: /Reset your/ })).toBeVisible();
+  await tab.getByLabel("Email").fill("ama@addtechgh.com");
+  await tab.getByRole("button", { name: "Send recovery link" }).click();
+  await expect(tab.getByText(/Reset link sent to/)).toContainText("ama@addtechgh.com");
+  expect(sent.find((s) => s.path === "forgot")?.body).toEqual({ email: "ama@addtechgh.com" });
+});
+
+test("signing out returns to Tickets' own sign-in", async ({ page: tab }) => {
+  await signedOutServer(tab, () => ({ body: ME }));
+  await tab.goto("/#/tickets");
+  await tab.getByLabel("Email").fill("ama@addtechgh.com");
+  await tab.getByLabel("Password", { exact: true }).fill("right");
+  await tab.getByRole("button", { name: "Continue" }).click();
+  await expect(tab.getByRole("heading", { name: "Hello, Ama" })).toBeVisible();
+  await tab.getByRole("button", { name: "Sign out" }).first().click();
+  await expect(tab.getByRole("heading", { name: /Sign in to your workspace/ })).toBeVisible();
+});
+
+test("someone whose organisation has no Tickets is taken to the app it does have", async ({ page: tab }) => {
+  await serve(tab, {}, { ...ME, roles: ["ADMIN"], permissions: ["POS_SELL"], modules: ["STOCKLY", "POS"] });
+  await tab.goto("/#/tickets/dashboard");
+  await expect(tab).toHaveURL(/#\/app\/dashboard$/);
+});

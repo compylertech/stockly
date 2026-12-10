@@ -10,8 +10,9 @@ const PREFIX = "/tickets";
 
 export type Params = Record<string, string | number | undefined>;
 
-/** `/app/clients/$id` with { id } becomes `/tickets/clients/<id>`. "/" is the suite's sign-in. */
+/** `/app/clients/$id` with { id } becomes `/tickets/clients/<id>`. "/" is this app's own sign-in. */
 export function resolve(to: string, params?: Params): string {
+  if (to === "/") return PREFIX;
   const filled = to.replace(/\$([A-Za-z]+)/g, (_, name: string) => encodeURIComponent(String(params?.[name] ?? "")));
   return filled.startsWith("/app") ? PREFIX + filled.slice(4) : filled;
 }
@@ -47,8 +48,6 @@ export function Link({ to, params, ...rest }: LinkProps) {
 export function useNavigate() {
   const navigate = useRouterNavigate();
   return ({ to, params, replace }: { to: string; params?: Params; replace?: boolean }) => {
-    // The sign-in is the suite's own, outside this app's routes.
-    if (to === "/") return void window.location.assign("/#/");
     navigate(resolve(to, params), { replace });
   };
 }
