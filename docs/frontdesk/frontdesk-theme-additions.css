@@ -1,0 +1,113 @@
+/*
+ * Frontdesk theme additions for apps/frontdesk, taken from the restyled prototype's styles/globals.css.
+ * @stockly/ui/base.css already sets the shared Stockly colours (--primary, --foreground, --border, ...).
+ * Keep from the block below whatever base.css does not set: the shadcn variables the prototype's
+ * components/ui use (--card-foreground, --popover*, --accent-foreground, --destructive*, --ring,
+ * --input*, --switch-background, --sidebar*), the Elysium aliases (--brand, --ink*, --line,
+ * --surface-subtle), the pill tokens and --font-ui-family. If apps/frontdesk scopes its styles to
+ * [data-app="frontdesk"] like tickets does, put the variables under that selector instead of :root.
+ */
+:root {
+  /* Values from @stockly/ui (packages/ui/base.css). In the suite, drop this block and import that file instead. */
+  --font-size: 14px;
+  --background: #f6f7f9;
+  --foreground: #101828;
+  --card: #ffffff;
+  --card-foreground: #101828;
+  --popover: #ffffff;
+  --popover-foreground: #101828;
+  --primary: #0f6e6e;
+  --primary-ink: #0b5454;
+  --primary-soft: #e6f4f3;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f4f7;
+  --secondary-foreground: #344054;
+  --muted: #f2f4f7;
+  --muted-foreground: #667085;
+  --accent: #f2f4f7;
+  --accent-foreground: #101828;
+  --destructive: #d92d20;
+  --destructive-foreground: #ffffff;
+  --border: #eaecf0;
+  --input: transparent;
+  --input-background: #f3f3f5;
+  --switch-background: #d0d5dd;
+  --font-weight-medium: 500;
+  --font-weight-normal: 400;
+  --ring: #0f6e6e;
+  --chart-1: #0b8f86;
+  --chart-2: #e0621f;
+  --chart-3: #6a4ce2;
+  --chart-4: #d28e05;
+  --chart-5: #175cd3;
+  /* Elysium's own corner radius is kept, so components keep their shape. */
+  --radius: 0.625rem;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #344054;
+  --sidebar-primary: #0f6e6e;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f6f7f9;
+  --sidebar-accent-foreground: #101828;
+  --sidebar-border: #eaecf0;
+  --sidebar-ring: #0f6e6e;
+  /* Elysium app tokens, pointed at Stockly's. */
+  --brand: var(--primary);
+  --brand-hover: var(--primary-ink);
+  --ink: var(--foreground);
+  --ink-muted: var(--muted-foreground);
+  --ink-subtle: #98a2b3;
+  --line: var(--border);
+  --surface-subtle: var(--background);
+  /* Stockly's type: the system face. */
+  /* Status pills (Stockly's pill tokens), each with a border one step darker than its tint. */
+  --pill-success-bg: #ecfdf3;  --pill-success-fg: #067647;  --pill-success-line: #abefc6;
+  --pill-warning-bg: #fffaeb;  --pill-warning-fg: #b54708;  --pill-warning-line: #fedf89;
+  --pill-info-bg: #eff4ff;     --pill-info-fg: #175cd3;     --pill-info-line: #b2ccff;
+  --pill-danger-bg: #fef3f2;   --pill-danger-fg: #b42318;   --pill-danger-line: #fecdca;
+  --pill-neutral-bg: #f2f4f7;  --pill-neutral-fg: #475467;  --pill-neutral-line: #e4e7ec;
+  --pill-brand-bg: #e6f4f3;    --pill-brand-fg: #0b5454;    --pill-brand-line: #b3dcd9;
+  --font-ui-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Add these to the app's @theme inline block. */
+@theme inline {
+  --font-ui-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-line: var(--line);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-soft: var(--primary-soft);
+  --color-danger: var(--destructive);
+  --color-pill-success-bg: var(--pill-success-bg);
+  --color-pill-success-fg: var(--pill-success-fg);
+  --color-pill-success-line: var(--pill-success-line);
+  --color-pill-warning-bg: var(--pill-warning-bg);
+  --color-pill-warning-fg: var(--pill-warning-fg);
+  --color-pill-warning-line: var(--pill-warning-line);
+  --color-pill-info-bg: var(--pill-info-bg);
+  --color-pill-info-fg: var(--pill-info-fg);
+  --color-pill-info-line: var(--pill-info-line);
+  --color-pill-danger-bg: var(--pill-danger-bg);
+  --color-pill-danger-fg: var(--pill-danger-fg);
+  --color-pill-danger-line: var(--pill-danger-line);
+  --color-pill-neutral-bg: var(--pill-neutral-bg);
+  --color-pill-neutral-fg: var(--pill-neutral-fg);
+  --color-pill-neutral-line: var(--pill-neutral-line);
+  --color-pill-brand-bg: var(--pill-brand-bg);
+  --color-pill-brand-fg: var(--pill-brand-fg);
+  --color-pill-brand-line: var(--pill-brand-line);
+  --font-ui: var(--font-ui-family);
+  --font-sans: var(--font-ui-family);
+}
+
+/* Stockly's heading style (packages/ui/base.css). */
+@utility font-display {
+  font-family: var(--font-ui-family);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+

@@ -95,39 +95,39 @@ export default function AccountSettings() {
           onClick={() => setActiveTab('Profile')}
           className={`pb-3 text-sm relative cursor-pointer ${
             activeTab === 'Profile'
-              ? 'text-[#0E6656]'
+              ? 'text-brand'
               : 'text-gray-500 hover:text-gray-700'
           }`}
         >
           Profile
           {activeTab === 'Profile' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0E6656]" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand" />
           )}
         </button>
         <button
           onClick={() => setActiveTab('Privacy and Security')}
           className={`pb-3 text-sm relative cursor-pointer ${
             activeTab === 'Privacy and Security'
-              ? 'text-[#0E6656]'
+              ? 'text-brand'
               : 'text-gray-500 hover:text-gray-700'
           }`}
         >
           Privacy and Security
           {activeTab === 'Privacy and Security' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0E6656]" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand" />
           )}
         </button>
         <button
           onClick={() => setActiveTab('Notification')}
           className={`pb-3 text-sm relative cursor-pointer ${
             activeTab === 'Notification'
-              ? 'text-[#0E6656]'
+              ? 'text-brand'
               : 'text-gray-500 hover:text-gray-700'
           }`}
         >
           Notification
           {activeTab === 'Notification' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0E6656]" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand" />
           )}
         </button>
       </div>
@@ -163,7 +163,7 @@ export default function AccountSettings() {
                   type="text"
                   value={formData.firstName}
                   onChange={(e) => handleInputChange('firstName', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                   placeholder="Sophia Williams"
                 />
               </div>
@@ -177,7 +177,7 @@ export default function AccountSettings() {
                   type="text"
                   value={formData.lastName}
                   onChange={(e) => handleInputChange('lastName', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                   placeholder="Sophia Williams"
                 />
               </div>
@@ -191,7 +191,7 @@ export default function AccountSettings() {
                   type="email"
                   value={formData.email}
                   onChange={(e) => handleInputChange('email', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                   placeholder="Sophia Williams"
                 />
               </div>
@@ -205,7 +205,7 @@ export default function AccountSettings() {
                   type="tel"
                   value={formData.phone}
                   onChange={(e) => handleInputChange('phone', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                   placeholder="Sophia Williams"
                 />
               </div>
@@ -219,7 +219,7 @@ export default function AccountSettings() {
                   type="text"
                   value={formData.role}
                   onChange={(e) => handleInputChange('role', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                   placeholder="Receptionist"
                   readOnly
                 />
@@ -237,7 +237,7 @@ export default function AccountSettings() {
               </Button>
               <Button
                 onClick={handleApplyChanges}
-                className="bg-[#0E6656] hover:bg-[#0E6656]/90 text-white cursor-pointer h-9"
+                className="bg-brand hover:bg-brand/90 text-white cursor-pointer h-9"
               >
                 Apply Changes
               </Button>
@@ -308,7 +308,7 @@ export default function AccountSettings() {
                           type={showCurrentPassword ? 'text' : 'password'}
                           value={passwordData.currentPassword}
                           onChange={(e) => handlePasswordChange('currentPassword', e.target.value)}
-                          className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                          className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                           placeholder=""
                         />
                         <button
@@ -338,7 +338,7 @@ export default function AccountSettings() {
                           type={showNewPassword ? 'text' : 'password'}
                           value={passwordData.newPassword}
                           onChange={(e) => handlePasswordChange('newPassword', e.target.value)}
-                          className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                          className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                           placeholder=""
                         />
                         <button
@@ -368,7 +368,7 @@ export default function AccountSettings() {
                           type={showConfirmPassword ? 'text' : 'password'}
                           value={passwordData.confirmPassword}
                           onChange={(e) => handlePasswordChange('confirmPassword', e.target.value)}
-                          className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                          className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                           placeholder=""
                         />
                         <button
@@ -396,7 +396,7 @@ export default function AccountSettings() {
                       </Button>
                       <Button
                         onClick={handleApplyPasswordChanges}
-                        className="bg-[#0E6656] hover:bg-[#0E6656]/90 text-white cursor-pointer h-9"
+                        className="bg-brand hover:bg-brand/90 text-white cursor-pointer h-9"
                       >
                         Apply Changes
                       </Button>
@@ -433,7 +433,7 @@ export default function AccountSettings() {
                   id="emailNotifications"
                   checked={notificationSettings.emailNotifications}
                   onChange={() => handleNotificationToggle('emailNotifications')}
-                  className="w-5 h-5 mt-0.5 text-[#0E6656] bg-white border-gray-300 rounded cursor-pointer focus:ring-2 focus:ring-[#0E6656]"
+                  className="w-5 h-5 mt-0.5 text-brand bg-white border-gray-300 rounded cursor-pointer focus:ring-2 focus:ring-brand"
                 />
                 <div className="flex-1">
                   <label htmlFor="emailNotifications" className="text-sm text-gray-900 cursor-pointer">
@@ -450,7 +450,7 @@ export default function AccountSettings() {
                   id="pushNotifications"
                   checked={notificationSettings.pushNotifications}
                   onChange={() => handleNotificationToggle('pushNotifications')}
-                  className="w-5 h-5 mt-0.5 text-[#0E6656] bg-white border-gray-300 rounded cursor-pointer focus:ring-2 focus:ring-[#0E6656]"
+                  className="w-5 h-5 mt-0.5 text-brand bg-white border-gray-300 rounded cursor-pointer focus:ring-2 focus:ring-brand"
                 />
                 <div className="flex-1">
                   <label htmlFor="pushNotifications" className="text-sm text-gray-900 cursor-pointer">
@@ -467,7 +467,7 @@ export default function AccountSettings() {
                   id="smsNotifications"
                   checked={notificationSettings.smsNotifications}
                   onChange={() => handleNotificationToggle('smsNotifications')}
-                  className="w-5 h-5 mt-0.5 text-[#0E6656] bg-white border-gray-300 rounded cursor-pointer focus:ring-2 focus:ring-[#0E6656]"
+                  className="w-5 h-5 mt-0.5 text-brand bg-white border-gray-300 rounded cursor-pointer focus:ring-2 focus:ring-brand"
                 />
                 <div className="flex-1">
                   <label htmlFor="smsNotifications" className="text-sm text-gray-900 cursor-pointer">
@@ -497,7 +497,7 @@ export default function AccountSettings() {
               </Button>
               <Button
                 onClick={handleApplyNotificationChanges}
-                className="bg-[#0E6656] hover:bg-[#0E6656]/90 text-white cursor-pointer h-9"
+                className="bg-brand hover:bg-brand/90 text-white cursor-pointer h-9"
               >
                 Apply Changes
               </Button>

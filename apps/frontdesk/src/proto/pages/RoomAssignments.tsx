@@ -92,8 +92,8 @@ export default function RoomAssignments() {
       {/* Page Header - Fixed */}
       <div className="bg-white border-b px-6 flex-shrink-0 min-h-[72px] sm:h-[72px] flex items-center">
         <div>
-          <h2 className="text-[#0e121b] mb-1">Room Assignments</h2>
-          <p className="text-[#525866] text-sm">Assign rooms to guests, manage preferences, and optimize booking efficiency.</p>
+          <h2 className="text-ink mb-1">Room Assignments</h2>
+          <p className="text-ink-muted text-sm">Assign rooms to guests, manage preferences, and optimize booking efficiency.</p>
         </div>
       </div>
 

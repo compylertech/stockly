@@ -5,7 +5,7 @@ import { Fragment } from "react";
 export default function Cards() {
   return (
     <div className="bg-white relative rounded-[12px] size-full" data-name="Cards">
-      <div aria-hidden="true" className="absolute border border-[#e1e4ea] border-solid inset-0 pointer-events-none rounded-[12px]" />
+      <div aria-hidden="true" className="absolute border border-line border-solid inset-0 pointer-events-none rounded-[12px]" />
       <div className="flex flex-row items-stretch size-full">
         <div className="box-border content-stretch flex flex-wrap lg:flex-nowrap items-stretch justify-between p-3 md:p-4 lg:p-5 relative size-full gap-4 lg:gap-0">
           {[
@@ -28,7 +28,7 @@ export default function Cards() {
               {/* Card */}
               <div className="content-stretch flex flex-col gap-2 md:gap-3 items-start relative shrink-0 w-full sm:w-[calc(50%-1rem)] lg:w-[210px] xl:w-[210px] self-stretch">
                 <div className="content-stretch flex items-start justify-between relative shrink-0 w-full">
-                  <div className="content-stretch flex flex-col items-start leading-[1.5] relative shrink-0 text-[#0e121b] text-nowrap whitespace-pre">
+                  <div className="content-stretch flex flex-col items-start leading-[1.5] relative shrink-0 text-ink text-nowrap whitespace-pre">
                     <p className="relative shrink-0 text-lg md:text-xl lg:text-2xl font-bold">{card.value}</p>
                     <p className="relative shrink-0 text-xs md:text-sm lg:text-base">{card.title}</p>
                   </div>
@@ -43,9 +43,9 @@ export default function Cards() {
                     ) : (
                       <ArrowDownLeft className="w-4 h-4 md:w-5 md:h-5 text-[#FB3748]" />
                     )}
-                    <p className="leading-[1.5] relative shrink-0 text-[#525866] text-xs md:text-sm text-nowrap whitespace-pre">{card.metric}</p>
+                    <p className="leading-[1.5] relative shrink-0 text-ink-muted text-xs md:text-sm text-nowrap whitespace-pre">{card.metric}</p>
                   </div>
-                  <p className="basis-0 grow leading-[1.5] min-h-px min-w-px relative shrink-0 text-[#525866] text-xs md:text-sm">{card.change}</p>
+                  <p className="basis-0 grow leading-[1.5] min-h-px min-w-px relative shrink-0 text-ink-muted text-xs md:text-sm">{card.change}</p>
                 </div>
               </div>
 

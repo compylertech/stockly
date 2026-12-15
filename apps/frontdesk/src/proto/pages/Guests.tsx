@@ -298,16 +298,16 @@ export default function Guests() {
                 <TableHead className="w-12 py-4 pl-6">
                   <Checkbox />
                 </TableHead>
-                <TableHead className="py-4 text-[#525866]">Booking ID</TableHead>
-                <TableHead className="py-4 text-[#525866]">Name</TableHead>
-                <TableHead className="py-4 text-[#525866]">Room</TableHead>
-                <TableHead className="py-4 text-[#525866]">Room number</TableHead>
-                <TableHead className="py-4 text-[#525866]">Check in</TableHead>
-                <TableHead className="py-4 text-[#525866]">Check out</TableHead>
-                <TableHead className="py-4 text-[#525866]">Amount</TableHead>
-                <TableHead className="py-4 text-[#525866]">Source</TableHead>
-                <TableHead className="py-4 text-[#525866]">Status</TableHead>
-                <TableHead className="py-4 text-[#525866]">Self check in/out</TableHead>
+                <TableHead className="py-4 text-ink-muted">Booking ID</TableHead>
+                <TableHead className="py-4 text-ink-muted">Name</TableHead>
+                <TableHead className="py-4 text-ink-muted">Room</TableHead>
+                <TableHead className="py-4 text-ink-muted">Room number</TableHead>
+                <TableHead className="py-4 text-ink-muted">Check in</TableHead>
+                <TableHead className="py-4 text-ink-muted">Check out</TableHead>
+                <TableHead className="py-4 text-ink-muted">Amount</TableHead>
+                <TableHead className="py-4 text-ink-muted">Source</TableHead>
+                <TableHead className="py-4 text-ink-muted">Status</TableHead>
+                <TableHead className="py-4 text-ink-muted">Self check in/out</TableHead>
                 <TableHead className="w-12 py-4"></TableHead>
               </TableRow>
             </TableHeader>
@@ -319,18 +319,18 @@ export default function Guests() {
                       <Checkbox />
                     </TableCell>
                     <TableCell 
-                      className="py-4 text-[#0e6656] cursor-pointer hover:underline"
+                      className="py-4 text-brand cursor-pointer hover:underline"
                       onClick={() => navigate(`/guest/${guest.id}`)}
                     >
                       {guest.id}
                     </TableCell>
-                    <TableCell className="py-4 text-[#0e121b] text-sm">{guest.name}</TableCell>
-                    <TableCell className="py-4 text-[#0e121b] text-sm">{guest.room}</TableCell>
-                    <TableCell className="py-4 text-[#0e121b] text-sm">{guest.roomNumber}</TableCell>
-                    <TableCell className="py-4 text-[#0e121b] text-sm">{guest.checkIn}</TableCell>
-                    <TableCell className="py-4 text-[#0e121b] text-sm">{guest.checkOut}</TableCell>
-                    <TableCell className="py-4 text-[#0e121b] text-sm">{guest.amount}</TableCell>
-                    <TableCell className="py-4 text-[#0e121b] text-sm">{guest.source}</TableCell>
+                    <TableCell className="py-4 text-ink text-sm">{guest.name}</TableCell>
+                    <TableCell className="py-4 text-ink text-sm">{guest.room}</TableCell>
+                    <TableCell className="py-4 text-ink text-sm">{guest.roomNumber}</TableCell>
+                    <TableCell className="py-4 text-ink text-sm">{guest.checkIn}</TableCell>
+                    <TableCell className="py-4 text-ink text-sm">{guest.checkOut}</TableCell>
+                    <TableCell className="py-4 text-ink text-sm">{guest.amount}</TableCell>
+                    <TableCell className="py-4 text-ink text-sm">{guest.source}</TableCell>
                     <TableCell className="py-4">
                       <Badge 
                         variant="outline" 

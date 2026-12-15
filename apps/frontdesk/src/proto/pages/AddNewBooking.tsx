@@ -227,7 +227,7 @@ export default function AddNewBooking() {
               <h3 className="text-gray-900">Rooms</h3>
               <Button 
                 onClick={addRoom}
-                className="cursor-pointer bg-[#E5F0EE] hover:bg-[#D0E5E1] text-[#0E6656] border-0"
+                className="cursor-pointer bg-[#E5F0EE] hover:bg-[#D0E5E1] text-brand border-0"
                 size="sm"
               >
                 <Plus className="w-4 h-4 mr-2" />

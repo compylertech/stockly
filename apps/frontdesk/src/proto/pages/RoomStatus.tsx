@@ -1,4 +1,6 @@
 // @ts-nocheck
+import { ChevronRight } from 'lucide-react';
+import { pillClass, roomTone } from "../lib/status-tone";
 import { useState } from 'react';
 import { useNavigate } from '../../compat/router';
 import { Search, Building2, DoorOpen, DoorClosed, Wrench, Sparkles, Plus, Grid3x3, List, LayoutGrid, Bed, User, Calendar } from 'lucide-react';
@@ -39,13 +41,22 @@ const mockRooms: Room[] = [
   { id: '12', number: 'Room 102', type: 'Standard Room', floor: 1, status: 'cleaning' },
 ];
 
+// Counted from the rooms themselves, so the tiles always add up.
+const count = (status: Room['status']) => mockRooms.filter((r) => r.status === status).length;
 const stats = [
-  { label: 'Total Rooms', value: '15', description: 'All available rooms', icon: Building2, color: 'bg-gray-50', iconColor: 'text-gray-600' },
-  { label: 'Occupied Rooms', value: '14', description: 'Currently in use', icon: DoorClosed, color: 'bg-red-50', iconColor: 'text-red-500' },
-  { label: 'Available Rooms', value: '45', description: 'Ready for use', icon: DoorOpen, color: 'bg-green-50', iconColor: 'text-green-500' },
-  { label: 'Maintenance', value: '20', description: 'Needs attention', icon: Wrench, color: 'bg-orange-50', iconColor: 'text-orange-500' },
-  { label: 'Cleaning', value: '20', description: 'Housekeeping', icon: Sparkles, color: 'bg-blue-50', iconColor: 'text-blue-500' },
+  { label: 'Total rooms', value: String(mockRooms.length), description: 'Across all floors', icon: Building2, tone: 'brand' as const },
+  { label: 'Occupied', value: String(count('occupied')), description: 'Guest checked in', icon: DoorClosed, tone: 'danger' as const },
+  { label: 'Available', value: String(count('available')), description: 'Ready for check-in', icon: DoorOpen, tone: 'success' as const },
+  { label: 'Maintenance', value: String(count('maintenance')), description: 'Needs attention', icon: Wrench, tone: 'warning' as const },
+  { label: 'Cleaning', value: String(count('cleaning')), description: 'Housekeeping', icon: Sparkles, tone: 'info' as const },
 ];
+const ICON_TILE = {
+  brand: 'bg-pill-brand-bg text-pill-brand-fg',
+  danger: 'bg-pill-danger-bg text-pill-danger-fg',
+  success: 'bg-pill-success-bg text-pill-success-fg',
+  warning: 'bg-pill-warning-bg text-pill-warning-fg',
+  info: 'bg-pill-info-bg text-pill-info-fg',
+};
 
 export default function RoomStatus() {
   const navigate = useNavigate();
@@ -100,21 +111,19 @@ export default function RoomStatus() {
   }));
 
   return (
-    <div className="p-6 bg-gray-50 min-h-screen">
+    <div className="p-6 bg-background min-h-screen">
       {/* Statistics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
         {stats.map((stat, index) => (
-          <div key={index} className="bg-white rounded-lg border border-gray-200 p-4">
-            <div className="flex items-start justify-between mb-3">
-              <div>
-                <div className="text-gray-900 mb-1">{stat.value}</div>
-                <div className="text-sm text-gray-600">{stat.label}</div>
-              </div>
-              <div className={`${stat.color} p-2 rounded-lg`}>
-                <stat.icon className={`w-5 h-5 ${stat.iconColor}`} />
-              </div>
+          <div key={index} className="bg-card rounded-xl border border-border px-5 py-4 flex items-start justify-between">
+            <div className="flex flex-col gap-1">
+              <span className="text-[13px] font-medium text-muted-foreground">{stat.label}</span>
+              <span className="text-[28px] font-semibold leading-tight tracking-tight text-foreground">{stat.value}</span>
+              <span className="text-xs text-muted-foreground">{stat.description}</span>
             </div>
-            <div className="text-xs text-gray-500">{stat.description}</div>
+            <div className={`${ICON_TILE[stat.tone]} h-9 w-9 rounded-lg flex items-center justify-center`}>
+              <stat.icon className="w-[18px] h-[18px]" />
+            </div>
           </div>
         ))}
       </div>
@@ -207,42 +216,33 @@ export default function RoomStatus() {
             <div
               key={room.id}
               onClick={() => navigate(`/room/${room.id}`)}
-              className={`bg-white rounded-lg border-2 ${getStatusColor(room.status)} p-4 hover:bg-gray-50 transition-colors cursor-pointer`}
+              className="bg-card rounded-xl border border-border overflow-hidden flex flex-col hover:border-[#d0d5dd] hover:shadow-sm transition cursor-pointer"
             >
+              <div className="p-4 flex flex-col gap-3">
               {/* Header with Room Number and Status */}
-              <div className="flex items-center justify-between mb-4">
-                <span className="text-gray-900">{room.number}</span>
-                <div className="flex items-center gap-1.5">
-                  <div className={`w-2 h-2 rounded-full ${getStatusDotColor(room.status)}`}></div>
-                  <span className="text-sm text-gray-600">{getStatusText(room.status)}</span>
-                </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-foreground">{room.number}</span>
+                <span className={pillClass(roomTone(room.status))}>
+                  <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden />
+                  {getStatusText(room.status)}
+                </span>
               </div>
 
-              {/* Room Details */}
-              <div className="space-y-2.5">
-                {/* Room Type */}
-                <div className="flex items-center gap-2 text-sm text-gray-600">
-                  <Bed className="w-4 h-4" />
-                  <span>{room.type}</span>
-                </div>
+              <div className="flex items-center gap-4 text-[13px] text-muted-foreground">
+                <span className="flex items-center gap-1.5"><Bed className="w-4 h-4" />{room.type}</span>
+                <span className="flex items-center gap-1.5"><Building2 className="w-4 h-4" />Floor {room.floor}</span>
+              </div>
+              </div>
 
-                {/* Floor */}
-                <div className="flex items-center gap-2 text-sm text-gray-600">
-                  <Building2 className="w-4 h-4" />
-                  <span>Floor {room.floor}</span>
+              {/* Guest, or why the room is free */}
+              <div className="mt-auto flex items-center justify-between gap-2 border-t border-border bg-background px-4 py-3">
+                <div className="flex min-w-0 flex-col">
+                  <span className={room.guest ? 'truncate text-[13px] font-medium text-foreground' : 'text-[13px] text-muted-foreground'}>
+                    {room.guest || 'No guest'}
+                  </span>
+                  <span className="text-xs text-muted-foreground">{room.checkoutDate ? `Until ${room.checkoutDate}` : '—'}</span>
                 </div>
-
-                {/* Guest Name */}
-                <div className="flex items-center gap-2 text-sm text-gray-600">
-                  <User className="w-4 h-4" />
-                  <span>{room.guest || '--'}</span>
-                </div>
-
-                {/* Checkout Date */}
-                <div className="flex items-center gap-2 text-sm text-gray-600">
-                  <Calendar className="w-4 h-4" />
-                  <span>{room.checkoutDate || '--'}</span>
-                </div>
+                <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" aria-hidden />
               </div>
             </div>
           ))}

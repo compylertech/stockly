@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { toneClass } from "../lib/status-tone";
 import { useState, useMemo } from "react";
 import { useNavigate } from "../../compat/router";
 import { Search, Calendar } from "lucide-react";
@@ -161,19 +162,19 @@ const mockBookings: Booking[] = [
 const getStatusVariant = (status: Booking["status"]) => {
   switch (status) {
     case "Awaiting confirmation":
-      return "bg-orange-50 text-orange-600 border-orange-200";
+      return toneClass('warning');
     case "Confirmed":
-      return "bg-gray-50 text-gray-600 border-gray-200";
+      return toneClass('success');
     case "Due out":
-      return "bg-orange-50 text-orange-600 border-orange-200";
+      return toneClass('warning');
     case "Checked out":
-      return "bg-red-50 text-red-600 border-red-200";
+      return toneClass('neutral');
     case "Cancelled":
-      return "bg-red-50 text-red-600 border-red-200";
+      return toneClass('danger');
     case "Check in":
-      return "bg-green-50 text-green-600 border-green-200";
+      return toneClass('info');
     default:
-      return "bg-gray-50 text-gray-600 border-gray-200";
+      return toneClass('neutral');
   }
 };
 
@@ -318,15 +319,15 @@ export default function Bookings() {
                 <TableHead className="w-12 py-4 pl-6">
                   <Checkbox />
                 </TableHead>
-                <TableHead className="py-4 text-[#525866]">Booking ID</TableHead>
-                <TableHead className="py-4 text-[#525866]">Name</TableHead>
-                <TableHead className="py-4 text-[#525866]">Room</TableHead>
-                <TableHead className="py-4 text-[#525866]">Room number</TableHead>
-                <TableHead className="py-4 text-[#525866]">Check in</TableHead>
-                <TableHead className="py-4 text-[#525866]">Check out</TableHead>
-                <TableHead className="py-4 text-[#525866]">Amount</TableHead>
-                <TableHead className="py-4 text-[#525866]">Source</TableHead>
-                <TableHead className="py-4 text-[#525866]">Status</TableHead>
+                <TableHead className="py-4 text-ink-muted">Booking ID</TableHead>
+                <TableHead className="py-4 text-ink-muted">Name</TableHead>
+                <TableHead className="py-4 text-ink-muted">Room</TableHead>
+                <TableHead className="py-4 text-ink-muted">Room number</TableHead>
+                <TableHead className="py-4 text-ink-muted">Check in</TableHead>
+                <TableHead className="py-4 text-ink-muted">Check out</TableHead>
+                <TableHead className="py-4 text-ink-muted">Amount</TableHead>
+                <TableHead className="py-4 text-ink-muted">Source</TableHead>
+                <TableHead className="py-4 text-ink-muted">Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -337,18 +338,18 @@ export default function Bookings() {
                       <Checkbox />
                     </TableCell>
                     <TableCell 
-                      className="py-4 text-[#0e6656] cursor-pointer hover:underline"
+                      className="py-4 text-brand cursor-pointer hover:underline"
                       onClick={() => navigate(`/booking/${booking.id}`)}
                     >
                       {booking.id}
                     </TableCell>
-                    <TableCell className="py-4 text-[#0e121b] text-sm">{booking.name}</TableCell>
-                    <TableCell className="py-4 text-[#0e121b] text-sm">{booking.room}</TableCell>
-                    <TableCell className="py-4 text-[#0e121b] text-sm">{booking.roomNumber}</TableCell>
-                    <TableCell className="py-4 text-[#0e121b] text-sm">{booking.checkIn}</TableCell>
-                    <TableCell className="py-4 text-[#0e121b] text-sm">{booking.checkOut}</TableCell>
-                    <TableCell className="py-4 text-[#0e121b] text-sm">{booking.amount}</TableCell>
-                    <TableCell className="py-4 text-[#0e121b] text-sm">{booking.source}</TableCell>
+                    <TableCell className="py-4 text-ink text-sm">{booking.name}</TableCell>
+                    <TableCell className="py-4 text-ink text-sm">{booking.room}</TableCell>
+                    <TableCell className="py-4 text-ink text-sm">{booking.roomNumber}</TableCell>
+                    <TableCell className="py-4 text-ink text-sm">{booking.checkIn}</TableCell>
+                    <TableCell className="py-4 text-ink text-sm">{booking.checkOut}</TableCell>
+                    <TableCell className="py-4 text-ink text-sm">{booking.amount}</TableCell>
+                    <TableCell className="py-4 text-ink text-sm">{booking.source}</TableCell>
                     <TableCell className="py-4">
                       <Badge 
                         variant="outline" 

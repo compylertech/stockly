@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { MonthPicker, RoomTimeline } from "@stockly/ui";
+import { toneSurface } from "../lib/status-tone";
 import { useState, Fragment } from "react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -363,15 +364,15 @@ export default function FrontDesk() {
   const getStatusColor = (status: string) => {
     switch (status) {
       case "confirmed":
-        return "bg-green-100 border-green-200";
+        return toneSurface("success");
       case "checked-in":
-        return "bg-green-100 border-green-200";
+        return toneSurface("info");
       case "checked-out":
-        return "bg-orange-100 border-orange-200";
+        return toneSurface("neutral");
       case "reserved":
-        return "bg-white border-gray-900";
+        return toneSurface("warning");
       default:
-        return "bg-white border-gray-200";
+        return toneSurface("neutral");
     }
   };
 

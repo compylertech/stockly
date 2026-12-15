@@ -24,26 +24,26 @@ export function Header({ title, onToggleSidebar }: HeaderProps) {
   const navigate = useNavigate();
 
   return (
-    <header className="h-16 bg-white border-b border-gray-200 px-6">
+    <header className="sticky top-0 z-30 h-14 bg-background/85 backdrop-blur border-b border-border px-4 sm:px-6 lg:px-10">
       <div className="h-full flex items-center justify-between gap-8">
         {/* Page Title with Menu */}
         <div className="flex items-center gap-3">
           <button 
-            className="p-2 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+            className="p-2 hover:bg-muted rounded-md transition-colors cursor-pointer"
             onClick={onToggleSidebar}
           >
-            <Menu className="w-5 h-5 text-gray-600" />
+            <Menu className="w-5 h-5 text-muted-foreground" />
           </button>
-          <h1 className="text-gray-900 whitespace-nowrap">{title}</h1>
+          <h1 className="font-display text-lg leading-tight text-foreground whitespace-nowrap">{title}</h1>
         </div>
 
         {/* Search Bar */}
         <div className="flex-1 max-w-md relative hidden md:block">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input 
             type="text" 
             placeholder="Search..." 
-            className="pl-10 bg-white border-gray-200 h-9"
+            className="pl-10 bg-card border-border h-9"
           />
         </div>
 
@@ -52,8 +52,8 @@ export function Header({ title, onToggleSidebar }: HeaderProps) {
           <AppSwitcher />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="p-1.5 hover:bg-gray-100 rounded-lg border border-gray-200 transition-colors cursor-pointer">
-                <Globe className="w-4 h-4 text-gray-600" />
+              <button className="p-2 text-muted-foreground hover:bg-muted hover:text-foreground rounded-md transition-colors cursor-pointer">
+                <Globe className="w-4 h-4" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
@@ -61,7 +61,7 @@ export function Header({ title, onToggleSidebar }: HeaderProps) {
               <DropdownMenuSeparator />
               <DropdownMenuItem className="cursor-pointer justify-between">
                 <span>English</span>
-                <Check className="w-4 h-4 text-orange-600" />
+                <Check className="w-4 h-4 text-primary" />
               </DropdownMenuItem>
               <DropdownMenuItem className="cursor-pointer">
                 <span>Español</span>
@@ -83,9 +83,9 @@ export function Header({ title, onToggleSidebar }: HeaderProps) {
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="p-1.5 hover:bg-gray-100 rounded-lg border border-gray-200 transition-colors cursor-pointer relative">
-                <Bell className="w-4 h-4 text-gray-600" />
-                <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-red-500 rounded-full"></span>
+              <button className="p-2 text-muted-foreground hover:bg-muted hover:text-foreground rounded-md transition-colors cursor-pointer relative">
+                <Bell className="w-4 h-4" />
+                <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-danger rounded-full"></span>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-72">
@@ -93,35 +93,35 @@ export function Header({ title, onToggleSidebar }: HeaderProps) {
               <DropdownMenuSeparator />
               <DropdownMenuItem className="cursor-pointer flex-col items-start py-3">
                 <div className="text-sm">New booking received</div>
-                <div className="text-xs text-gray-500">Room 305 - 2 nights</div>
+                <div className="text-xs text-muted-foreground">Room 305 - 2 nights</div>
               </DropdownMenuItem>
               <DropdownMenuItem className="cursor-pointer flex-col items-start py-3">
                 <div className="text-sm">Housekeeping request</div>
-                <div className="text-xs text-gray-500">Room 212 needs cleaning</div>
+                <div className="text-xs text-muted-foreground">Room 212 needs cleaning</div>
               </DropdownMenuItem>
               <DropdownMenuItem className="cursor-pointer flex-col items-start py-3">
                 <div className="text-sm">Staff shift reminder</div>
-                <div className="text-xs text-gray-500">Tomorrow at 9:00 AM</div>
+                <div className="text-xs text-muted-foreground">Tomorrow at 9:00 AM</div>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="flex items-center gap-2 hover:bg-gray-100 rounded-lg border border-gray-200 pl-1.5 pr-2.5 py-1 transition-colors cursor-pointer">
+              <button className="flex items-center gap-2 hover:bg-muted rounded-md pl-1.5 pr-2.5 py-1 transition-colors cursor-pointer">
                 <Avatar className="w-6 h-6">
                   <AvatarImage src="" />
-                  <AvatarFallback className="bg-orange-100 text-orange-600 text-xs">{who.initials}</AvatarFallback>
+                  <AvatarFallback className="bg-primary-soft text-primary-ink text-xs">{who.initials}</AvatarFallback>
                 </Avatar>
-                <span className="text-sm text-gray-700 hidden sm:inline">{who.name}</span>
-                <ChevronDown className="w-4 h-4 text-gray-400 hidden sm:block" />
+                <span className="text-sm text-foreground hidden sm:inline">{who.name}</span>
+                <ChevronDown className="w-4 h-4 text-muted-foreground hidden sm:block" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuLabel>
                 <div className="flex flex-col">
                   <span>{who.name}</span>
-                  <span className="text-xs text-gray-500">{who.role}</span>
+                  <span className="text-xs text-muted-foreground">{who.role}</span>
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />

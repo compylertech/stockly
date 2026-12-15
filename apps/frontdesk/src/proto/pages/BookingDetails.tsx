@@ -28,7 +28,7 @@ export default function BookingDetails() {
   }, []);
 
   return (
-    <div className="bg-[#F8F9FA] min-h-full">
+    <div className="bg-surface-subtle min-h-full">
       {/* Booking-Specific Header Bar */}
       <div className="bg-white relative">
         <div className="flex flex-row items-center">
@@ -47,18 +47,18 @@ export default function BookingDetails() {
                   </svg>
                 </div>
               </div>
-              <div aria-hidden="true" className="absolute border border-[#e1e4ea] border-solid inset-0 pointer-events-none rounded-[10px]" />
+              <div aria-hidden="true" className="absolute border border-line border-solid inset-0 pointer-events-none rounded-[10px]" />
             </button>
 
             {/* Title */}
             <div className="basis-0 content-stretch flex flex-col gap-[4px] grow items-start min-h-px min-w-px relative shrink-0">
               <div className="content-stretch flex gap-[6px] items-center relative shrink-0 w-full">
-                <p className="font-['Onest:Medium',sans-serif] font-medium leading-[24px] relative shrink-0 text-[#0e121b] text-[18px] text-nowrap tracking-[-0.27px] whitespace-pre">
+                <p className="font-ui font-medium leading-[24px] relative shrink-0 text-ink text-[18px] text-nowrap tracking-[-0.27px] whitespace-pre">
                   Booking #{bookingId}
                 </p>
                 <div className="bg-[#d1fae5] relative rounded-[4px] shrink-0 border border-[#065f46]/20">
                   <div className="box-border content-stretch flex gap-[4px] items-center justify-center overflow-clip px-[8px] py-[2px] relative rounded-[inherit]">
-                    <div className="flex flex-col font-['Onest:Medium',sans-serif] font-medium justify-center leading-[0] relative shrink-0 text-[#065f46] text-[12px] text-nowrap tracking-[-0.072px]">
+                    <div className="flex flex-col font-ui font-medium justify-center leading-[0] relative shrink-0 text-[#065f46] text-[12px] text-nowrap tracking-[-0.072px]">
                       <p className="leading-[18px] whitespace-pre">Check In</p>
                     </div>
                   </div>
@@ -76,12 +76,12 @@ export default function BookingDetails() {
                 >
                   <div className="box-border content-stretch flex gap-[4px] items-center justify-center overflow-clip p-[10px] relative rounded-[inherit]">
                     <div className="box-border content-stretch flex items-center justify-center px-[4px] py-0 relative shrink-0">
-                      <div className="flex flex-col font-['Onest:Medium',sans-serif] font-medium justify-center leading-[0] relative shrink-0 text-[#525866] text-[14px] text-nowrap tracking-[-0.084px]">
+                      <div className="flex flex-col font-ui font-medium justify-center leading-[0] relative shrink-0 text-ink-muted text-[14px] text-nowrap tracking-[-0.084px]">
                         <p className="leading-[20px] whitespace-pre">Change status</p>
                       </div>
                     </div>
                   </div>
-                  <div aria-hidden="true" className="absolute border border-[#e1e4ea] border-solid inset-0 pointer-events-none rounded-[10px]" />
+                  <div aria-hidden="true" className="absolute border border-line border-solid inset-0 pointer-events-none rounded-[10px]" />
                 </button>
 
                 {/* Status Dropdown */}
@@ -107,7 +107,7 @@ export default function BookingDetails() {
                       <span className="text-sm text-gray-700">Change to</span>
                       <div className="flex items-center gap-2">
                         <ChevronRight className="w-4 h-4 text-gray-400" />
-                        <span className="px-3 py-1 bg-[#d1fae5] text-[#065f46] rounded text-sm border border-[#065f46]/20">
+                        <span className="px-3 py-1 bg-pill-success-bg text-pill-success-fg rounded text-sm border border-pill-success-line">
                           Checked In
                         </span>
                       </div>
@@ -133,7 +133,7 @@ export default function BookingDetails() {
                       <span className="text-sm text-gray-700">Change to</span>
                       <div className="flex items-center gap-2">
                         <ChevronRight className="w-4 h-4 text-gray-400" />
-                        <span className="px-3 py-1 bg-[#fecaca] text-[#991b1b] rounded text-sm border border-[#991b1b]/20">
+                        <span className="px-3 py-1 bg-pill-danger-bg text-pill-danger-fg rounded text-sm border border-pill-danger-line">
                           No Show
                         </span>
                       </div>
@@ -163,12 +163,12 @@ export default function BookingDetails() {
                 >
                   <div className="box-border content-stretch flex gap-[4px] items-center justify-center overflow-clip p-[10px] relative rounded-[inherit]">
                     <div className="box-border content-stretch flex items-center justify-center px-[4px] py-0 relative shrink-0">
-                      <div className="flex flex-col font-['Onest:Medium',sans-serif] font-medium justify-center leading-[0] relative shrink-0 text-[#0e6656] text-[14px] text-nowrap tracking-[-0.084px]">
+                      <div className="flex flex-col font-ui font-medium justify-center leading-[0] relative shrink-0 text-brand text-[14px] text-nowrap tracking-[-0.084px]">
                         <p className="leading-[20px] whitespace-pre">More Actions</p>
                       </div>
                     </div>
                   </div>
-                  <div aria-hidden="true" className="absolute border border-[#0e6656] border-solid inset-0 pointer-events-none rounded-[10px]" />
+                  <div aria-hidden="true" className="absolute border border-brand border-solid inset-0 pointer-events-none rounded-[10px]" />
                 </button>
 
                 {/* Actions Dropdown */}
@@ -200,7 +200,7 @@ export default function BookingDetails() {
             </div>
           </div>
         </div>
-        <div aria-hidden="true" className="absolute border-[#e1e4ea] border-[0px_0px_1px] border-solid inset-0 pointer-events-none" />
+        <div aria-hidden="true" className="absolute border-line border-[0px_0px_1px] border-solid inset-0 pointer-events-none" />
       </div>
 
       {/* Main Content */}
@@ -208,7 +208,7 @@ export default function BookingDetails() {
         {/* Three Column Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
           {/* Guest Details */}
-          <div className="bg-white rounded-lg p-6 border border-[#e1e4ea]">
+          <div className="bg-white rounded-lg p-6 border border-line">
             <h2 className="text-gray-900 mb-4">Guest Details</h2>
             
             <div className="space-y-4">
@@ -247,7 +247,7 @@ export default function BookingDetails() {
           </div>
 
           {/* Dates of Stay */}
-          <div className="bg-white rounded-lg p-6 border border-[#e1e4ea]">
+          <div className="bg-white rounded-lg p-6 border border-line">
             <h2 className="text-gray-900 mb-4">Dates of stay</h2>
             
             <div className="space-y-4">
@@ -276,7 +276,7 @@ export default function BookingDetails() {
           </div>
 
           {/* Payment Summary */}
-          <div className="bg-white rounded-lg p-6 border border-[#e1e4ea]">
+          <div className="bg-white rounded-lg p-6 border border-line">
             <h2 className="text-gray-900 mb-4">Payment summary</h2>
             
             <div className="space-y-3">
@@ -327,7 +327,7 @@ export default function BookingDetails() {
         </div>
 
         {/* Accommodation Details Table */}
-        <div className="bg-white rounded-lg p-6 border border-[#e1e4ea]">
+        <div className="bg-white rounded-lg p-6 border border-line">
           <h2 className="text-gray-900 mb-4">Accommodation details</h2>
           
           <div className="overflow-x-auto">

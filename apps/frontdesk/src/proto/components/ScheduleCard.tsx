@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { DayStrip } from "@stockly/ui";
+import { bookingTone, pillClass, priorityTone } from "../lib/status-tone";
 import {
   Card,
   CardContent,
@@ -482,7 +483,7 @@ export default function ScheduleCard({
                 console.log("Add Task button clicked");
                 setIsCreateTaskModalOpen(true);
               }}
-              className="bg-[#0E6656] hover:bg-[#0E6656]/90 text-white cursor-pointer w-full"
+              className="bg-brand hover:bg-brand/90 text-white cursor-pointer w-full"
             >
               <Plus className="w-4 h-4 mr-2" />
               Add Task
@@ -497,22 +498,7 @@ export default function ScheduleCard({
             filteredBookings.map((booking, index) => (
               <div
                 key={index}
-                className={`border border-gray-200 rounded-lg p-3 space-y-2 hover:border-gray-300 transition-colors ${
-                  booking.status === "Confirmed"
-                    ? "bg-brand/10"
-                    : booking.status === "Reserved"
-                      ? "bg-yellow-50"
-                      : booking.status === "Checked in"
-                        ? "bg-blue-50"
-                        : booking.status === "Checked-out"
-                          ? "bg-gray-100"
-                          : booking.status ===
-                              "Under Maintenance"
-                            ? "bg-orange-50"
-                            : booking.status === "Cancelled"
-                              ? "bg-red-50"
-                              : "bg-gray-50"
-                }`}
+                className="border border-line bg-card rounded-lg p-3 space-y-2 hover:border-[#d0d5dd] transition-colors"
               >
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
@@ -537,26 +523,10 @@ export default function ScheduleCard({
                   <span className="text-gray-500">
                     Via: {booking.via}
                   </span>
-                  <Badge
-                    className={`${
-                      booking.status === "Confirmed"
-                        ? "bg-brand/80 text-white hover:bg-brand/80"
-                        : booking.status === "Reserved"
-                          ? "bg-yellow-600 text-white hover:bg-yellow-600"
-                          : booking.status === "Checked in"
-                            ? "bg-blue-600 text-white hover:bg-blue-600"
-                            : booking.status === "Checked-out"
-                              ? "bg-gray-600 text-white hover:bg-gray-600"
-                              : booking.status ===
-                                  "Under Maintenance"
-                                ? "bg-orange-600 text-white hover:bg-orange-600"
-                                : booking.status === "Cancelled"
-                                  ? "bg-red-600 text-white hover:bg-red-600"
-                                  : booking.statusColor
-                    }`}
-                  >
+                  <span className={pillClass(bookingTone(booking.status))}>
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden />
                     {booking.status}
-                  </Badge>
+                  </span>
                 </div>
               </div>
             ))}
@@ -571,13 +541,7 @@ export default function ScheduleCard({
             filteredTasks.map((task, index) => (
               <div
                 key={index}
-                className={`border border-gray-200 rounded-lg p-3 space-y-2 hover:border-gray-300 transition-colors ${
-                  task.priority === "high"
-                    ? "bg-red-50"
-                    : task.priority === "medium"
-                      ? "bg-yellow-50"
-                      : "bg-blue-50"
-                }`}
+                className="border border-line bg-card rounded-lg p-3 space-y-2 hover:border-[#d0d5dd] transition-colors"
               >
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
@@ -593,28 +557,13 @@ export default function ScheduleCard({
                   </div>
                 </div>
                 <div className="flex items-center justify-between text-xs">
-                  <Badge
-                    className={`${
-                      task.priority === "high"
-                        ? "bg-red-600 text-white hover:bg-red-600"
-                        : task.priority === "medium"
-                          ? "bg-yellow-600 text-white hover:bg-yellow-600"
-                          : "bg-blue-600 text-white hover:bg-blue-600"
-                    }`}
-                  >
-                    {task.priority.toUpperCase()}
-                  </Badge>
-                  <Badge
-                    className={`${
-                      task.status === "completed"
-                        ? "bg-green-600 text-white hover:bg-green-600"
-                        : "bg-gray-600 text-white hover:bg-gray-600"
-                    }`}
-                  >
-                    {task.status === "completed"
-                      ? "Completed"
-                      : "Pending"}
-                  </Badge>
+                  <span className={pillClass(priorityTone(task.priority))}>
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden />
+                    {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)} priority
+                  </span>
+                  <span className={pillClass(task.status === "completed" ? "success" : "neutral")}>
+                    {task.status === "completed" ? "Completed" : "Pending"}
+                  </span>
                 </div>
               </div>
             ))}

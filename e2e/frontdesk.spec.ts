@@ -16,7 +16,7 @@ async function serve(tab: Page, me: object = ME) {
 }
 const side = (tab: Page) => tab.locator("aside");
 
-test("the dashboard is the prototype's, in its green, for the person signed in", async ({ page: tab }, info) => {
+test("the dashboard is the prototype's, in the suite's teal, for the person signed in", async ({ page: tab }, info) => {
   await serve(tab);
   await tab.goto("/#/frontdesk");
   await expect(tab.getByRole("heading", { name: "ESP Hotel Dashboard" })).toBeVisible();
@@ -28,7 +28,7 @@ test("the dashboard is the prototype's, in its green, for the person signed in",
   await expect(side(tab)).not.toContainText("Pearl");
   await expect(side(tab).getByRole("link", { name: "Housekeeping" })).toHaveCount(0);
   const look = await side(tab).getByRole("link", { name: "Dashboard" }).evaluate((el) => ({ background: getComputedStyle(el).backgroundColor, inRoot: !!el.closest('[data-app="frontdesk"]') }));
-  expect(look).toEqual({ background: "rgb(14, 102, 86)", inRoot: true });
+  expect(look).toEqual({ background: "rgb(15, 110, 110)", inRoot: true });
   await expect(tab.locator(".recharts-pie-sector").first()).toBeVisible();
   await tab.waitForTimeout(1500);
   await tab.screenshot({ path: info.outputPath("dashboard.png"), fullPage: false });

@@ -8,7 +8,7 @@ interface AddPaymentWrapperProps {
 function Text() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full" data-name="Text">
-      <p className="font-['Onest:Medium',sans-serif] font-medium leading-[24px] relative shrink-0 text-[#0e121b] text-[18px] text-nowrap tracking-[-0.27px] whitespace-pre">Add New Payment</p>
+      <p className="font-ui font-medium leading-[24px] relative shrink-0 text-ink text-[18px] text-nowrap tracking-[-0.27px] whitespace-pre">Add New Payment</p>
     </div>
   );
 }
@@ -54,7 +54,7 @@ function DrawerHeader({ onClose }: { onClose: () => void }) {
           <CompactButton onClick={onClose} />
         </div>
       </div>
-      <div aria-hidden="true" className="absolute border-[#e1e4ea] border-[0px_0px_1px] border-solid inset-0 pointer-events-none" />
+      <div aria-hidden="true" className="absolute border-line border-[0px_0px_1px] border-solid inset-0 pointer-events-none" />
     </div>
   );
 }
@@ -62,7 +62,7 @@ function DrawerHeader({ onClose }: { onClose: () => void }) {
 function Title1() {
   return (
     <div className="content-stretch flex gap-[6px] items-center relative shrink-0 w-full" data-name="Title">
-      <p className="font-['Onest:Medium',sans-serif] font-medium leading-[24px] relative shrink-0 text-[#0e121b] text-[16px] text-nowrap tracking-[-0.176px] whitespace-pre">Details</p>
+      <p className="font-ui font-medium leading-[24px] relative shrink-0 text-ink text-[16px] text-nowrap tracking-[-0.176px] whitespace-pre">Details</p>
     </div>
   );
 }
@@ -70,7 +70,7 @@ function Title1() {
 function Label() {
   return (
     <div className="content-stretch flex gap-px items-center relative shrink-0 w-full" data-name="Label [1.0]">
-      <p className="font-['Onest:Medium',sans-serif] font-medium leading-[20px] relative shrink-0 text-[#0e121b] text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Guest</p>
+      <p className="font-ui font-medium leading-[20px] relative shrink-0 text-ink text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Guest</p>
     </div>
   );
 }
@@ -92,11 +92,11 @@ function Default() {
     <div className="bg-white relative rounded-[10px] shrink-0 w-full" data-name="Default">
       <div className="flex flex-row items-center overflow-clip rounded-[inherit] size-full">
         <div className="content-stretch flex gap-[8px] items-center pl-[12px] pr-[10px] py-[10px] relative w-full">
-          <p className="basis-0 font-['Onest:Regular',sans-serif] font-normal grow leading-[20px] min-h-px min-w-px relative shrink-0 text-[#525866] text-[14px] tracking-[-0.084px]">Select</p>
+          <p className="basis-0 font-ui font-normal grow leading-[20px] min-h-px min-w-px relative shrink-0 text-ink-muted text-[14px] tracking-[-0.084px]">Select</p>
           <ArrowDownSLine />
         </div>
       </div>
-      <div aria-hidden="true" className="absolute border border-[#e1e4ea] border-solid inset-0 pointer-events-none rounded-[10px]" />
+      <div aria-hidden="true" className="absolute border border-line border-solid inset-0 pointer-events-none rounded-[10px]" />
     </div>
   );
 }
@@ -113,7 +113,7 @@ function Dropdown() {
 function Label1() {
   return (
     <div className="content-stretch flex gap-px items-center relative shrink-0 w-full" data-name="Label [1.0]">
-      <p className="font-['Onest:Medium',sans-serif] font-medium leading-[20px] relative shrink-0 text-[#0e121b] text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Amount</p>
+      <p className="font-ui font-medium leading-[20px] relative shrink-0 text-ink text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Amount</p>
     </div>
   );
 }
@@ -122,12 +122,12 @@ function Input() {
   return (
     <div className="basis-0 bg-white grow min-h-px min-w-px relative shrink-0" data-name="Input">
       <div className="flex flex-row items-center overflow-clip rounded-[inherit] size-full">
-        <div className="content-stretch flex font-['Inter:Regular',sans-serif] font-normal gap-[8px] items-center leading-[20px] not-italic pl-[12px] pr-[10px] py-[10px] relative text-[#99a0ae] text-[14px] tracking-[-0.084px] w-full">
+        <div className="content-stretch flex font-ui font-normal gap-[8px] items-center leading-[20px] not-italic pl-[12px] pr-[10px] py-[10px] relative text-ink-subtle text-[14px] tracking-[-0.084px] w-full">
           <p className="relative shrink-0 text-nowrap whitespace-pre">€</p>
           <p className="basis-0 grow min-h-px min-w-px relative shrink-0">0.00</p>
         </div>
       </div>
-      <div aria-hidden="true" className="absolute border-[#e1e4ea] border-[0px_1px_0px_0px] border-solid inset-0 pointer-events-none" />
+      <div aria-hidden="true" className="absolute border-line border-[0px_1px_0px_0px] border-solid inset-0 pointer-events-none" />
     </div>
   );
 }
@@ -174,7 +174,7 @@ function ArrowDownSLine1() {
 function Text1() {
   return (
     <div className="content-stretch flex gap-[2px] items-center relative shrink-0" data-name="Text">
-      <p className="font-['Inter:Regular',sans-serif] font-normal leading-[20px] not-italic relative shrink-0 text-[#0e121b] text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">EUR</p>
+      <p className="font-ui font-normal leading-[20px] not-italic relative shrink-0 text-ink text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">EUR</p>
       <ArrowDownSLine1 />
     </div>
   );
@@ -196,7 +196,7 @@ function Amount() {
         <Input />
         <CompactDropdownsForInput />
       </div>
-      <div aria-hidden="true" className="absolute border border-[#e1e4ea] border-solid inset-0 pointer-events-none rounded-[10px]" />
+      <div aria-hidden="true" className="absolute border border-line border-solid inset-0 pointer-events-none rounded-[10px]" />
     </div>
   );
 }
@@ -213,7 +213,7 @@ function TextInput() {
 function Label2() {
   return (
     <div className="content-stretch flex gap-px items-center relative shrink-0 w-full" data-name="Label [1.0]">
-      <p className="font-['Inter:Medium',sans-serif] font-medium leading-[20px] not-italic relative shrink-0 text-[#0e121b] text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Payment Method</p>
+      <p className="font-ui font-medium leading-[20px] not-italic relative shrink-0 text-ink text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Payment Method</p>
     </div>
   );
 }
@@ -235,11 +235,11 @@ function Default1() {
     <div className="bg-white relative rounded-[8px] shrink-0 w-full" data-name="Default">
       <div className="flex flex-row items-center overflow-clip rounded-[inherit] size-full">
         <div className="content-stretch flex gap-[8px] items-center pl-[10px] pr-[8px] py-[8px] relative w-full">
-          <p className="basis-0 font-['Inter:Regular',sans-serif] font-normal grow leading-[20px] min-h-px min-w-px not-italic relative shrink-0 text-[#525866] text-[14px] tracking-[-0.084px]">Placeholder text...</p>
+          <p className="basis-0 font-ui font-normal grow leading-[20px] min-h-px min-w-px not-italic relative shrink-0 text-ink-muted text-[14px] tracking-[-0.084px]">Placeholder text...</p>
           <ArrowDownSLine2 />
         </div>
       </div>
-      <div aria-hidden="true" className="absolute border border-[#e1e4ea] border-solid inset-0 pointer-events-none rounded-[8px]" />
+      <div aria-hidden="true" className="absolute border border-line border-solid inset-0 pointer-events-none rounded-[8px]" />
     </div>
   );
 }
@@ -256,7 +256,7 @@ function Dropdown1() {
 function Label3() {
   return (
     <div className="content-stretch flex gap-px items-center relative shrink-0 w-full" data-name="Label [1.0]">
-      <p className="font-['Onest:Medium',sans-serif] font-medium leading-[20px] relative shrink-0 text-[#0e121b] text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Payment Date</p>
+      <p className="font-ui font-medium leading-[20px] relative shrink-0 text-ink text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Payment Date</p>
     </div>
   );
 }
@@ -266,10 +266,10 @@ function Date() {
     <div className="bg-white relative rounded-[10px] shrink-0 w-full" data-name="Date">
       <div className="flex flex-row items-center overflow-clip rounded-[inherit] size-full">
         <div className="content-stretch flex gap-[8px] items-center pl-[12px] pr-[10px] py-[10px] relative w-full">
-          <p className="basis-0 font-['Inter:Regular',sans-serif] font-normal grow leading-[20px] min-h-px min-w-px not-italic relative shrink-0 text-[#99a0ae] text-[14px] tracking-[-0.084px]">DD / MM / YYYY</p>
+          <p className="basis-0 font-ui font-normal grow leading-[20px] min-h-px min-w-px not-italic relative shrink-0 text-ink-subtle text-[14px] tracking-[-0.084px]">DD / MM / YYYY</p>
         </div>
       </div>
-      <div aria-hidden="true" className="absolute border border-[#e1e4ea] border-solid inset-0 pointer-events-none rounded-[10px]" />
+      <div aria-hidden="true" className="absolute border border-line border-solid inset-0 pointer-events-none rounded-[10px]" />
     </div>
   );
 }
@@ -286,8 +286,8 @@ function TextInput1() {
 function Label4() {
   return (
     <div className="content-stretch flex gap-px items-center leading-[20px] relative shrink-0 text-[14px] text-nowrap tracking-[-0.084px] w-full whitespace-pre" data-name="Label [1.0]">
-      <p className="font-['Onest:Medium',sans-serif] font-medium relative shrink-0 text-[#0e121b]">Attachments</p>
-      <p className="font-['Inter:Regular',sans-serif] font-normal not-italic relative shrink-0 text-[#525866]">(Optional)</p>
+      <p className="font-ui font-medium relative shrink-0 text-ink">Attachments</p>
+      <p className="font-ui font-normal not-italic relative shrink-0 text-ink-muted">(Optional)</p>
     </div>
   );
 }
@@ -297,10 +297,10 @@ function Input1() {
     <div className="basis-0 bg-white grow min-h-px min-w-px relative shrink-0" data-name="Input">
       <div className="flex flex-row items-center overflow-clip rounded-[inherit] size-full">
         <div className="content-stretch flex gap-[8px] items-center pl-[12px] pr-[10px] py-[10px] relative w-full">
-          <p className="basis-0 font-['Onest:Regular',sans-serif] font-normal grow leading-[20px] min-h-px min-w-px relative shrink-0 text-[#99a0ae] text-[14px] tracking-[-0.084px]">Select file</p>
+          <p className="basis-0 font-ui font-normal grow leading-[20px] min-h-px min-w-px relative shrink-0 text-ink-subtle text-[14px] tracking-[-0.084px]">Select file</p>
         </div>
       </div>
-      <div aria-hidden="true" className="absolute border-[#e1e4ea] border-[0px_1px_0px_0px] border-solid inset-0 pointer-events-none" />
+      <div aria-hidden="true" className="absolute border-line border-[0px_1px_0px_0px] border-solid inset-0 pointer-events-none" />
     </div>
   );
 }
@@ -340,7 +340,7 @@ function Amount1() {
         <Input1 />
         <CompactDropdownsForInput1 />
       </div>
-      <div aria-hidden="true" className="absolute border border-[#e1e4ea] border-solid inset-0 pointer-events-none rounded-[10px]" />
+      <div aria-hidden="true" className="absolute border border-line border-solid inset-0 pointer-events-none rounded-[10px]" />
     </div>
   );
 }
@@ -357,8 +357,8 @@ function TextInput2() {
 function Label5() {
   return (
     <div className="content-stretch flex gap-px items-center leading-[20px] relative shrink-0 text-[14px] text-nowrap tracking-[-0.084px] w-full whitespace-pre" data-name="Label [1.0]">
-      <p className="font-['Onest:Medium',sans-serif] font-medium relative shrink-0 text-[#0e121b]">Description</p>
-      <p className="font-['Inter:Regular',sans-serif] font-normal not-italic relative shrink-0 text-[#525866]">(Optional)</p>
+      <p className="font-ui font-medium relative shrink-0 text-ink">Description</p>
+      <p className="font-ui font-normal not-italic relative shrink-0 text-ink-muted">(Optional)</p>
     </div>
   );
 }
@@ -378,7 +378,7 @@ function Resize() {
 function CharacterCounter() {
   return (
     <div className="content-stretch flex gap-[6px] items-center justify-end relative shrink-0 w-full" data-name="Character Counter [1.0]">
-      <p className="font-['Onest:Medium',sans-serif] font-medium leading-[12px] relative shrink-0 text-[#99a0ae] text-[11px] text-nowrap text-right tracking-[0.22px] uppercase whitespace-pre">0/200</p>
+      <p className="font-ui font-medium leading-[12px] relative shrink-0 text-ink-subtle text-[11px] text-nowrap text-right tracking-[0.22px] uppercase whitespace-pre">0/200</p>
       <Resize />
     </div>
   );
@@ -389,11 +389,11 @@ function Basic() {
     <div className="basis-0 bg-white grow min-h-px min-w-px relative rounded-[12px] shrink-0 w-full" data-name="Basic">
       <div className="flex flex-col justify-center overflow-clip rounded-[inherit] size-full">
         <div className="content-stretch flex flex-col gap-[8px] items-start justify-center pl-[12px] pr-[10px] py-[10px] relative size-full">
-          <p className="basis-0 font-['Onest:Regular',sans-serif] font-normal grow leading-[20px] min-h-px min-w-px relative shrink-0 text-[#99a0ae] text-[14px] tracking-[-0.084px] w-full">Placeholder text...</p>
+          <p className="basis-0 font-ui font-normal grow leading-[20px] min-h-px min-w-px relative shrink-0 text-ink-subtle text-[14px] tracking-[-0.084px] w-full">Placeholder text...</p>
           <CharacterCounter />
         </div>
       </div>
-      <div aria-hidden="true" className="absolute border border-[#e1e4ea] border-solid inset-0 pointer-events-none rounded-[12px]" />
+      <div aria-hidden="true" className="absolute border border-line border-solid inset-0 pointer-events-none rounded-[12px]" />
     </div>
   );
 }
@@ -431,7 +431,7 @@ function Frame() {
 function Frame1() {
   return (
     <div className="basis-0 grow h-full min-h-px min-w-px relative rounded-[12px] shrink-0">
-      <div aria-hidden="true" className="absolute border border-[#e1e4ea] border-solid inset-0 pointer-events-none rounded-[12px]" />
+      <div aria-hidden="true" className="absolute border border-line border-solid inset-0 pointer-events-none rounded-[12px]" />
       <div className="size-full">
         <div className="content-stretch flex flex-col gap-[16px] items-start p-[16px] relative size-full">
           <Title1 />
@@ -450,7 +450,7 @@ function To() {
           <Frame1 />
         </div>
       </div>
-      <div aria-hidden="true" className="absolute border-[#e1e4ea] border-[0px_0px_1px] border-solid inset-0 pointer-events-none" />
+      <div aria-hidden="true" className="absolute border-line border-[0px_0px_1px] border-solid inset-0 pointer-events-none" />
     </div>
   );
 }
@@ -458,7 +458,7 @@ function To() {
 function Text3() {
   return (
     <div className="content-stretch flex items-center justify-center px-[4px] py-0 relative shrink-0" data-name="Text">
-      <div className="flex flex-col font-['Onest:Medium',sans-serif] font-medium justify-center leading-[0] relative shrink-0 text-[#525866] text-[14px] text-nowrap tracking-[-0.084px]">
+      <div className="flex flex-col font-ui font-medium justify-center leading-[0] relative shrink-0 text-ink-muted text-[14px] text-nowrap tracking-[-0.084px]">
         <p className="leading-[20px] whitespace-pre">Cancel</p>
       </div>
     </div>
@@ -477,7 +477,7 @@ function Buttons1({ onClick }: { onClick: () => void }) {
           <Text3 />
         </div>
       </div>
-      <div aria-hidden="true" className="absolute border border-[#e1e4ea] border-solid inset-0 pointer-events-none rounded-[10px]" />
+      <div aria-hidden="true" className="absolute border border-line border-solid inset-0 pointer-events-none rounded-[10px]" />
     </div>
   );
 }
@@ -485,7 +485,7 @@ function Buttons1({ onClick }: { onClick: () => void }) {
 function Text4() {
   return (
     <div className="content-stretch flex items-center justify-center px-[4px] py-0 relative shrink-0" data-name="Text">
-      <div className="flex flex-col font-['Onest:Medium',sans-serif] font-medium justify-center leading-[0] relative shrink-0 text-[14px] text-nowrap text-white tracking-[-0.084px]">
+      <div className="flex flex-col font-ui font-medium justify-center leading-[0] relative shrink-0 text-[14px] text-nowrap text-white tracking-[-0.084px]">
         <p className="leading-[20px] whitespace-pre">Save Payment</p>
       </div>
     </div>
@@ -494,7 +494,7 @@ function Text4() {
 
 function Buttons2() {
   return (
-    <button className="basis-0 bg-[#0e6656] cursor-pointer grow min-h-px min-w-px relative rounded-[10px] shrink-0 hover:bg-[#0a5246]" data-name="Buttons [1.0]">
+    <button className="basis-0 bg-brand cursor-pointer grow min-h-px min-w-px relative rounded-[10px] shrink-0 hover:bg-brand-hover" data-name="Buttons [1.0]">
       <div className="flex flex-row items-center justify-center overflow-clip rounded-[inherit] size-full">
         <div className="content-stretch flex gap-[4px] items-center justify-center p-[10px] relative w-full">
           <Text4 />
@@ -521,7 +521,7 @@ function DrawerFooter({ onCancel }: { onCancel: () => void }) {
           <Buttons onCancel={onCancel} />
         </div>
       </div>
-      <div aria-hidden="true" className="absolute border-[#e1e4ea] border-[1px_0px_0px] border-solid inset-0 pointer-events-none" />
+      <div aria-hidden="true" className="absolute border-line border-[1px_0px_0px] border-solid inset-0 pointer-events-none" />
     </div>
   );
 }

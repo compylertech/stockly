@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { roomTone, toneClass } from "../lib/status-tone";
 import { useNavigate } from "../../compat/router";
 import { Bed, Building2, User, Calendar, LayoutGrid } from "lucide-react";
 
@@ -62,13 +63,14 @@ export function RoomKanbanView({ rooms }: RoomKanbanViewProps) {
           const statusRooms = groupedRooms[status];
 
           return (
-            <div key={status} className="flex flex-col">
+            <div key={status} className="flex flex-col rounded-xl bg-muted p-2.5">
               {/* Column Header */}
               <div
-                className={`${config.bg} text-white rounded-lg p-3 mb-3 flex items-center gap-2`}
+                className={`${toneClass(roomTone(status))} rounded-lg px-3 py-2.5 mb-3 flex items-center gap-2`}
               >
-                <Icon className="w-5 h-5" />
+                <span className="h-2 w-2 rounded-full bg-current" aria-hidden />
                 <span className="font-medium">{config.label}</span>
+                <span className="ml-auto rounded-full bg-white/80 px-2 text-xs font-medium">{statusRooms.length}</span>
               </div>
 
               {/* Cards */}
@@ -77,7 +79,7 @@ export function RoomKanbanView({ rooms }: RoomKanbanViewProps) {
                   <div
                     key={room.id}
                     onClick={() => navigate(`/room/${room.id}`)}
-                    className={`${config.cardBg} bg-white border border-gray-200 rounded-lg p-4 cursor-pointer hover:bg-gray-50 transition-colors`}
+                    className="bg-card border border-border rounded-lg p-4 cursor-pointer hover:border-[#d0d5dd] hover:shadow-sm transition"
                   >
                     <h4 className="text-gray-900 mb-3">{room.roomNumber}</h4>
 
@@ -94,12 +96,12 @@ export function RoomKanbanView({ rooms }: RoomKanbanViewProps) {
 
                       <div className="flex items-center gap-2 text-sm text-gray-600">
                         <User className="w-5 h-5" />
-                        <span>{room.guestName || "-"}</span>
+                        <span>{room.guestName || "No guest"}</span>
                       </div>
 
                       <div className="flex items-center gap-2 text-sm text-gray-600">
                         <Calendar className="w-5 h-5" />
-                        <span>{room.checkoutDate ? `Until: ${room.checkoutDate}` : "-"}</span>
+                        <span>{room.checkoutDate ? `Until ${room.checkoutDate}` : "—"}</span>
                       </div>
                     </div>
                   </div>

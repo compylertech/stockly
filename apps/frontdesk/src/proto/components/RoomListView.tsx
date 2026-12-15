@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { pillClass, roomTone } from "../lib/status-tone";
 import { useNavigate } from "../../compat/router";
 import { Bed, Building2, User, Calendar, ChevronRight } from "lucide-react";
 
@@ -54,19 +55,17 @@ export function RoomListView({ rooms }: RoomListViewProps) {
           <div
             key={room.id}
             onClick={() => navigate(`/room/${room.id}`)}
-            className={`bg-white border border-gray-200 border-l-4 ${colors.border} p-4 cursor-pointer hover:bg-gray-50 transition-colors`}
+            className="bg-card border border-border p-4 cursor-pointer hover:bg-background transition-colors"
           >
             <div className="flex items-center justify-between gap-4">
               {/* Left section - Room info */}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-4 mb-4">
                   <h3 className="text-gray-900">{room.roomNumber}</h3>
-                  <div className="flex items-center gap-1 px-2 py-1 bg-white border border-gray-200 rounded-md">
-                    <div className={`w-3 h-3 rounded-full ${colors.dot}`} />
-                    <span className={`text-xs ${colors.text}`}>
-                      {room.status}
-                    </span>
-                  </div>
+                  <span className={pillClass(roomTone(room.status))}>
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden />
+                    {room.status}
+                  </span>
                 </div>
 
                 <div className="flex items-center gap-6">

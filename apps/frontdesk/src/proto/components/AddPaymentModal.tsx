@@ -14,7 +14,7 @@ export default function AddPaymentModal() {
   return (
     <>
       <Button 
-        className="bg-[#0e6656] hover:bg-[#0a5246] text-white cursor-pointer h-9"
+        className="bg-brand hover:bg-brand-hover text-white cursor-pointer h-9"
         onClick={() => setIsOpen(true)}
       >
         <Plus className="w-4 h-4 mr-2" />

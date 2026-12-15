@@ -5,7 +5,8 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SRC = "/Users/dquaidoo/Desktop/code/proj/internal/PE/ESP/frontend/src";
+// FRONTDESK_SRC overrides the prototype (e.g. a patched copy), so the prototype folder itself is never written to.
+const SRC = process.env.FRONTDESK_SRC ?? "/Users/dquaidoo/Desktop/code/proj/internal/PE/ESP/frontend/src";
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "apps/frontdesk/src/proto");
 
 /** The screens brought over, and the page chrome around them. Everything they import comes with them. */

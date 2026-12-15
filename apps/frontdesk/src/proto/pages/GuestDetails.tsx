@@ -26,7 +26,7 @@ export default function GuestDetails() {
   }, []);
 
   return (
-    <div className="bg-[#F8F9FA] min-h-full">
+    <div className="bg-surface-subtle min-h-full">
       {/* Guest-Specific Header Bar */}
       <div className="bg-white relative">
         <div className="flex flex-row items-center">
@@ -45,13 +45,13 @@ export default function GuestDetails() {
                   </svg>
                 </div>
               </div>
-              <div aria-hidden="true" className="absolute border border-[#e1e4ea] border-solid inset-0 pointer-events-none rounded-[10px]" />
+              <div aria-hidden="true" className="absolute border border-line border-solid inset-0 pointer-events-none rounded-[10px]" />
             </button>
 
             {/* Title */}
             <div className="basis-0 content-stretch flex flex-col gap-[4px] grow items-start min-h-px min-w-px relative shrink-0">
               <div className="content-stretch flex gap-[6px] items-start flex-col relative shrink-0 w-full">
-                <p className="font-['Onest:Medium',sans-serif] font-medium leading-[24px] relative shrink-0 text-[#0e121b] text-[18px] text-nowrap tracking-[-0.27px] whitespace-pre">
+                <p className="font-ui font-medium leading-[24px] relative shrink-0 text-ink text-[18px] text-nowrap tracking-[-0.27px] whitespace-pre">
                   Pearl Adzoko
                 </p>
                 <p className="text-sm text-gray-500">ID: {guestId}</p>
@@ -62,11 +62,11 @@ export default function GuestDetails() {
             <div className="content-stretch flex gap-[12px] items-center relative shrink-0">
               {/* Check in Button */}
               <button 
-                className="bg-[#0e6656] relative rounded-[10px] shrink-0 cursor-pointer hover:bg-[#0d5a4d]"
+                className="bg-brand relative rounded-[10px] shrink-0 cursor-pointer hover:bg-brand-hover"
               >
                 <div className="box-border content-stretch flex gap-[4px] items-center justify-center overflow-clip p-[10px] relative rounded-[inherit]">
                   <div className="box-border content-stretch flex items-center justify-center px-[4px] py-0 relative shrink-0">
-                    <div className="flex flex-col font-['Onest:Medium',sans-serif] font-medium justify-center leading-[0] relative shrink-0 text-white text-[14px] text-nowrap tracking-[-0.084px]">
+                    <div className="flex flex-col font-ui font-medium justify-center leading-[0] relative shrink-0 text-white text-[14px] text-nowrap tracking-[-0.084px]">
                       <p className="leading-[20px] whitespace-pre">Check in</p>
                     </div>
                   </div>
@@ -81,12 +81,12 @@ export default function GuestDetails() {
                 >
                   <div className="box-border content-stretch flex gap-[4px] items-center justify-center overflow-clip p-[10px] relative rounded-[inherit]">
                     <div className="box-border content-stretch flex items-center justify-center px-[4px] py-0 relative shrink-0">
-                      <div className="flex flex-col font-['Onest:Medium',sans-serif] font-medium justify-center leading-[0] relative shrink-0 text-[#525866] text-[14px] text-nowrap tracking-[-0.084px]">
+                      <div className="flex flex-col font-ui font-medium justify-center leading-[0] relative shrink-0 text-ink-muted text-[14px] text-nowrap tracking-[-0.084px]">
                         <p className="leading-[20px] whitespace-pre">Change status</p>
                       </div>
                     </div>
                   </div>
-                  <div aria-hidden="true" className="absolute border border-[#e1e4ea] border-solid inset-0 pointer-events-none rounded-[10px]" />
+                  <div aria-hidden="true" className="absolute border border-line border-solid inset-0 pointer-events-none rounded-[10px]" />
                 </button>
 
                 {/* Status Dropdown */}
@@ -117,7 +117,7 @@ export default function GuestDetails() {
                           <path d="M7.5 5L12.5 10L7.5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                         </svg>
                       </span>
-                      <span className="px-2 py-1 rounded text-sm bg-green-100 text-green-800">
+                      <span className="px-2 py-1 rounded text-sm bg-pill-success-bg text-pill-success-fg border border-pill-success-line">
                         Checked In
                       </span>
                     </button>
@@ -147,7 +147,7 @@ export default function GuestDetails() {
                           <path d="M7.5 5L12.5 10L7.5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                         </svg>
                       </span>
-                      <span className="px-2 py-1 rounded text-sm bg-red-100 text-red-800">
+                      <span className="px-2 py-1 rounded text-sm bg-pill-danger-bg text-pill-danger-fg border border-pill-danger-line">
                         No Show
                       </span>
                     </button>
@@ -177,17 +177,17 @@ export default function GuestDetails() {
               >
                 <div className="box-border content-stretch flex gap-[4px] items-center justify-center overflow-clip p-[10px] relative rounded-[inherit]">
                   <div className="box-border content-stretch flex items-center justify-center px-[4px] py-0 relative shrink-0">
-                    <div className="flex flex-col font-['Onest:Medium',sans-serif] font-medium justify-center leading-[0] relative shrink-0 text-[#525866] text-[14px] text-nowrap tracking-[-0.084px]">
+                    <div className="flex flex-col font-ui font-medium justify-center leading-[0] relative shrink-0 text-ink-muted text-[14px] text-nowrap tracking-[-0.084px]">
                       <p className="leading-[20px] whitespace-pre">Record payment</p>
                     </div>
                   </div>
                 </div>
-                <div aria-hidden="true" className="absolute border border-[#e1e4ea] border-solid inset-0 pointer-events-none rounded-[10px]" />
+                <div aria-hidden="true" className="absolute border border-line border-solid inset-0 pointer-events-none rounded-[10px]" />
               </button>
             </div>
           </div>
         </div>
-        <div aria-hidden="true" className="absolute border-[#e1e4ea] border-[0px_0px_1px] border-solid inset-0 pointer-events-none" />
+        <div aria-hidden="true" className="absolute border-line border-[0px_0px_1px] border-solid inset-0 pointer-events-none" />
       </div>
 
       {/* Main Content */}
@@ -195,7 +195,7 @@ export default function GuestDetails() {
         {/* Three Column Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
           {/* Guest Details */}
-          <div className="bg-white rounded-lg p-6 border border-[#e1e4ea]">
+          <div className="bg-white rounded-lg p-6 border border-line">
             <h2 className="text-gray-900 mb-4">Guest Details</h2>
             
             <div className="space-y-4">
@@ -234,7 +234,7 @@ export default function GuestDetails() {
           </div>
 
           {/* Recent Stay */}
-          <div className="bg-white rounded-lg p-6 border border-[#e1e4ea]">
+          <div className="bg-white rounded-lg p-6 border border-line">
             <h2 className="text-gray-900 mb-4">Recent stay</h2>
             
             <div className="space-y-4">
@@ -274,7 +274,7 @@ export default function GuestDetails() {
           </div>
 
           {/* Recent Payment Summary */}
-          <div className="bg-white rounded-lg p-6 border border-[#e1e4ea]">
+          <div className="bg-white rounded-lg p-6 border border-line">
             <h2 className="text-gray-900 mb-4">Recent payment summary</h2>
             
             <div className="space-y-3">
@@ -325,7 +325,7 @@ export default function GuestDetails() {
         </div>
 
         {/* Bookings Table */}
-        <div className="bg-white rounded-lg p-6 border border-[#e1e4ea]">
+        <div className="bg-white rounded-lg p-6 border border-line">
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
@@ -374,7 +374,7 @@ export default function GuestDetails() {
           />
           
           {/* Modal */}
-          <div className="fixed top-0 right-0 h-full w-full sm:w-[500px] bg-white z-50 border-l border-[#e1e4ea] flex flex-col animate-in slide-in-from-right duration-300">
+          <div className="fixed top-0 right-0 h-full w-full sm:w-[500px] bg-white z-50 border-l border-line flex flex-col animate-in slide-in-from-right duration-300">
             {/* Header */}
             <div className="flex items-center justify-between p-6 border-b">
               <h2 className="text-gray-900">Record payment</h2>
@@ -398,7 +398,7 @@ export default function GuestDetails() {
                 <div>
                   <label className="block text-sm text-gray-900 mb-2">Method</label>
                   <Select>
-                    <SelectTrigger className="w-full bg-[#F8F9FA] border-gray-200">
+                    <SelectTrigger className="w-full bg-surface-subtle border-gray-200">
                       <SelectValue placeholder="Select" />
                     </SelectTrigger>
                     <SelectContent>
@@ -414,14 +414,14 @@ export default function GuestDetails() {
                   <label className="block text-sm text-gray-900 mb-2">Account Number</label>
                   <Input 
                     placeholder="Select" 
-                    className="w-full bg-[#F8F9FA] border-gray-200"
+                    className="w-full bg-surface-subtle border-gray-200"
                   />
                 </div>
 
                 <div>
                   <label className="block text-sm text-gray-900 mb-2">Bank</label>
                   <Select>
-                    <SelectTrigger className="w-full bg-[#F8F9FA] border-gray-200">
+                    <SelectTrigger className="w-full bg-surface-subtle border-gray-200">
                       <SelectValue placeholder="Select" />
                     </SelectTrigger>
                     <SelectContent>
@@ -436,7 +436,7 @@ export default function GuestDetails() {
                 <div>
                   <label className="block text-sm text-gray-900 mb-2">Branch</label>
                   <Select>
-                    <SelectTrigger className="w-full bg-[#F8F9FA] border-gray-200">
+                    <SelectTrigger className="w-full bg-surface-subtle border-gray-200">
                       <SelectValue placeholder="Select" />
                     </SelectTrigger>
                     <SelectContent>
@@ -451,14 +451,14 @@ export default function GuestDetails() {
                   <label className="block text-sm text-gray-900 mb-2">Mobile Number</label>
                   <Input 
                     placeholder="Select" 
-                    className="w-full bg-[#F8F9FA] border-gray-200"
+                    className="w-full bg-surface-subtle border-gray-200"
                   />
                 </div>
 
                 <div>
                   <label className="block text-sm text-gray-900 mb-2">Network</label>
                   <Select>
-                    <SelectTrigger className="w-full bg-[#F8F9FA] border-gray-200">
+                    <SelectTrigger className="w-full bg-surface-subtle border-gray-200">
                       <SelectValue placeholder="Select" />
                     </SelectTrigger>
                     <SelectContent>

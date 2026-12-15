@@ -59,6 +59,34 @@
   --color-sidebar-ring: var(--sidebar-ring);
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-line: var(--line);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-soft: var(--primary-soft);
+  --color-danger: var(--destructive);
+  --color-pill-success-bg: var(--pill-success-bg);
+  --color-pill-success-fg: var(--pill-success-fg);
+  --color-pill-success-line: var(--pill-success-line);
+  --color-pill-warning-bg: var(--pill-warning-bg);
+  --color-pill-warning-fg: var(--pill-warning-fg);
+  --color-pill-warning-line: var(--pill-warning-line);
+  --color-pill-info-bg: var(--pill-info-bg);
+  --color-pill-info-fg: var(--pill-info-fg);
+  --color-pill-info-line: var(--pill-info-line);
+  --color-pill-danger-bg: var(--pill-danger-bg);
+  --color-pill-danger-fg: var(--pill-danger-fg);
+  --color-pill-danger-line: var(--pill-danger-line);
+  --color-pill-neutral-bg: var(--pill-neutral-bg);
+  --color-pill-neutral-fg: var(--pill-neutral-fg);
+  --color-pill-neutral-line: var(--pill-neutral-line);
+  --color-pill-brand-bg: var(--pill-brand-bg);
+  --color-pill-brand-fg: var(--pill-brand-fg);
+  --color-pill-brand-line: var(--pill-brand-line);
+  --font-ui: var(--font-ui-family);
+  --font-sans: var(--font-ui-family);
 }
 
 @layer base {
@@ -93,45 +121,59 @@
   --container-7xl: 70rem;
 
   --font-size: 14px;
-  --background: #ffffff;
-  --foreground: oklch(0.145 0 0);
+  --background: #f6f7f9;
+  --foreground: #101828;
   --card: #ffffff;
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: #030213;
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.95 0.0058 264.53);
-  --secondary-foreground: #030213;
-  --muted: #ececf0;
-  --muted-foreground: #717182;
-  --accent: #e9ebef;
-  --accent-foreground: #030213;
-  --destructive: #d4183d;
+  --card-foreground: #101828;
+  --popover: #ffffff;
+  --popover-foreground: #101828;
+  --primary: #0f6e6e;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f4f7;
+  --secondary-foreground: #344054;
+  --muted: #f2f4f7;
+  --muted-foreground: #667085;
+  --accent: #f2f4f7;
+  --accent-foreground: #101828;
+  --destructive: #d92d20;
   --destructive-foreground: #ffffff;
-  --border: rgba(0, 0, 0, 0.1);
+  --border: #eaecf0;
   --input: transparent;
   --input-background: #f3f3f5;
-  --switch-background: #cbced4;
+  --switch-background: #d0d5dd;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
+  --ring: #0f6e6e;
+  --chart-1: #0b8f86;
+  --chart-2: #e0621f;
+  --chart-3: #6a4ce2;
+  --chart-4: #d28e05;
+  --chart-5: #175cd3;
   --radius: 0.546875rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: #030213;
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-  --brand: #0E6656;
-  --brand-hover: #0a4d40;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #344054;
+  --sidebar-primary: #0f6e6e;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f6f7f9;
+  --sidebar-accent-foreground: #101828;
+  --sidebar-border: #eaecf0;
+  --sidebar-ring: #0f6e6e;
+  --primary-ink: #0b5454;
+  --primary-soft: #e6f4f3;
+  --brand: var(--primary);
+  --brand-hover: var(--primary-ink);
+  --ink: var(--foreground);
+  --ink-muted: var(--muted-foreground);
+  --ink-subtle: #98a2b3;
+  --line: var(--border);
+  --surface-subtle: var(--background);
+  --pill-success-bg: #ecfdf3;  --pill-success-fg: #067647;  --pill-success-line: #abefc6;
+  --pill-warning-bg: #fffaeb;  --pill-warning-fg: #b54708;  --pill-warning-line: #fedf89;
+  --pill-info-bg: #eff4ff;     --pill-info-fg: #175cd3;     --pill-info-line: #b2ccff;
+  --pill-danger-bg: #fef3f2;   --pill-danger-fg: #b42318;   --pill-danger-line: #fecdca;
+  --pill-neutral-bg: #f2f4f7;  --pill-neutral-fg: #475467;  --pill-neutral-line: #e4e7ec;
+  --pill-brand-bg: #e6f4f3;    --pill-brand-fg: #0b5454;    --pill-brand-line: #b3dcd9;
+  --font-ui-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   background-color: var(--background);
   color: var(--foreground);
   min-height: 100vh;
@@ -211,4 +253,11 @@
 
 .animate-slide-in-right {
   animation: slide-in-right 0.3s ease-out;
+}
+
+/* Stockly's heading style (packages/ui/base.css). */
+@utility font-display {
+  font-family: var(--font-ui-family);
+  font-weight: 500;
+  letter-spacing: 0;
 }

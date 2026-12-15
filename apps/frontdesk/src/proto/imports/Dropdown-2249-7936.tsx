@@ -2,7 +2,7 @@
 function Text() {
   return (
     <div className="basis-0 content-stretch flex gap-[4px] grow items-center min-h-px min-w-px relative shrink-0" data-name="Text">
-      <p className="font-['Onest:Regular',sans-serif] font-normal leading-[20px] relative shrink-0 text-[#0e121b] text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Financial Report</p>
+      <p className="font-ui font-normal leading-[20px] relative shrink-0 text-ink text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Financial Report</p>
     </div>
   );
 }
@@ -22,7 +22,7 @@ function DropdownItems({ onClick }: { onClick?: () => void }) {
 function Text1() {
   return (
     <div className="basis-0 content-stretch flex gap-[4px] grow items-center min-h-px min-w-px relative shrink-0" data-name="Text">
-      <p className="font-['Onest:Regular',sans-serif] font-normal leading-[20px] relative shrink-0 text-[#0e121b] text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Occupancy Report</p>
+      <p className="font-ui font-normal leading-[20px] relative shrink-0 text-ink text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Occupancy Report</p>
     </div>
   );
 }
@@ -42,7 +42,7 @@ function DropdownItems1({ onClick }: { onClick?: () => void }) {
 function Text3() {
   return (
     <div className="basis-0 content-stretch flex gap-[4px] grow items-center min-h-px min-w-px relative shrink-0" data-name="Text">
-      <p className="font-['Onest:Regular',sans-serif] font-normal leading-[20px] relative shrink-0 text-[#0e121b] text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Housekeeping Reports</p>
+      <p className="font-ui font-normal leading-[20px] relative shrink-0 text-ink text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Housekeeping Reports</p>
     </div>
   );
 }
@@ -62,7 +62,7 @@ function DropdownItems3({ onClick }: { onClick?: () => void }) {
 function Text4() {
   return (
     <div className="basis-0 content-stretch flex gap-[4px] grow items-center min-h-px min-w-px relative shrink-0" data-name="Text">
-      <p className="font-['Onest:Regular',sans-serif] font-normal leading-[20px] relative shrink-0 text-[#0e121b] text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Inventory Report</p>
+      <p className="font-ui font-normal leading-[20px] relative shrink-0 text-ink text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Inventory Report</p>
     </div>
   );
 }
@@ -82,7 +82,7 @@ function DropdownItems4({ onClick }: { onClick?: () => void }) {
 function Text5() {
   return (
     <div className="basis-0 content-stretch flex gap-[4px] grow items-center min-h-px min-w-px relative shrink-0" data-name="Text">
-      <p className="font-['Onest:Regular',sans-serif] font-normal leading-[20px] relative shrink-0 text-[#0e121b] text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Daily Report</p>
+      <p className="font-ui font-normal leading-[20px] relative shrink-0 text-ink text-[14px] text-nowrap tracking-[-0.084px] whitespace-pre">Daily Report</p>
     </div>
   );
 }

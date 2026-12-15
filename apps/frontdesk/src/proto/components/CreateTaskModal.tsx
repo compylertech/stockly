@@ -68,7 +68,7 @@ export default function CreateTaskModal({ isOpen, onClose }: CreateTaskModalProp
                 <select
                   value={formData.roomNumber}
                   onChange={(e) => handleInputChange('roomNumber', e.target.value)}
-                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent appearance-none cursor-pointer bg-white"
+                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent appearance-none cursor-pointer bg-white"
                 >
                   <option value="">Select</option>
                   <option value="101">101</option>
@@ -93,7 +93,7 @@ export default function CreateTaskModal({ isOpen, onClose }: CreateTaskModalProp
                 <select
                   value={formData.taskType}
                   onChange={(e) => handleInputChange('taskType', e.target.value)}
-                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent appearance-none cursor-pointer bg-white"
+                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent appearance-none cursor-pointer bg-white"
                 >
                   <option value="">Select</option>
                   <option value="cleaning">Cleaning</option>
@@ -123,7 +123,7 @@ export default function CreateTaskModal({ isOpen, onClose }: CreateTaskModalProp
                     }
                   }}
                   placeholder="Placeholder text..."
-                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent resize-none h-24"
+                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent resize-none h-24"
                 />
                 <div className="absolute bottom-2 right-3 text-xs text-gray-400">
                   {formData.description.length}/200
@@ -141,7 +141,7 @@ export default function CreateTaskModal({ isOpen, onClose }: CreateTaskModalProp
                 value={formData.dateFrom}
                 onChange={(e) => handleInputChange('dateFrom', e.target.value)}
                 placeholder="DD / MM / YYYY"
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
               />
             </div>
 
@@ -155,7 +155,7 @@ export default function CreateTaskModal({ isOpen, onClose }: CreateTaskModalProp
                 value={formData.dateTo}
                 onChange={(e) => handleInputChange('dateTo', e.target.value)}
                 placeholder="DD / MM / YYYY"
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
               />
             </div>
 
@@ -168,7 +168,7 @@ export default function CreateTaskModal({ isOpen, onClose }: CreateTaskModalProp
                 <select
                   value={formData.assignTo}
                   onChange={(e) => handleInputChange('assignTo', e.target.value)}
-                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent appearance-none cursor-pointer bg-white"
+                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent appearance-none cursor-pointer bg-white"
                 >
                   <option value="">Select</option>
                   <option value="john">John Smith</option>
@@ -192,7 +192,7 @@ export default function CreateTaskModal({ isOpen, onClose }: CreateTaskModalProp
                 <select
                   value={formData.priority}
                   onChange={(e) => handleInputChange('priority', e.target.value)}
-                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent appearance-none cursor-pointer bg-white"
+                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent appearance-none cursor-pointer bg-white"
                 >
                   <option value="">Select</option>
                   <option value="high">High</option>
@@ -221,7 +221,7 @@ export default function CreateTaskModal({ isOpen, onClose }: CreateTaskModalProp
                     }
                   }}
                   placeholder="Placeholder text..."
-                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent resize-none h-24"
+                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent resize-none h-24"
                 />
                 <div className="absolute bottom-2 right-3 text-xs text-gray-400">
                   {formData.comment.length}/200
@@ -240,7 +240,7 @@ export default function CreateTaskModal({ isOpen, onClose }: CreateTaskModalProp
                   value={formData.attachment}
                   onChange={(e) => handleInputChange('attachment', e.target.value)}
                   placeholder="Select file"
-                  className="w-full px-3 py-2.5 pr-10 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                  className="w-full px-3 py-2.5 pr-10 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                   readOnly
                 />
                 <button className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer">
@@ -262,7 +262,7 @@ export default function CreateTaskModal({ isOpen, onClose }: CreateTaskModalProp
           </Button>
           <Button
             onClick={handleSubmit}
-            className="flex-1 bg-[#0E6656] hover:bg-[#0E6656]/90 text-white cursor-pointer"
+            className="flex-1 bg-brand hover:bg-brand/90 text-white cursor-pointer"
           >
             Create Task
           </Button>

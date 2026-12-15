@@ -267,11 +267,11 @@ export default function AppLayout() {
             <div className="relative">
               <Button 
                 variant="outline" 
-                className="cursor-pointer h-9 text-[#0E6656] bg-white border-[#0E6656] hover:bg-gray-50 transition-colors" 
+                className="cursor-pointer h-9 text-brand bg-white border-brand hover:bg-gray-50 transition-colors" 
                 onClick={() => setIsReportDropdownOpen(!isReportDropdownOpen)}
               >
                 {selectedReport}
-                <ChevronDown className="w-4 h-4 ml-2 text-[#0E6656]" />
+                <ChevronDown className="w-4 h-4 ml-2 text-brand" />
               </Button>
               {isReportDropdownOpen && (
                 <>
@@ -305,7 +305,7 @@ export default function AppLayout() {
               </Button>
               <Button 
                 variant="outline"
-                className="cursor-pointer h-9 border-[#0E6656] text-[#0E6656] hover:bg-[#0E6656]/10"
+                className="cursor-pointer h-9 border-brand text-brand hover:bg-brand/10"
                 onClick={() => navigate(-1)}
               >
                 Cancel
@@ -334,7 +334,7 @@ export default function AppLayout() {
   const pageHeader = getPageHeader();
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className="flex h-screen bg-background">
       {/* Mobile Sidebar Backdrop */}
       {isMobileSidebarOpen && (
         <div
@@ -373,12 +373,12 @@ export default function AppLayout() {
            !location.pathname.startsWith('/add-new-program') &&
            !location.pathname.startsWith('/inventory-management') &&
            !location.pathname.startsWith('/pos-terminal') && (
-            <div className="sticky top-0 z-30 bg-white border-b border-gray-200 px-4 min-h-[72px] sm:h-[72px] flex items-center py-4 sm:py-0">
+            <div className="border-b border-border bg-background px-4 sm:px-6 lg:px-10 min-h-[72px] sm:h-[72px] flex items-center py-4 sm:py-0">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 sm:gap-0 w-full">
                 {/* Left side - Title and Subtitle */}
                 <div>
-                  <h1 className="text-gray-900">{pageHeader.title}</h1>
-                  <p className="text-sm text-gray-500">{pageHeader.subtitle}</p>
+                  <h1 className="font-display text-xl text-foreground">{pageHeader.title}</h1>
+                  <p className="text-sm text-muted-foreground">{pageHeader.subtitle}</p>
                 </div>
 
                 {/* Right side - Actions */}

@@ -85,65 +85,65 @@ export default function OrganisationSettings() {
           onClick={() => setActiveTab('Hotel Information')}
           className={`pb-3 text-sm relative cursor-pointer ${
             activeTab === 'Hotel Information'
-              ? 'text-[#0E6656]'
+              ? 'text-brand'
               : 'text-gray-500 hover:text-gray-700'
           }`}
         >
           Hotel Information
           {activeTab === 'Hotel Information' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0E6656]" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand" />
           )}
         </button>
         <button
           onClick={() => setActiveTab('Room type & Rate')}
           className={`pb-3 text-sm relative cursor-pointer ${
             activeTab === 'Room type & Rate'
-              ? 'text-[#0E6656]'
+              ? 'text-brand'
               : 'text-gray-500 hover:text-gray-700'
           }`}
         >
           Room type & Rate
           {activeTab === 'Room type & Rate' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0E6656]" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand" />
           )}
         </button>
         <button
           onClick={() => setActiveTab('Users')}
           className={`pb-3 text-sm relative cursor-pointer ${
             activeTab === 'Users'
-              ? 'text-[#0E6656]'
+              ? 'text-brand'
               : 'text-gray-500 hover:text-gray-700'
           }`}
         >
           Users
           {activeTab === 'Users' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0E6656]" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand" />
           )}
         </button>
         <button
           onClick={() => setActiveTab('Roles & Permissions')}
           className={`pb-3 text-sm relative cursor-pointer ${
             activeTab === 'Roles & Permissions'
-              ? 'text-[#0E6656]'
+              ? 'text-brand'
               : 'text-gray-500 hover:text-gray-700'
           }`}
         >
           Roles & Permissions
           {activeTab === 'Roles & Permissions' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0E6656]" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand" />
           )}
         </button>
         <button
           onClick={() => setActiveTab('General Settings')}
           className={`pb-3 text-sm relative cursor-pointer ${
             activeTab === 'General Settings'
-              ? 'text-[#0E6656]'
+              ? 'text-brand'
               : 'text-gray-500 hover:text-gray-700'
           }`}
         >
           General Settings
           {activeTab === 'General Settings' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0E6656]" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand" />
           )}
         </button>
       </div>
@@ -170,7 +170,7 @@ export default function OrganisationSettings() {
                     type="text"
                     value={formData.hotelName}
                     onChange={(e) => handleInputChange('hotelName', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                     placeholder="Sophia Williams"
                   />
                 </div>
@@ -188,7 +188,7 @@ export default function OrganisationSettings() {
                           handleInputChange('description', e.target.value);
                         }
                       }}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent resize-none h-24"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent resize-none h-24"
                       placeholder="Placeholder text..."
                     />
                     <div className="absolute bottom-2 right-3 text-xs text-gray-400">
@@ -216,7 +216,7 @@ export default function OrganisationSettings() {
                     type="text"
                     value={formData.streetAddress}
                     onChange={(e) => handleInputChange('streetAddress', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                     placeholder="Sophia Williams"
                   />
                 </div>
@@ -231,7 +231,7 @@ export default function OrganisationSettings() {
                       type="text"
                       value={formData.city}
                       onChange={(e) => handleInputChange('city', e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                       placeholder="Sophia Williams"
                     />
                   </div>
@@ -243,7 +243,7 @@ export default function OrganisationSettings() {
                       type="text"
                       value={formData.state}
                       onChange={(e) => handleInputChange('state', e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                       placeholder="Sophia Williams"
                     />
                   </div>
@@ -259,7 +259,7 @@ export default function OrganisationSettings() {
                       type="text"
                       value={formData.country}
                       onChange={(e) => handleInputChange('country', e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                       placeholder="Sophia Williams"
                     />
                   </div>
@@ -271,7 +271,7 @@ export default function OrganisationSettings() {
                       type="text"
                       value={formData.postalCode}
                       onChange={(e) => handleInputChange('postalCode', e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                       placeholder="Sophia Williams"
                     />
                   </div>
@@ -295,7 +295,7 @@ export default function OrganisationSettings() {
                     </label>
                     <div className="flex gap-2">
                       <div className="relative">
-                        <button className="w-20 h-10 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent flex items-center gap-1 cursor-pointer hover:bg-gray-50">
+                        <button className="w-20 h-10 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent flex items-center gap-1 cursor-pointer hover:bg-gray-50">
                           <span className="text-lg">🇺🇸</span>
                           <span className="text-sm text-gray-700">{contactData.phoneCountryCode}</span>
                           <ChevronDown className="w-3 h-3 text-gray-500 ml-auto" />
@@ -305,7 +305,7 @@ export default function OrganisationSettings() {
                         type="tel"
                         value={contactData.phoneNumber}
                         onChange={(e) => handleContactChange('phoneNumber', e.target.value)}
-                        className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                        className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                         placeholder="(555) 000-0000"
                       />
                     </div>
@@ -319,7 +319,7 @@ export default function OrganisationSettings() {
                       type="email"
                       value={contactData.email}
                       onChange={(e) => handleContactChange('email', e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                       placeholder="Sophia Williams"
                     />
                   </div>
@@ -334,7 +334,7 @@ export default function OrganisationSettings() {
                     type="text"
                     value={contactData.contactStreetAddress}
                     onChange={(e) => handleContactChange('contactStreetAddress', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                     placeholder="Sophia Williams"
                   />
                 </div>
@@ -352,7 +352,7 @@ export default function OrganisationSettings() {
               </Button>
               <Button
                 onClick={handleApplyChanges}
-                className="bg-[#0E6656] hover:bg-[#0E6656]/90 text-white cursor-pointer h-10 px-8"
+                className="bg-brand hover:bg-brand/90 text-white cursor-pointer h-10 px-8"
               >
                 Apply Changes
               </Button>
@@ -415,52 +415,52 @@ export default function OrganisationSettings() {
               onClick={() => setRoomTypeSubTab('Room type')}
               className={`pb-3 text-sm relative cursor-pointer ${
                 roomTypeSubTab === 'Room type'
-                  ? 'text-[#0E6656]'
+                  ? 'text-brand'
                   : 'text-gray-500 hover:text-gray-700'
               }`}
             >
               Room type
               {roomTypeSubTab === 'Room type' && (
-                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0E6656]" />
+                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand" />
               )}
             </button>
             <button
               onClick={() => setRoomTypeSubTab('Rate')}
               className={`pb-3 text-sm relative cursor-pointer ${
                 roomTypeSubTab === 'Rate'
-                  ? 'text-[#0E6656]'
+                  ? 'text-brand'
                   : 'text-gray-500 hover:text-gray-700'
               }`}
             >
               Rate
               {roomTypeSubTab === 'Rate' && (
-                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0E6656]" />
+                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand" />
               )}
             </button>
             <button
               onClick={() => setRoomTypeSubTab('Cancellation policies')}
               className={`pb-3 text-sm relative cursor-pointer ${
                 roomTypeSubTab === 'Cancellation policies'
-                  ? 'text-[#0E6656]'
+                  ? 'text-brand'
                   : 'text-gray-500 hover:text-gray-700'
               }`}
             >
               Cancellation policies
               {roomTypeSubTab === 'Cancellation policies' && (
-                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0E6656]" />
+                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand" />
               )}
             </button>
             <button
               onClick={() => setRoomTypeSubTab('Meals')}
               className={`pb-3 text-sm relative cursor-pointer ${
                 roomTypeSubTab === 'Meals'
-                  ? 'text-[#0E6656]'
+                  ? 'text-brand'
                   : 'text-gray-500 hover:text-gray-700'
               }`}
             >
               Meals
               {roomTypeSubTab === 'Meals' && (
-                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0E6656]" />
+                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand" />
               )}
             </button>
           </div>
@@ -477,10 +477,10 @@ export default function OrganisationSettings() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search..."
-                    className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                    className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                   />
                 </div>
-                <Button className="bg-[#0E6656] hover:bg-[#0E6656]/90 text-white cursor-pointer h-10">
+                <Button className="bg-brand hover:bg-brand/90 text-white cursor-pointer h-10">
                   <Plus className="w-4 h-4 mr-2" />
                   Add Room type
                 </Button>
@@ -542,7 +542,7 @@ export default function OrganisationSettings() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search..."
-                    className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                    className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                   />
                 </div>
                 <div className="flex items-center gap-3">
@@ -550,7 +550,7 @@ export default function OrganisationSettings() {
                     Rate Type
                     <ChevronDown className="w-4 h-4 text-gray-500" />
                   </button>
-                  <Button className="bg-[#0E6656] hover:bg-[#0E6656]/90 text-white cursor-pointer h-10">
+                  <Button className="bg-brand hover:bg-brand/90 text-white cursor-pointer h-10">
                     <Plus className="w-4 h-4 mr-2" />
                     Add Room Rate
                   </Button>
@@ -641,10 +641,10 @@ export default function OrganisationSettings() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search..."
-                    className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                    className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                   />
                 </div>
-                <Button className="bg-[#0E6656] hover:bg-[#0E6656]/90 text-white cursor-pointer h-10">
+                <Button className="bg-brand hover:bg-brand/90 text-white cursor-pointer h-10">
                   <Plus className="w-4 h-4 mr-2" />
                   Add cancellation policy
                 </Button>
@@ -697,10 +697,10 @@ export default function OrganisationSettings() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search..."
-                    className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                    className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
                   />
                 </div>
-                <Button className="bg-[#0E6656] hover:bg-[#0E6656]/90 text-white cursor-pointer h-10">
+                <Button className="bg-brand hover:bg-brand/90 text-white cursor-pointer h-10">
                   <Plus className="w-4 h-4 mr-2" />
                   Add meals
                 </Button>
@@ -755,10 +755,10 @@ export default function OrganisationSettings() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search..."
-                className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
               />
             </div>
-            <Button className="bg-[#0E6656] hover:bg-[#0E6656]/90 text-white cursor-pointer h-10">
+            <Button className="bg-brand hover:bg-brand/90 text-white cursor-pointer h-10">
               <Plus className="w-4 h-4 mr-2" />
               Invite User
             </Button>
@@ -802,7 +802,7 @@ export default function OrganisationSettings() {
                       Manager
                     </td>
                     <td className="px-6 py-4">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-green-50 text-green-700 text-xs rounded-full">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-pill-success-bg text-pill-success-fg border border-pill-success-line text-xs rounded-full">
                         <span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
                         Active
                       </span>
@@ -840,7 +840,7 @@ export default function OrganisationSettings() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search..."
-                className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0E6656] focus:border-transparent"
+                className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent"
               />
             </div>
             <div className="flex items-center gap-3">
@@ -850,7 +850,7 @@ export default function OrganisationSettings() {
               >
                 Permissions
               </Button>
-              <Button className="bg-[#0E6656] hover:bg-[#0E6656]/90 text-white cursor-pointer h-10">
+              <Button className="bg-brand hover:bg-brand/90 text-white cursor-pointer h-10">
                 <Plus className="w-4 h-4 mr-2" />
                 Add Role
               </Button>
@@ -891,10 +891,10 @@ export default function OrganisationSettings() {
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2.5 py-1 bg-blue-50 text-blue-600 text-xs rounded-full">
+                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
                         Manage users
                       </span>
-                      <span className="px-2.5 py-1 bg-blue-50 text-blue-600 text-xs rounded-full">
+                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
                         manage roles
                       </span>
                       <span className="px-2.5 py-1 bg-gray-100 text-gray-600 text-xs rounded-full">
@@ -927,10 +927,10 @@ export default function OrganisationSettings() {
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2.5 py-1 bg-blue-50 text-blue-600 text-xs rounded-full">
+                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
                         Manage Rates
                       </span>
-                      <span className="px-2.5 py-1 bg-blue-50 text-blue-600 text-xs rounded-full">
+                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
                         Manage Rooms
                       </span>
                       <span className="px-2.5 py-1 bg-gray-100 text-gray-600 text-xs rounded-full">
@@ -963,10 +963,10 @@ export default function OrganisationSettings() {
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2.5 py-1 bg-blue-50 text-blue-600 text-xs rounded-full">
+                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
                         Manage Reservations
                       </span>
-                      <span className="px-2.5 py-1 bg-blue-50 text-blue-600 text-xs rounded-full">
+                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
                         View Rooms
                       </span>
                       <span className="px-2.5 py-1 bg-gray-100 text-gray-600 text-xs rounded-full">
@@ -999,10 +999,10 @@ export default function OrganisationSettings() {
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2.5 py-1 bg-blue-50 text-blue-600 text-xs rounded-full">
+                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
                         View Rooms
                       </span>
-                      <span className="px-2.5 py-1 bg-blue-50 text-blue-600 text-xs rounded-full">
+                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
                         Update Room Status
                       </span>
                       <span className="px-2.5 py-1 bg-gray-100 text-gray-600 text-xs rounded-full">
@@ -1048,7 +1048,7 @@ export default function OrganisationSettings() {
                   <button
                     onClick={() => setEmailNotifications(prev => ({ ...prev, newReservations: !prev.newReservations }))}
                     className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer ${
-                      emailNotifications.newReservations ? 'bg-[#0E6656]' : 'bg-gray-200'
+                      emailNotifications.newReservations ? 'bg-brand' : 'bg-gray-200'
                     }`}
                   >
                     <span
@@ -1068,7 +1068,7 @@ export default function OrganisationSettings() {
                   <button
                     onClick={() => setEmailNotifications(prev => ({ ...prev, cancellations: !prev.cancellations }))}
                     className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer ${
-                      emailNotifications.cancellations ? 'bg-[#0E6656]' : 'bg-gray-200'
+                      emailNotifications.cancellations ? 'bg-brand' : 'bg-gray-200'
                     }`}
                   >
                     <span
@@ -1088,7 +1088,7 @@ export default function OrganisationSettings() {
                   <button
                     onClick={() => setEmailNotifications(prev => ({ ...prev, guestMessages: !prev.guestMessages }))}
                     className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer ${
-                      emailNotifications.guestMessages ? 'bg-[#0E6656]' : 'bg-gray-200'
+                      emailNotifications.guestMessages ? 'bg-brand' : 'bg-gray-200'
                     }`}
                   >
                     <span
@@ -1108,7 +1108,7 @@ export default function OrganisationSettings() {
                   <button
                     onClick={() => setEmailNotifications(prev => ({ ...prev, paymentConfirmations: !prev.paymentConfirmations }))}
                     className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer ${
-                      emailNotifications.paymentConfirmations ? 'bg-[#0E6656]' : 'bg-gray-200'
+                      emailNotifications.paymentConfirmations ? 'bg-brand' : 'bg-gray-200'
                     }`}
                   >
                     <span
@@ -1128,7 +1128,7 @@ export default function OrganisationSettings() {
                   <button
                     onClick={() => setEmailNotifications(prev => ({ ...prev, systemUpdates: !prev.systemUpdates }))}
                     className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer ${
-                      emailNotifications.systemUpdates ? 'bg-[#0E6656]' : 'bg-gray-200'
+                      emailNotifications.systemUpdates ? 'bg-brand' : 'bg-gray-200'
                     }`}
                   >
                     <span
@@ -1160,7 +1160,7 @@ export default function OrganisationSettings() {
                         value="English"
                         checked={language === 'English'}
                         onChange={(e) => setLanguage(e.target.value)}
-                        className="w-4 h-4 text-[#0E6656] cursor-pointer"
+                        className="w-4 h-4 text-brand cursor-pointer"
                       />
                       <span className="text-sm text-gray-900">English</span>
                     </label>
@@ -1171,7 +1171,7 @@ export default function OrganisationSettings() {
                         value="French"
                         checked={language === 'French'}
                         onChange={(e) => setLanguage(e.target.value)}
-                        className="w-4 h-4 text-[#0E6656] cursor-pointer"
+                        className="w-4 h-4 text-brand cursor-pointer"
                       />
                       <span className="text-sm text-gray-900">French</span>
                     </label>
@@ -1189,7 +1189,7 @@ export default function OrganisationSettings() {
                         value="GHS"
                         checked={currency === 'GHS'}
                         onChange={(e) => setCurrency(e.target.value)}
-                        className="w-4 h-4 text-[#0E6656] cursor-pointer"
+                        className="w-4 h-4 text-brand cursor-pointer"
                       />
                       <span className="text-sm text-gray-900">GHS (₵)</span>
                     </label>
@@ -1200,7 +1200,7 @@ export default function OrganisationSettings() {
                         value="USD"
                         checked={currency === 'USD'}
                         onChange={(e) => setCurrency(e.target.value)}
-                        className="w-4 h-4 text-[#0E6656] cursor-pointer"
+                        className="w-4 h-4 text-brand cursor-pointer"
                       />
                       <span className="text-sm text-gray-900">USD ($)</span>
                     </label>
@@ -1218,7 +1218,7 @@ export default function OrganisationSettings() {
                         value="MM/DD/YYYY"
                         checked={dateFormat === 'MM/DD/YYYY'}
                         onChange={(e) => setDateFormat(e.target.value)}
-                        className="w-4 h-4 text-[#0E6656] cursor-pointer"
+                        className="w-4 h-4 text-brand cursor-pointer"
                       />
                       <span className="text-sm text-gray-900">MM/DD/YYYY</span>
                     </label>
@@ -1229,7 +1229,7 @@ export default function OrganisationSettings() {
                         value="DD/MM/YYYY"
                         checked={dateFormat === 'DD/MM/YYYY'}
                         onChange={(e) => setDateFormat(e.target.value)}
-                        className="w-4 h-4 text-[#0E6656] cursor-pointer"
+                        className="w-4 h-4 text-brand cursor-pointer"
                       />
                       <span className="text-sm text-gray-900">DD/MM/YYYY</span>
                     </label>
@@ -1240,7 +1240,7 @@ export default function OrganisationSettings() {
                         value="YYYY-MM-DD"
                         checked={dateFormat === 'YYYY-MM-DD'}
                         onChange={(e) => setDateFormat(e.target.value)}
-                        className="w-4 h-4 text-[#0E6656] cursor-pointer"
+                        className="w-4 h-4 text-brand cursor-pointer"
                       />
                       <span className="text-sm text-gray-900">YYYY-MM-DD</span>
                     </label>
@@ -1269,7 +1269,7 @@ export default function OrganisationSettings() {
                   <button
                     onClick={() => setGuestCommunication(prev => ({ ...prev, automaticMessages: !prev.automaticMessages }))}
                     className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer flex-shrink-0 ${
-                      guestCommunication.automaticMessages ? 'bg-[#0E6656]' : 'bg-gray-200'
+                      guestCommunication.automaticMessages ? 'bg-brand' : 'bg-gray-200'
                     }`}
                   >
                     <span
@@ -1292,7 +1292,7 @@ export default function OrganisationSettings() {
                   <button
                     onClick={() => setGuestCommunication(prev => ({ ...prev, smsNotifications: !prev.smsNotifications }))}
                     className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer flex-shrink-0 ${
-                      guestCommunication.smsNotifications ? 'bg-[#0E6656]' : 'bg-gray-200'
+                      guestCommunication.smsNotifications ? 'bg-brand' : 'bg-gray-200'
                     }`}
                   >
                     <span
@@ -1351,7 +1351,7 @@ export default function OrganisationSettings() {
             </Button>
             <Button
               onClick={handleApplyChanges}
-              className="bg-[#0E6656] hover:bg-[#0E6656]/90 text-white cursor-pointer h-10 px-8"
+              className="bg-brand hover:bg-brand/90 text-white cursor-pointer h-10 px-8"
             >
               Apply Changes
             </Button>
