@@ -50,13 +50,15 @@ export function appsFor(me: { roles?: string[]; permissions: string[]; modules?:
   if (has("POS") && (me.permissions.includes("POS_SELL") || me.permissions.includes("POS_MANAGE"))) apps.push("pos");
   // Tickets is for organisations that have been given it by name: one that has not been set up is not offered it.
   if (me.modules?.includes("TICKETING")) apps.push("tickets");
+  // Frontdesk, the same: only for an organisation that has been given it by name.
+  if (me.modules?.includes("FRONTDESK")) apps.push("frontdesk");
   return apps;
 }
 
 /** Where someone lands on signing in: the first app they may use. */
-export const landingOf = (app: SuiteAppId | undefined): string => (app === "pos" ? "#/pos" : app === "tickets" ? "#/tickets/dashboard" : "#/app/dashboard");
+export const landingOf = (app: SuiteAppId | undefined): string => (app === "pos" ? "#/pos" : app === "tickets" ? "#/tickets/dashboard" : app === "frontdesk" ? "#/frontdesk/today" : "#/app/dashboard");
 
-const currentApp = (): SuiteAppId => (/^#\/pos(\/|\?|$)/.test(window.location.hash) ? "pos" : /^#\/tickets(\/|\?|$)/.test(window.location.hash) ? "tickets" : "stockly");
+const currentApp = (): SuiteAppId => (/^#\/pos(\/|\?|$)/.test(window.location.hash) ? "pos" : /^#\/tickets(\/|\?|$)/.test(window.location.hash) ? "tickets" : /^#\/frontdesk(\/|\?|$)/.test(window.location.hash) ? "frontdesk" : "stockly");
 const key = (app: SuiteAppId) => `stockly-route:${identity.user ?? "anon"}:${app}`;
 
 /** The shell calls this on every address change: the screen last used in an app is where switching back lands. */
@@ -77,7 +79,7 @@ export function lastRoute(app: SuiteAppId): string | undefined {
 }
 
 /** Each app has its own icon in the browser tab, so open tabs tell them apart. The shell starts with Stockly's. */
-export function setFavicon(app: "stockly" | "pos" | "tickets"): void {
+export function setFavicon(app: "stockly" | "pos" | "tickets" | "frontdesk"): void {
   if (typeof document === "undefined") return;
   let link = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (!link) {

@@ -1055,6 +1055,15 @@ describe("a session", () => {
     } finally {
       ticketsOnly = false;
     }
+    // An organisation with Frontdesk is offered to everyone in it, whatever their role (a receptionist holds no Stockly role).
+    hotelModules = ["FRONTDESK"];
+    try {
+      const asked = await post("/api/bff/sign-in", { email: "plain@example.invalid", password: "right" });
+      const body = await asked.json();
+      expect(body).toMatchObject({ modules: ["FRONTDESK"] });
+    } finally {
+      hotelModules = null;
+    }
     // The signed-in organisation's modules reach the apps with who the person is.
     hotelModules = ["STOCKLY", "POS"];
     try {

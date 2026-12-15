@@ -13,3 +13,10 @@ declare module "tickets/App" {
   const App: ComponentType<RemoteProps>;
   export default App;
 }
+
+declare module "frontdesk/App" {
+  import type { ComponentType } from "react";
+  import type { RemoteProps } from "@stockly/contracts";
+  const App: ComponentType<RemoteProps>;
+  export default App;
+}

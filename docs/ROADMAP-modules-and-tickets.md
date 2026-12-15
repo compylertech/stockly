@@ -11,6 +11,15 @@ The ADTECH v2 folder is **read-only source**: nothing in it is changed, and it k
 * Emailed set-password and confirm-email links still open the suite's Stockly-styled pages (`/reset-password`, `/verify-email`).
 * Self-registration ("Create an account") is not offered anywhere yet.
 
+## Frontdesk (`apps/frontdesk`, added 2026-12-15)
+A main app (own branded sign-in and recovery page) for the hotel's front desk, from the Figma prototype at `proj/internal/PE/ESP/frontend` (read-only source).
+* **Look**: Stockly's own building blocks (now shared in `packages/ui/src/kit.tsx`, which Stockly itself re-exports) with Frontdesk's colour: violet `#6941c6`, concierge-bell icon.
+* **Screens** (first version, core front desk): Today, Calendar (stays laid across the nights), Bookings (search, filters, new booking, booking details with confirm / give a room /
+  check in / check out / cancel), Guests (+ details), Room status, Room assignments. Staff, inventory, POS, finance and reports from the prototype are left to the apps that have them.
+* **Data**: sample data kept in the page (`src/data`), dated around today; every action checks its rule (`store.ts`, unit-tested). **Not yet connected to project-x.**
+  The backend already has `bookings`, `booking-*`, `property-units` and `workflows/rooms`; connecting is the next step, one screen at a time.
+* **Module**: `FRONTDESK` (platform `V8` adds it to Elysium's list). An organisation that has it offers Frontdesk to everyone in it.
+
 ## 1. Forgot / reset password  (done)
 Backend (project-x) already had `POST /credentials/forgot-password`, `GET|POST /credentials/reset-password`, tokens hashed, one hour, single use, and the
 password change bumps the token version (existing sessions die). Added: a 60 second cooldown so asking again sends nothing (no inbox flooding).

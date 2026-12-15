@@ -1,0 +1,27 @@
+/*
+ * Frontdesk wears the suite's look (the same tokens, type and components as Stockly) in its own colour: violet. Utilities are scoped to this
+ * app's root, since every app's styles stay in the page once loaded and unscoped copies would override another app's responsive ones.
+ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "@stockly/ui/base.css";
+/* Folders are listed, never auto-detected: a scan would hand the build config to the dev server. */
+@source "../../../packages/ui/src";
+@source "./";
+
+/* #6941c6 carries white text at 6.5:1. */
+@layer base {
+  [data-app="frontdesk"] {
+    --primary: #6941c6;
+    --primary-ink: #42307d;
+    --primary-soft: #f4f3ff;
+    --accent: #9b8afb;
+  }
+}
+
+@layer utilities {
+  [data-app="frontdesk"] {
+    @tailwind utilities source(none);
+  }
+}

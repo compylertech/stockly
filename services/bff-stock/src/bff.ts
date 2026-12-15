@@ -467,8 +467,8 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
 
   /** The workspaces a person belongs to: where they hold a Stockly role or administer the organisation, or where the organisation has Tickets. */
   const belongs = (me: any) =>
-    // An organisation that has been given Tickets by name is the suite's for everyone in it; Stockly and POS are for those with a role there.
-    (Array.isArray(me.modules) && me.modules.includes("TICKETING")) ||
+    // An organisation that has been given Tickets or Frontdesk by name is the suite's for everyone in it; Stockly and POS are for those with a role there.
+    (Array.isArray(me.modules) && (me.modules.includes("TICKETING") || me.modules.includes("FRONTDESK"))) ||
     (hasModule(me, "STOCKLY", "POS") && (me.roles ?? []).some((r: string) => r.startsWith("STOCKLY_") || r === "ADMIN"));
   const roleName = (me: any): string => {
     const names: string[] = me.roles ?? [];
