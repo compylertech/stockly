@@ -11,6 +11,7 @@
 @source "./proto";
 @source "./compat";
 /* The suite's app switcher sits in the header, and the Schedule card's day strip is the suite's. */
+@source "../../../packages/ui/src/pill.ts";
 @source "../../../packages/ui/src/AppSwitcher.tsx";
 @source "../../../packages/ui/src/DayStrip.tsx";
 @source "../../../packages/ui/src/MonthPicker.tsx";
@@ -167,12 +168,12 @@
   --ink-subtle: #98a2b3;
   --line: var(--border);
   --surface-subtle: var(--background);
-  --pill-success-bg: #ecfdf3;  --pill-success-fg: #067647;  --pill-success-line: #abefc6;
-  --pill-warning-bg: #fffaeb;  --pill-warning-fg: #b54708;  --pill-warning-line: #fedf89;
-  --pill-info-bg: #eff4ff;     --pill-info-fg: #175cd3;     --pill-info-line: #b2ccff;
-  --pill-danger-bg: #fef3f2;   --pill-danger-fg: #b42318;   --pill-danger-line: #fecdca;
-  --pill-neutral-bg: #f2f4f7;  --pill-neutral-fg: #475467;  --pill-neutral-line: #e4e7ec;
-  --pill-brand-bg: #e6f4f3;    --pill-brand-fg: #0b5454;    --pill-brand-line: #b3dcd9;
+  --pill-success-bg: #ecfdf3;  --pill-success-fg: #067647;  --pill-success-line: color-mix(in srgb, var(--pill-success-fg) 22%, transparent);
+  --pill-warning-bg: #fffaeb;  --pill-warning-fg: #b54708;  --pill-warning-line: color-mix(in srgb, var(--pill-warning-fg) 22%, transparent);
+  --pill-info-bg: #eff4ff;     --pill-info-fg: #175cd3;     --pill-info-line: color-mix(in srgb, var(--pill-info-fg) 22%, transparent);
+  --pill-danger-bg: #fef3f2;   --pill-danger-fg: #b42318;   --pill-danger-line: color-mix(in srgb, var(--pill-danger-fg) 22%, transparent);
+  --pill-neutral-bg: #f2f4f7;  --pill-neutral-fg: #475467;  --pill-neutral-line: color-mix(in srgb, var(--pill-neutral-fg) 22%, transparent);
+  --pill-brand-bg: #e6f4f3;    --pill-brand-fg: #0b5454;    --pill-brand-line: color-mix(in srgb, var(--pill-brand-fg) 22%, transparent);
   --font-ui-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   background-color: var(--background);
   color: var(--foreground);

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { pillClass } from "../lib/status-tone";
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useParams } from '../../compat/router';
 import { ChevronRight } from 'lucide-react';
@@ -94,7 +95,7 @@ export default function BookingDetails() {
                       <span className="text-sm text-gray-700">Change to</span>
                       <div className="flex items-center gap-2">
                         <ChevronRight className="w-4 h-4 text-gray-400" />
-                        <span className="px-3 py-1 bg-gray-200 text-gray-700 rounded text-sm">
+                        <span className={pillClass("neutral")}>
                           Confirmed
                         </span>
                       </div>
@@ -107,7 +108,7 @@ export default function BookingDetails() {
                       <span className="text-sm text-gray-700">Change to</span>
                       <div className="flex items-center gap-2">
                         <ChevronRight className="w-4 h-4 text-gray-400" />
-                        <span className="px-3 py-1 bg-pill-success-bg text-pill-success-fg rounded text-sm border border-pill-success-line">
+                        <span className={pillClass("success")}>
                           Checked In
                         </span>
                       </div>
@@ -120,7 +121,7 @@ export default function BookingDetails() {
                       <span className="text-sm text-gray-700">Change to</span>
                       <div className="flex items-center gap-2">
                         <ChevronRight className="w-4 h-4 text-gray-400" />
-                        <span className="px-3 py-1 bg-gray-200 text-gray-700 rounded text-sm">
+                        <span className={pillClass("neutral")}>
                           Cancel
                         </span>
                       </div>
@@ -133,7 +134,7 @@ export default function BookingDetails() {
                       <span className="text-sm text-gray-700">Change to</span>
                       <div className="flex items-center gap-2">
                         <ChevronRight className="w-4 h-4 text-gray-400" />
-                        <span className="px-3 py-1 bg-pill-danger-bg text-pill-danger-fg rounded text-sm border border-pill-danger-line">
+                        <span className={pillClass("danger")}>
                           No Show
                         </span>
                       </div>
@@ -146,7 +147,7 @@ export default function BookingDetails() {
                       <span className="text-sm text-gray-700">Change to</span>
                       <div className="flex items-center gap-2">
                         <ChevronRight className="w-4 h-4 text-gray-400" />
-                        <span className="px-3 py-1 bg-gray-100 text-gray-400 rounded text-sm">
+                        <span className={pillClass("neutral")}>
                           Checked Out
                         </span>
                       </div>

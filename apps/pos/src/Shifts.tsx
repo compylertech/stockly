@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { PosError, pos, type Shift, type Store, type Till } from "./api";
-import { Loader } from "@stockly/ui";
+import { Loader, Pill } from "@stockly/ui";
 import { EditTillModal } from "./EditTillModal";
 import { CloseShiftModal } from "./CloseShiftModal";
 import { TakeOverModal } from "./TakeOverModal";
@@ -176,9 +176,7 @@ export function Shifts({ manager, ownShiftId, onTaken, onOpenShift }: { manager:
                 <span className="ml-2 text-xs text-muted-foreground">{t.store ? `Sells from ${t.store}` : "Any store"}</span>
               </span>
               <span className="flex items-center gap-2">
-                <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${t.openBy ? "bg-[#ECFDF3] text-[#067647]" : "bg-secondary text-muted-foreground"}`}>
-                  {!t.active ? "Not in use" : t.openBy ? `Open · ${t.openBy}` : "Free"}
-                </span>
+                <Pill tone={t.openBy ? "success" : "neutral"}>{!t.active ? "Not in use" : t.openBy ? `Open · ${t.openBy}` : "Free"}</Pill>
                 {manager && (
                   <button type="button" aria-label={`Edit ${t.name}`} onClick={() => setEditing(t)} className="h-9 rounded-md border border-border bg-white px-3 text-sm">
                     Edit

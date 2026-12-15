@@ -334,7 +334,7 @@ export default function Guests() {
                     <TableCell className="py-4">
                       <Badge 
                         variant="outline" 
-                        className={`${getStatusVariant(guest.status)} text-xs`}
+                        className={`${getStatusVariant(guest.status)}`}
                       >
                         • {guest.status}
                       </Badge>

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { pillClass } from "../lib/status-tone";
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useParams } from '../../compat/router';
 import { X } from 'lucide-react';
@@ -117,7 +118,7 @@ export default function GuestDetails() {
                           <path d="M7.5 5L12.5 10L7.5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                         </svg>
                       </span>
-                      <span className="px-2 py-1 rounded text-sm bg-pill-success-bg text-pill-success-fg border border-pill-success-line">
+                      <span className={pillClass("success")}>
                         Checked In
                       </span>
                     </button>
@@ -132,7 +133,7 @@ export default function GuestDetails() {
                           <path d="M7.5 5L12.5 10L7.5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                         </svg>
                       </span>
-                      <span className="px-2 py-1 rounded text-sm bg-gray-200 text-gray-700">
+                      <span className={pillClass("neutral")}>
                         Cancel
                       </span>
                     </button>
@@ -147,7 +148,7 @@ export default function GuestDetails() {
                           <path d="M7.5 5L12.5 10L7.5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                         </svg>
                       </span>
-                      <span className="px-2 py-1 rounded text-sm bg-pill-danger-bg text-pill-danger-fg border border-pill-danger-line">
+                      <span className={pillClass("danger")}>
                         No Show
                       </span>
                     </button>
@@ -162,7 +163,7 @@ export default function GuestDetails() {
                           <path d="M7.5 5L12.5 10L7.5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                         </svg>
                       </span>
-                      <span className="px-2 py-1 rounded text-sm bg-gray-200 text-gray-700">
+                      <span className={pillClass("neutral")}>
                         Checked Out
                       </span>
                     </button>

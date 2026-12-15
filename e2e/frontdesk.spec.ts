@@ -182,3 +182,50 @@ test("an organisation without Frontdesk is taken to the app it has, and one with
   await expect(apps.getByRole("link")).toHaveText([/Stockly/, /POS/, /Tickets/, /Frontdesk/]);
   expect((await new AxeBuilder({ page: all }).include("nav[aria-label=Apps]").analyze()).violations).toEqual([]);
 });
+
+test("loyalty programs, revenue, payments and reports open from the sidebar, and a program and a new program open from the list", async ({ page: tab }) => {
+  await serve(tab);
+  await tab.goto("/#/frontdesk");
+  for (const [name, url] of [
+    ["Loyalty Programs", /#\/frontdesk\/loyalty-programs$/],
+    ["Revenue Overview", /#\/frontdesk\/revenue-overview$/],
+    ["Payments & Invoices", /#\/frontdesk\/payments-invoices$/],
+    ["Reports", /#\/frontdesk\/reports$/],
+  ] as const) {
+    await side(tab).getByRole("link", { name }).click();
+    await expect(tab).toHaveURL(url);
+    await expect(tab.locator("main").first()).toBeVisible();
+  }
+  await side(tab).getByRole("link", { name: "Loyalty Programs" }).click();
+  await tab.locator("tbody tr").first().locator("span.cursor-pointer").first().click();
+  await expect(tab).toHaveURL(/#\/frontdesk\/loyalty-program\//);
+  await tab.goBack();
+  await tab.getByRole("button", { name: "Add New Program" }).click();
+  await expect(tab).toHaveURL(/#\/frontdesk\/add-new-program$/);
+});
+
+test("a room opens its details, and Add New Room opens the form", async ({ page: tab }) => {
+  await serve(tab);
+  await tab.goto("/#/frontdesk/room-status");
+  await tab.getByText("Suite 101").first().click();
+  await expect(tab).toHaveURL(/#\/frontdesk\/room\//);
+  await tab.goBack();
+  await tab.getByRole("button", { name: "Add New Room" }).click();
+  await expect(tab).toHaveURL(/#\/frontdesk\/add-new-room$/);
+});
+
+test("every status pill is the same size on every Frontdesk screen", async ({ page: tab }) => {
+  await serve(tab);
+  const sizes = new Set<string>();
+  for (const url of ["bookings", "guests", "room-status", "loyalty-programs", "payments-invoices", "reports", ""]) {
+    await tab.goto(`/#/frontdesk/${url}`);
+    await expect(tab.locator("main").first()).toBeVisible();
+    const found = await tab.evaluate(() =>
+      [...document.querySelectorAll('[data-app="frontdesk"] [class*="rounded-[6px]"]')]
+        .filter((e) => String(e.className).includes("inline-flex") && String(e.className).includes("border") && (e.textContent || "").trim())
+        .map((e) => { const c = getComputedStyle(e); return `${Math.round(e.getBoundingClientRect().height)}h ${c.fontSize} ${c.paddingLeft}/${c.paddingTop} ${c.borderTopLeftRadius}`; }),
+    );
+    found.forEach((f) => sizes.add(f));
+  }
+  expect([...sizes]).toEqual(["22h 12px 8px/2px 6px"]);
+});

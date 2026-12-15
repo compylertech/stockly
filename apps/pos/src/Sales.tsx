@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PosError, pos, type Receipt, type SalesPage, type Till } from "./api";
-import { Loader, OnlinePayments } from "@stockly/ui";
+import { Loader, OnlinePayments, Pill, type Tone } from "@stockly/ui";
 import { Approvals, AskUndo } from "./Undo";
 import { ReceivedBanner } from "./PaystackReview";
 import { useReceived } from "./useReceived";
@@ -20,14 +20,14 @@ const onlineApi = {
   handled: pos.onlineHandled,
 };
 
-const pill = (status: string, refunded: number) =>
+const pill = (status: string, refunded: number): { text: string; tone: Tone } =>
   status === "CANCELLED"
-    ? { text: "Voided", cls: "bg-[#FEF3F2] text-[#B42318]" }
+    ? { text: "Voided", tone: "danger" }
     : status === "REFUNDED"
-      ? { text: "Refunded", cls: "bg-[#FFFAEB] text-[#B54708]" }
+      ? { text: "Refunded", tone: "warning" }
       : refunded > 0
-        ? { text: `Refunded ${refunded.toFixed(2)}`, cls: "bg-[#FFFAEB] text-[#B54708]" }
-        : { text: "Completed", cls: "bg-[#ECFDF3] text-[#067647]" };
+        ? { text: `Refunded ${refunded.toFixed(2)}`, tone: "warning" }
+        : { text: "Completed", tone: "success" };
 
 /**
  * Every sale of a day, a page at a time: the day's figures, filters, the list, and one sale's receipt to print, refund or void. What is sold
@@ -250,7 +250,7 @@ export function Sales({
                         <td className="py-2.5 pr-3 text-muted-foreground">{r.methods.map((m) => METHOD[m] ?? m).join(", ")}</td>
                         <td className="py-2.5 pr-3 text-right tabular-nums">{r.total.toFixed(2)}</td>
                         <td className="py-2.5">
-                          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${p.cls}`}>{p.text}</span>
+                          <Pill tone={p.tone}>{p.text}</Pill>
                         </td>
                       </tr>
                     );
@@ -286,7 +286,7 @@ export function Sales({
                   <div className="font-mono text-xs text-muted-foreground">{open.number}</div>
                   <div className="font-display text-[28px] font-semibold leading-tight">{money(open.total)}</div>
                 </div>
-                <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${pill(open.status ?? "COMPLETED", open.refunded ?? 0).cls}`}>{pill(open.status ?? "COMPLETED", open.refunded ?? 0).text}</span>
+                <Pill tone={pill(open.status ?? "COMPLETED", open.refunded ?? 0).tone}>{pill(open.status ?? "COMPLETED", open.refunded ?? 0).text}</Pill>
               </div>
               <p className="text-xs text-muted-foreground">
                 {time(open.soldAt)} · served by {open.cashier}

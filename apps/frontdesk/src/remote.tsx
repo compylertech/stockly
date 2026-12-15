@@ -17,6 +17,12 @@ import Dashboard from "./proto/pages/Dashboard";
 import FrontDesk from "./proto/pages/FrontDesk";
 import GuestDetails from "./proto/pages/GuestDetails";
 import Guests from "./proto/pages/Guests";
+import AddNewProgram from "./proto/pages/AddNewProgram";
+import LoyaltyProgramDetails from "./proto/pages/LoyaltyProgramDetails";
+import LoyaltyPrograms from "./proto/pages/LoyaltyPrograms";
+import PaymentsInvoices from "./proto/pages/PaymentsInvoices";
+import Reports from "./proto/pages/Reports";
+import RevenueOverview from "./proto/pages/RevenueOverview";
 import OrganisationSettings from "./proto/pages/OrganisationSettings";
 import RoomAssignments from "./proto/pages/RoomAssignments";
 import RoomDetails from "./proto/pages/RoomDetails";
@@ -90,6 +96,12 @@ export default function FrontdeskApp({ suite }: RemoteProps) {
             <Route path="guest/:guestId" element={<GuestDetails />} />
             <Route path="room/:roomId" element={<RoomDetails />} />
             <Route path="add-new-room" element={<AddNewRoom />} />
+            <Route path="loyalty-programs" element={<LoyaltyPrograms />} />
+            <Route path="loyalty-program/:programId" element={<LoyaltyProgramDetails />} />
+            <Route path="add-new-program" element={<AddNewProgram />} />
+            <Route path="revenue-overview" element={<RevenueOverview />} />
+            <Route path="payments-invoices" element={<PaymentsInvoices />} />
+            <Route path="reports" element={<Reports />} />
             <Route path="account-settings" element={<AccountSettings />} />
             <Route path="organisation-settings" element={<OrganisationSettings />} />
           </Route>

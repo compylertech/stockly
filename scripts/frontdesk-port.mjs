@@ -12,7 +12,7 @@ const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "apps/frontdesk/
 /** The screens brought over, and the page chrome around them. Everything they import comes with them. */
 const ENTRY = [
   "AppLayout.tsx",
-  ...["Dashboard", "FrontDesk", "Bookings", "Guests", "RoomStatus", "RoomAssignments", "AddNewBooking", "BookingDetails", "GuestDetails", "RoomDetails", "AddNewRoom", "AccountSettings", "OrganisationSettings"].map((p) => `pages/${p}.tsx`),
+  ...["Dashboard", "FrontDesk", "Bookings", "Guests", "RoomStatus", "RoomAssignments", "AddNewBooking", "BookingDetails", "GuestDetails", "RoomDetails", "AddNewRoom", "LoyaltyPrograms", "LoyaltyProgramDetails", "AddNewProgram", "PaymentsInvoices", "RevenueOverview", "Reports", "AccountSettings", "OrganisationSettings"].map((p) => `pages/${p}.tsx`),
 ];
 
 const EXT = ["", ".tsx", ".ts", "/index.tsx", "/index.ts"];
@@ -63,7 +63,7 @@ for (const a of assets) {
 }
 // What the suite changes about the prototype's chrome: the signed-in person instead of one made-up one, the app switcher, sign-out,
 // and a sidebar that lists only the screens brought over.
-const PORTED = ["/", "/front-desk", "/bookings", "/guests", "/room-status", "/room-assignments"];
+const PORTED = ["/", "/front-desk", "/bookings", "/guests", "/loyalty-programs", "/room-status", "/room-assignments", "/revenue-overview", "/payments-invoices", "/reports"];
 const edit = (rel, fn) => {
   const to = join(OUT, rel);
   const before = readFileSync(to, "utf8").replace(/^\/\/ @ts-nocheck\n/, "");
@@ -99,6 +99,45 @@ edit("AppLayout.tsx", (t) => {
 for (const rel of ["dropdown-menu", "popover", "tooltip", "select"].map((n) => `components/ui/${n}.tsx`)) {
   edit(rel, (t) => `import { useAppRoot } from "../../../compat/portal";\n` + t.replace(/<(\w+Primitive)\.Portal>/g, "<$1.Portal container={useAppRoot()}>"));
 }
+
+// Every status pill is the suite's one pill (packages/ui/src/pill.ts): the same size, shape and border in every app, in pixels so Frontdesk's 14px root
+// does not shrink it. The prototype's own status helpers, inline pill spans and Badge all end up there.
+edit("lib/status-tone.ts", (t) => {
+  t = `import { PILL } from "@stockly/ui";\n` + t;
+  return t.replace(/export const pillClass = \(tone: Tone\) =>\s*`[^`]*`;/, "export const pillClass = (tone: Tone) => `${toneClass(tone)} ${PILL}`;");
+});
+edit("components/ui/badge.tsx", (t) => t.replace("rounded-md border px-2 py-0.5 text-xs font-medium w-fit whitespace-nowrap shrink-0 [&>svg]:size-3 gap-1", "rounded-[6px] border px-[8px] py-[2px] text-[12px] leading-[16px] font-medium w-fit whitespace-nowrap shrink-0 [&>svg]:size-3 gap-[6px]"));
+for (const rel of ["pages/Bookings.tsx", "pages/Guests.tsx"]) edit(rel, (t) => t.replace("} text-xs`}", "}`}"));
+for (const rel of ["pages/OrganisationSettings.tsx", "pages/BookingDetails.tsx", "pages/GuestDetails.tsx", "pages/Reports.tsx", "pages/LoyaltyProgramDetails.tsx"]) {
+  edit(rel, (t) => {
+    let n = 0;
+    t = t.replace(/className="([^"]*)"/g, (m, cls) => {
+      const tone = /\bbg-pill-(\w+)-bg\b/.exec(cls)?.[1] ?? (/\bbg-gray-(100|200)\b/.test(cls) && /\bpx-[23]/.test(cls) ? "neutral" : null);
+      if (!tone || !/\brounded(-full|-md)?\b/.test(cls) || !/\btext-(xs|sm)\b/.test(cls) || /\b(w-|h-|flex-1)/.test(cls.replace("inline-flex", ""))) return m;
+      n++;
+      return `className={pillClass("${tone}")}`;
+    });
+    return n ? `import { pillClass } from "../lib/status-tone";\n` + t : t;
+  });
+}
+
+edit("pages/LoyaltyPrograms.tsx", (t) => {
+  t = t.replace('"bg-green-50 text-green-600 border-green-200"', 'toneClass("success")').replace('"bg-red-50 text-red-600 border-red-200"', 'toneClass("neutral")').replace('"bg-gray-50 text-gray-600 border-gray-200"', 'toneClass("neutral")');
+  // The prototype prints program.name, but its data calls it programName: the name column was empty.
+  if (!t.includes("{program.name}")) throw new Error("the program name cell was not found");
+  return `import { toneClass } from "../lib/status-tone";\n` + t.replace("} text-xs`}", "}`}").replace("{program.name}", "{program.programName}");
+});
+edit("pages/LoyaltyProgramDetails.tsx", (t) => {
+  const pill = /className=\{`inline-flex items-center gap-1\.5 px-2\.5 py-1 rounded-full text-sm border \$\{\s*guest\.status === 'VIP'\s*\? '[^']*'\s*: '[^']*'\s*\}`\}/;
+  if (!pill.test(t)) throw new Error("the guest status pill was not found");
+  return t.replace(pill, "className={pillClass(guest.status === 'VIP' ? 'brand' : 'success')}");
+});
+// Payments and invoices draw their status from a helper that returns a tone's colours: the pill's size comes from the suite's one pill.
+edit("pages/PaymentsInvoices.tsx", (t) => {
+  const pill = /className=\{`inline-flex items-center gap-1\.5 px-2\.5 py-1 rounded-full text-xs border \$\{getStatusColor\(/g;
+  if (!pill.test(t)) throw new Error("the payment status pills were not found");
+  return `import { PILL } from "@stockly/ui";\n` + t.replace(pill, "className={`${PILL} ${getStatusColor(");
+});
 
 // The prototype's charts and calendar strip are the suite's shared ones (packages/ui): a ring or gauge of coloured parts, and a month with a row of days.
 edit("pages/Dashboard.tsx", (t) => {

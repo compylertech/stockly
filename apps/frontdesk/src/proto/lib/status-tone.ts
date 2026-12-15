@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { PILL } from "@stockly/ui";
 // One look for every status pill: a soft tint, darker text of the same hue and a hairline border
 // (Stockly's pill tokens, see styles/globals.css). The classes are Tailwind colours, so they win over a Badge's defaults.
 export type Tone = "success" | "warning" | "info" | "danger" | "neutral" | "brand";
@@ -16,8 +17,7 @@ const TONE: Record<Tone, string> = {
 export const toneClass = (tone: Tone) => TONE[tone];
 
 /** A complete pill. Put a <span className="h-1.5 w-1.5 rounded-full bg-current" /> inside for a dot. */
-export const pillClass = (tone: Tone) =>
-  `${toneClass(tone)} inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium leading-4 whitespace-nowrap`;
+export const pillClass = (tone: Tone) => `${toneClass(tone)} ${PILL}`;
 
 /** The tone's text colour, for a dot drawn with an inline style. */
 export const toneDot = (tone: Tone) => `var(--pill-${tone}-fg)`;

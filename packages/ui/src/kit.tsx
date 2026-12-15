@@ -1,6 +1,7 @@
 // The suite's building blocks: buttons, fields, pills, tables, dialogs. Stockly's own, shared so every app looks like it.
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { createPortal } from "react-dom";
+import { PILL, PILL_DOT, pillTone } from "./pill";
 import {
   useEffect,
   useRef,
@@ -64,11 +65,8 @@ export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
 
 export function Pill({ tone, children, dot = true }: { tone: Tone; children: ReactNode; dot?: boolean }) {
   return (
-    <span
-      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium"
-      style={{ background: `var(--pill-${tone}-bg)`, color: `var(--pill-${tone}-fg)`, borderColor: `color-mix(in srgb, var(--pill-${tone}-fg) 22%, transparent)` }}
-    >
-      {dot && <span className="h-1.5 w-1.5 rounded-full bg-current" />}
+    <span className={PILL} style={pillTone(tone)}>
+      {dot && <span className={PILL_DOT} />}
       {children}
     </span>
   );

@@ -353,7 +353,7 @@ export default function Bookings() {
                     <TableCell className="py-4">
                       <Badge 
                         variant="outline" 
-                        className={`${getStatusVariant(booking.status)} text-xs`}
+                        className={`${getStatusVariant(booking.status)}`}
                       >
                         • {booking.status}
                       </Badge>

@@ -8,3 +8,4 @@ export { Columns, Kpi, Legend, Ranked, SERIES, ShareBar, Trend, type Series } fr
 export { DayStrip, type StripDay } from "./DayStrip";
 export { MonthPicker } from "./MonthPicker";
 export { RoomTimeline, type TimelineCategory, type TimelineStay } from "./RoomTimeline";
+export { PILL, PILL_DOT, pillColours, pillTone } from "./pill";

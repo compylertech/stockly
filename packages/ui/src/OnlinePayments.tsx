@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-
+import { Pill } from "./kit";
 /** One Paystack checkout the till started, and where it went. */
 export interface OnlineRow {
   reference: string;
@@ -50,15 +50,15 @@ const RANGES = [
 
 /** How a row reads: what Paystack says, and where the money went. */
 function Where({ row }: { row: OnlineRow }) {
-  if (row.status === "WAITING") return <span className="rounded-full bg-[#EFF8FF] px-2 py-0.5 text-xs text-[#175CD3]">Waiting for the customer</span>;
-  if (row.status === "FAILED") return <span className="rounded-full bg-[#F2F4F7] px-2 py-0.5 text-xs text-[#475467]">Failed, nothing taken</span>;
-  if (row.state === "UNCLAIMED") return <span className="rounded-full bg-[#FFFAEB] px-2 py-0.5 text-xs font-medium text-[#93370D]">Paid, not on a sale</span>;
+  if (row.status === "WAITING") return <Pill tone="info">Waiting for the customer</Pill>;
+  if (row.status === "FAILED") return <Pill tone="neutral">Failed, nothing taken</Pill>;
+  if (row.state === "UNCLAIMED") return <Pill tone="warning">Paid, not on a sale</Pill>;
   const text = row.state === "ON_SALE" ? `On sale ${row.label ?? ""}` : row.state === "ON_TAB" ? `On tab ${row.label ?? ""}` : (row.label ?? row.state);
   return (
-    <span className="rounded-full bg-[#ECFDF3] px-2 py-0.5 text-xs text-[#067647]">
+    <Pill tone="success">
       {text.trim()}
       {row.note ? ` · ${row.note}` : ""}
-    </span>
+    </Pill>
   );
 }
 

@@ -1,9 +1,9 @@
 // The prototype was written for a router at "/"; the suite routes by hash and keeps Frontdesk under /frontdesk.
 // The screens still say navigate("/booking/EH-1") or <Link to="/guests">; this turns that into where the suite keeps the screen.
 import type { ComponentProps } from "react";
-import { Link as RouterLink, Outlet, useLocation as useRouterLocation, useNavigate as useRouterNavigate, useParams } from "react-router-dom";
+import { Link as RouterLink, Outlet, useLocation as useRouterLocation, useNavigate as useRouterNavigate, useOutletContext, useParams } from "react-router-dom";
 
-export { Outlet, useParams };
+export { Outlet, useOutletContext, useParams };
 
 const PREFIX = "/frontdesk";
 

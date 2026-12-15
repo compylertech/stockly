@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Pill } from "@stockly/ui";
 import { PosError, pos, type Me, type Till } from "./api";
 import { Modal } from "./Modal";
 import { money } from "./ShiftGate";
@@ -155,9 +156,7 @@ export function OpenShiftModal({
                         <span className="block text-sm font-semibold">{t.name}</span>
                         <span className="block text-xs text-muted-foreground">{busyTill && t.openSince ? `Open since ${clock(t.openSince)}` : "Ready to open"}</span>
                       </span>
-                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${busyTill ? "bg-muted text-secondary-foreground" : "bg-[#ECFDF3] text-[#067647]"}`}>
-                        {busyTill ? t.openBy : "Free"}
-                      </span>
+                      <Pill tone={busyTill ? "neutral" : "success"}>{busyTill ? t.openBy : "Free"}</Pill>
                       {busyTill && onContinue && t.openShiftId && (
                         <button type="button" onClick={(e) => (e.preventDefault(), onContinue(t.openShiftId!))} className="ml-1 rounded-lg border border-primary bg-white px-2 py-1 text-xs font-semibold text-primary hover:bg-primary-soft">
                           Take over
@@ -200,9 +199,7 @@ export function OpenShiftModal({
           </div>
           {chosen?.lastClose && (
             <p className="text-right">
-              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${needsNote ? "bg-[#FFFAEB] text-[#93370D]" : "bg-[#ECFDF3] text-[#067647]"}`}>
-                {needsNote ? `${money(Math.abs(differs))} different` : "Matches last close"}
-              </span>
+              <Pill tone={needsNote ? "warning" : "success"}>{needsNote ? `${money(Math.abs(differs))} different` : "Matches last close"}</Pill>
             </p>
           )}
           {needsNote && (

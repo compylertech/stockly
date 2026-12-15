@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { pillClass } from "../lib/status-tone";
 import { useState } from 'react';
 import { MapPin, Phone, Mail, Globe, Upload, ChevronDown, Search, Plus, Eye, Trash2, Pencil, MessageSquare } from 'lucide-react';
 import { Button } from '../components/ui/button';
@@ -802,7 +803,7 @@ export default function OrganisationSettings() {
                       Manager
                     </td>
                     <td className="px-6 py-4">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-pill-success-bg text-pill-success-fg border border-pill-success-line text-xs rounded-full">
+                      <span className={pillClass("success")}>
                         <span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
                         Active
                       </span>
@@ -891,13 +892,13 @@ export default function OrganisationSettings() {
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
+                      <span className={pillClass("info")}>
                         Manage users
                       </span>
-                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
+                      <span className={pillClass("info")}>
                         manage roles
                       </span>
-                      <span className="px-2.5 py-1 bg-gray-100 text-gray-600 text-xs rounded-full">
+                      <span className={pillClass("neutral")}>
                         +4 more
                       </span>
                     </div>
@@ -927,13 +928,13 @@ export default function OrganisationSettings() {
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
+                      <span className={pillClass("info")}>
                         Manage Rates
                       </span>
-                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
+                      <span className={pillClass("info")}>
                         Manage Rooms
                       </span>
-                      <span className="px-2.5 py-1 bg-gray-100 text-gray-600 text-xs rounded-full">
+                      <span className={pillClass("neutral")}>
                         +4 more
                       </span>
                     </div>
@@ -963,13 +964,13 @@ export default function OrganisationSettings() {
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
+                      <span className={pillClass("info")}>
                         Manage Reservations
                       </span>
-                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
+                      <span className={pillClass("info")}>
                         View Rooms
                       </span>
-                      <span className="px-2.5 py-1 bg-gray-100 text-gray-600 text-xs rounded-full">
+                      <span className={pillClass("neutral")}>
                         +4 more
                       </span>
                     </div>
@@ -999,13 +1000,13 @@ export default function OrganisationSettings() {
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
+                      <span className={pillClass("info")}>
                         View Rooms
                       </span>
-                      <span className="px-2.5 py-1 bg-pill-info-bg text-pill-info-fg border border-pill-info-line text-xs rounded-full">
+                      <span className={pillClass("info")}>
                         Update Room Status
                       </span>
-                      <span className="px-2.5 py-1 bg-gray-100 text-gray-600 text-xs rounded-full">
+                      <span className={pillClass("neutral")}>
                         +4 more
                       </span>
                     </div>

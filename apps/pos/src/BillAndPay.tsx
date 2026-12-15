@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Pill } from "@stockly/ui";
 import { PosError, pos, type Bill, type BillResult, type BillShare, type Receipt, type RoomGuest, type TabDetail } from "./api";
 import { quickAmounts } from "./lib/sale";
 import { Modal } from "./Modal";
@@ -261,11 +262,9 @@ export function BillAndPay({ tab, tax, online, venue, canRoom, onClose, onFinish
                           : "Choose how they pay"}
                       </span>
                     </span>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${s.status === "PAID" ? "bg-[#ECFDF3] text-[#067647]" : s.status === "WAITING" ? "bg-[#EFF8FF] text-[#175CD3]" : payer === s.payer ? "bg-primary-soft text-primary-ink" : "bg-muted text-secondary-foreground"}`}
-                    >
+                    <Pill tone={s.status === "PAID" ? "success" : s.status === "WAITING" ? "info" : "neutral"}>
                       {s.status === "PAID" ? "Paid" : s.status === "WAITING" ? "Waiting for approval" : payer === s.payer ? "Now" : "To pay"}
-                    </span>
+                    </Pill>
                   </button>
                 </li>
               ))}
