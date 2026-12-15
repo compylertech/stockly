@@ -13,10 +13,11 @@ The ADTECH v2 folder is **read-only source**: nothing in it is changed, and it k
 
 ## Frontdesk (`apps/frontdesk`, added 2026-12-15)
 A main app (own branded sign-in and recovery page) for the hotel's front desk, from the Figma prototype at `proj/internal/PE/ESP/frontend` (read-only source).
-* **Look**: Stockly's own building blocks (now shared in `packages/ui/src/kit.tsx`, which Stockly itself re-exports) with Frontdesk's colour: violet `#6941c6`, concierge-bell icon.
-* **Screens** (first version, core front desk): Today, Calendar (stays laid across the nights), Bookings (search, filters, new booking, booking details with confirm / give a room /
-  check in / check out / cancel), Guests (+ details), Room status, Room assignments. Staff, inventory, POS, finance and reports from the prototype are left to the apps that have them.
-* **Data**: sample data kept in the page (`src/data`), dated around today; every action checks its rule (`store.ts`, unit-tested). **Not yet connected to project-x.**
+* **Look**: the prototype's own screens, brought over by `node scripts/frontdesk-port.mjs` (the prototype is only read) into `apps/frontdesk/src/proto`: its layout, green `#0E6656` and 14px type, scoped to the app's root. Only the sign-in screens use the suite's kit (`packages/ui/src/kit.tsx`, also re-exported by Stockly) in the same green. Concierge-bell icon.
+* **Screens** brought over: Dashboard, Front Desk, Bookings (+ details, add new), Guests (+ details), Room status (+ room details, add room), Room assignments, account and
+  organisation settings. The sidebar lists only these; the prototype's staff, housekeeping, inventory, POS, finance and reports screens are left to the apps that have them
+  (to bring more over, add them to `ENTRY` and `PORTED` in the script and to the routes in `remote.tsx`). The sidebar and header show the person signed in.
+* **Data**: the prototype's own sample data, inside its screens. **Not yet connected to project-x.**
   The backend already has `bookings`, `booking-*`, `property-units` and `workflows/rooms`; connecting is the next step, one screen at a time.
 * **Module**: `FRONTDESK` (platform `V8` adds it to Elysium's list). An organisation that has it offers Frontdesk to everyone in it.
 

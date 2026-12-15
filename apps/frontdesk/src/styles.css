@@ -1,22 +1,193 @@
 /*
- * Frontdesk wears the suite's look (the same tokens, type and components as Stockly) in its own colour: violet. Utilities are scoped to this
- * app's root, since every app's styles stay in the page once loaded and unscoped copies would override another app's responsive ones.
+ * Frontdesk, as the prototype designed it: its own tokens, green brand (#0E6656), grey hairlines and 14px type. All of it is scoped to this app's
+ * root, since every app's styles stay in the page once loaded and unscoped copies would override another app's.
+ * The prototype sets the page's root size to 14px; here that is done by scaling the rem-based sizes inside this app's root.
  */
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/preflight.css" layer(base);
-@import "@stockly/ui/base.css";
+@import "tw-animate-css";
 /* Folders are listed, never auto-detected: a scan would hand the build config to the dev server. */
-@source "../../../packages/ui/src";
-@source "./";
+@source "./proto";
+@source "./compat";
+/* The suite's app switcher sits in the header. */
+@source "../../../packages/ui/src/AppSwitcher.tsx";
 
-/* #6941c6 carries white text at 6.5:1. */
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-input-background: var(--input-background);
+  --color-switch-background: var(--switch-background);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+}
+
 @layer base {
-  [data-app="frontdesk"] {
-    --primary: #6941c6;
-    --primary-ink: #42307d;
-    --primary-soft: #f4f3ff;
-    --accent: #9b8afb;
+[data-app="frontdesk"] {
+  font-size: 14px;
+  --spacing: 0.21875rem;
+  --text-xs: 0.65625rem;
+  --text-sm: 0.765625rem;
+  --text-base: 0.875rem;
+  --text-lg: 0.984375rem;
+  --text-xl: 1.09375rem;
+  --text-2xl: 1.3125rem;
+  --text-3xl: 1.64062rem;
+  --text-4xl: 1.96875rem;
+  --text-5xl: 2.625rem;
+  --text-6xl: 3.28125rem;
+  --text-7xl: 3.9375rem;
+  --text-8xl: 5.25rem;
+  --text-9xl: 7rem;
+  --container-3xs: 14rem;
+  --container-2xs: 15.75rem;
+  --container-xs: 17.5rem;
+  --container-sm: 21rem;
+  --container-md: 24.5rem;
+  --container-lg: 28rem;
+  --container-xl: 31.5rem;
+  --container-2xl: 36.75rem;
+  --container-3xl: 42rem;
+  --container-4xl: 49rem;
+  --container-5xl: 56rem;
+  --container-6xl: 63rem;
+  --container-7xl: 70rem;
+
+  --font-size: 14px;
+  --background: #ffffff;
+  --foreground: oklch(0.145 0 0);
+  --card: #ffffff;
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: #030213;
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.95 0.0058 264.53);
+  --secondary-foreground: #030213;
+  --muted: #ececf0;
+  --muted-foreground: #717182;
+  --accent: #e9ebef;
+  --accent-foreground: #030213;
+  --destructive: #d4183d;
+  --destructive-foreground: #ffffff;
+  --border: rgba(0, 0, 0, 0.1);
+  --input: transparent;
+  --input-background: #f3f3f5;
+  --switch-background: #cbced4;
+  --font-weight-medium: 500;
+  --font-weight-normal: 400;
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --radius: 0.546875rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: #030213;
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+  --brand: #0E6656;
+  --brand-hover: #0a4d40;
+  background-color: var(--background);
+  color: var(--foreground);
+  min-height: 100vh;
+}
+[data-app="frontdesk"] * {
+  border-color: var(--border);
+  outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
+}
+}
+
+@layer base {
+  :where(:not(:has([class*=' text-']), :not(:has([class^='text-'])))) {
+    [data-app="frontdesk"] h1 {
+      font-size: var(--text-2xl);
+      font-weight: var(--font-weight-medium);
+      line-height: 1.5;
+    }
+
+    [data-app="frontdesk"] h2 {
+      font-size: var(--text-xl);
+      font-weight: var(--font-weight-medium);
+      line-height: 1.5;
+    }
+
+    [data-app="frontdesk"] h3 {
+      font-size: var(--text-lg);
+      font-weight: var(--font-weight-medium);
+      line-height: 1.5;
+    }
+
+    [data-app="frontdesk"] h4 {
+      font-size: var(--text-base);
+      font-weight: var(--font-weight-medium);
+      line-height: 1.5;
+    }
+
+    [data-app="frontdesk"] p {
+      font-size: var(--text-base);
+      font-weight: var(--font-weight-normal);
+      line-height: 1.5;
+    }
+
+    [data-app="frontdesk"] label {
+      font-size: var(--text-base);
+      font-weight: var(--font-weight-medium);
+      line-height: 1.5;
+    }
+
+    [data-app="frontdesk"] button {
+      font-size: var(--text-base);
+      font-weight: var(--font-weight-medium);
+      line-height: 1.5;
+    }
+
+    [data-app="frontdesk"] input {
+      font-size: var(--text-base);
+      font-weight: var(--font-weight-normal);
+      line-height: 1.5;
+    }
   }
 }
 
@@ -24,4 +195,17 @@
   [data-app="frontdesk"] {
     @tailwind utilities source(none);
   }
+}
+
+@keyframes slide-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.animate-slide-in-right {
+  animation: slide-in-right 0.3s ease-out;
 }

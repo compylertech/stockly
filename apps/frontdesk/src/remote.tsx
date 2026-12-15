@@ -6,16 +6,22 @@ import { Loader, SuiteContext, appsFor, landingOf, setFavicon, setSuiteIdentity 
 import { SIGNED_OUT, whoAmI, type Me } from "./auth/api";
 import { Forgot } from "./auth/Forgot";
 import { SignIn } from "./auth/SignIn";
-import { SessionProvider } from "./layout/Shell";
-import { Assignments } from "./pages/Assignments";
-import { BookingDetails } from "./pages/BookingDetails";
-import { Bookings } from "./pages/Bookings";
-import { Calendar } from "./pages/Calendar";
-import { GuestDetails } from "./pages/GuestDetails";
-import { Guests } from "./pages/Guests";
-import { NewBooking } from "./pages/NewBooking";
-import { Rooms } from "./pages/Rooms";
-import { Today } from "./pages/Today";
+import { IdentityProvider } from "./compat/identity";
+import AppLayout from "./proto/AppLayout";
+import AccountSettings from "./proto/pages/AccountSettings";
+import AddNewBooking from "./proto/pages/AddNewBooking";
+import AddNewRoom from "./proto/pages/AddNewRoom";
+import BookingDetails from "./proto/pages/BookingDetails";
+import Bookings from "./proto/pages/Bookings";
+import Dashboard from "./proto/pages/Dashboard";
+import FrontDesk from "./proto/pages/FrontDesk";
+import GuestDetails from "./proto/pages/GuestDetails";
+import Guests from "./proto/pages/Guests";
+import OrganisationSettings from "./proto/pages/OrganisationSettings";
+import RoomAssignments from "./proto/pages/RoomAssignments";
+import RoomDetails from "./proto/pages/RoomDetails";
+import RoomStatus from "./proto/pages/RoomStatus";
+import "./auth.css";
 import "./styles.css";
 
 export default function FrontdeskApp({ suite }: RemoteProps) {
@@ -41,8 +47,9 @@ export default function FrontdeskApp({ suite }: RemoteProps) {
     if (me && !apps.includes("frontdesk") && apps[0]) window.location.replace("/" + landingOf(apps[0]));
   }, [me, apps]);
 
-  const root = (children: React.ReactNode) => (
-    <div data-app="frontdesk" className="min-h-screen">
+  // The sign-in screens are the suite's (Stockly-like); the screens after it are the prototype's, each with its own tokens.
+  const root = (children: React.ReactNode, app: "frontdesk" | "frontdesk-auth" = "frontdesk") => (
+    <div data-app={app} className="min-h-screen">
       <SuiteContext.Provider value={suite}>{children}</SuiteContext.Provider>
     </div>
   );
@@ -53,33 +60,42 @@ export default function FrontdeskApp({ suite }: RemoteProps) {
       <HashRouter>
         <Routes>
           <Route path="/frontdesk/forgot" element={<Forgot />} />
-          <Route path="*" element={<SignIn onSignedIn={(who) => (setMe(who), (window.location.hash = "#/frontdesk/today"))} />} />
+          <Route path="*" element={<SignIn onSignedIn={(who) => (setMe(who), (window.location.hash = "#/frontdesk"))} />} />
         </Routes>
       </HashRouter>,
+      "frontdesk-auth",
     );
   if (!apps.includes("frontdesk"))
     return root(
       <div className="grid min-h-screen place-items-center px-6 text-center text-sm text-muted-foreground">
         <p>Your organisation doesn't have Frontdesk. Use the app switcher to open another app.</p>
       </div>,
+      "frontdesk-auth",
     );
 
   return root(
-    <SessionProvider value={me}>
+    <IdentityProvider me={me}>
       <HashRouter>
         <Routes>
-          <Route path="/frontdesk/today" element={<Today />} />
-          <Route path="/frontdesk/calendar" element={<Calendar />} />
-          <Route path="/frontdesk/bookings" element={<Bookings />} />
-          <Route path="/frontdesk/bookings/new" element={<NewBooking />} />
-          <Route path="/frontdesk/bookings/:id" element={<BookingDetails />} />
-          <Route path="/frontdesk/guests" element={<Guests />} />
-          <Route path="/frontdesk/guests/:id" element={<GuestDetails />} />
-          <Route path="/frontdesk/rooms" element={<Rooms />} />
-          <Route path="/frontdesk/assignments" element={<Assignments />} />
-          <Route path="*" element={<Navigate to="/frontdesk/today" replace />} />
+          {/* The screens are the prototype's own (see scripts/frontdesk-port.mjs); /frontdesk is its "/". */}
+          <Route path="/frontdesk" element={<AppLayout />}>
+            <Route index element={<Dashboard />} />
+            <Route path="front-desk" element={<FrontDesk />} />
+            <Route path="bookings" element={<Bookings />} />
+            <Route path="guests" element={<Guests />} />
+            <Route path="room-status" element={<RoomStatus />} />
+            <Route path="room-assignments" element={<RoomAssignments />} />
+            <Route path="add-new-booking" element={<AddNewBooking />} />
+            <Route path="booking/:bookingId" element={<BookingDetails />} />
+            <Route path="guest/:guestId" element={<GuestDetails />} />
+            <Route path="room/:roomId" element={<RoomDetails />} />
+            <Route path="add-new-room" element={<AddNewRoom />} />
+            <Route path="account-settings" element={<AccountSettings />} />
+            <Route path="organisation-settings" element={<OrganisationSettings />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/frontdesk" replace />} />
         </Routes>
       </HashRouter>
-    </SessionProvider>,
+    </IdentityProvider>,
   );
 }

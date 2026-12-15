@@ -1,0 +1,29 @@
+/*
+ * The sign-in screens: the suite's look (the same tokens, type and components as Stockly's own sign-in) in Frontdesk's green. They sit in their own
+ * root, apart from the prototype's screens, which carry the prototype's own tokens. Utilities are scoped, since every app's styles stay in the page
+ * once loaded and unscoped copies would override another app's responsive ones.
+ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "@stockly/ui/base.css";
+/* Folders are listed, never auto-detected: a scan would hand the build config to the dev server. */
+@source "../../../packages/ui/src";
+@source "./auth";
+@source "./ui.tsx";
+
+/* #0E6656 carries white text at 6.9:1. */
+@layer base {
+  [data-app="frontdesk-auth"] {
+    --primary: #0e6656;
+    --primary-ink: #0a4d40;
+    --primary-soft: #e7f4f1;
+    --accent: #3a9d8a;
+  }
+}
+
+@layer utilities {
+  [data-app="frontdesk-auth"] {
+    @tailwind utilities source(none);
+  }
+}

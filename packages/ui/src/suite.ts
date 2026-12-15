@@ -56,7 +56,7 @@ export function appsFor(me: { roles?: string[]; permissions: string[]; modules?:
 }
 
 /** Where someone lands on signing in: the first app they may use. */
-export const landingOf = (app: SuiteAppId | undefined): string => (app === "pos" ? "#/pos" : app === "tickets" ? "#/tickets/dashboard" : app === "frontdesk" ? "#/frontdesk/today" : "#/app/dashboard");
+export const landingOf = (app: SuiteAppId | undefined): string => (app === "pos" ? "#/pos" : app === "tickets" ? "#/tickets/dashboard" : app === "frontdesk" ? "#/frontdesk" : "#/app/dashboard");
 
 const currentApp = (): SuiteAppId => (/^#\/pos(\/|\?|$)/.test(window.location.hash) ? "pos" : /^#\/tickets(\/|\?|$)/.test(window.location.hash) ? "tickets" : /^#\/frontdesk(\/|\?|$)/.test(window.location.hash) ? "frontdesk" : "stockly");
 const key = (app: SuiteAppId) => `stockly-route:${identity.user ?? "anon"}:${app}`;

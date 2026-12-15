@@ -8,7 +8,7 @@ const APPS: SuiteApp[] = [
   { id: "stockly", name: "Stockly", description: "Inventory", href: "#/app/dashboard" },
   { id: "pos", name: "POS", description: "Point of sale", href: "#/pos" },
   { id: "tickets", name: "Tickets", description: "Support tickets", href: "#/tickets/dashboard" },
-  { id: "frontdesk", name: "Frontdesk", description: "Reservations", href: "#/frontdesk/today" },
+  { id: "frontdesk", name: "Frontdesk", description: "Reservations", href: "#/frontdesk" },
 ];
 
 const REMOTES = { stockly: lazy(() => import("stockly/App")), pos: lazy(() => import("pos/App")), tickets: lazy(() => import("tickets/App")), frontdesk: lazy(() => import("frontdesk/App")) };
