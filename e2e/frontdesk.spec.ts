@@ -70,6 +70,27 @@ test("the user menu and a select are drawn inside the app, with its styles", asy
   await side(tab).screenshot({ path: info.outputPath("sidebar.png") });
 });
 
+test("the Schedule card's day strip, from the suite's own component, picks a day and moves by the week and the month", async ({ page: tab }) => {
+  await serve(tab);
+  await tab.goto("/#/frontdesk");
+  const strip = (d: string) => tab.getByRole("button", { name: new RegExp(`^\\w{3}\\s*${d}$`) });
+  await expect(tab.getByText("January 2025")).toBeVisible();
+  await expect(strip("27")).toHaveAttribute("aria-pressed", "true");
+  await strip("25").click();
+  await expect(strip("25")).toHaveAttribute("aria-pressed", "true");
+  await tab.getByRole("button", { name: "Next week" }).click();
+  await expect(strip("29")).toBeVisible();
+  await tab.getByRole("button", { name: "Next month" }).click();
+  await expect(tab.getByText("February 2025")).toBeVisible();
+});
+
+test("the dashboard's rings are drawn", async ({ page: tab }) => {
+  await serve(tab);
+  await tab.goto("/#/frontdesk");
+  await expect(tab.locator(".recharts-pie-sector").first()).toBeVisible();
+  expect(await tab.locator(".recharts-pie").count()).toBe(4);
+});
+
 test("Add New Booking opens the booking form", async ({ page: tab }) => {
   await serve(tab);
   await tab.goto("/#/frontdesk");

@@ -99,6 +99,30 @@ for (const rel of ["dropdown-menu", "popover", "tooltip", "select"].map((n) => `
   edit(rel, (t) => `import { useAppRoot } from "../../../compat/portal";\n` + t.replace(/<(\w+Primitive)\.Portal>/g, "<$1.Portal container={useAppRoot()}>"));
 }
 
+// The prototype's charts and calendar strip are the suite's shared ones (packages/ui): a ring or gauge of coloured parts, and a month with a row of days.
+edit("pages/Dashboard.tsx", (t) => {
+  let n = 0;
+  t = t.replace(/<ResponsiveContainer[^>]*>\s*<PieChart>\s*<Pie\s+data=\{(\w+)\}([\s\S]*?)>\s*\{\1\.map\([\s\S]*?<\/Pie>\s*<\/PieChart>\s*<\/ResponsiveContainer>/g, (_m, data, attrs) => (n++, `<DonutChart data={${data}}${attrs} />`));
+  if (n !== 4) console.warn("expected 4 rings in the dashboard, found", n);
+  return `import { DonutChart } from "@stockly/ui/DonutChart";\n` + t;
+});
+edit("components/ScheduleCard.tsx", (t) => {
+  const a = t.indexOf("{/* Calendar Header */}");
+  const b = t.indexOf("{/* Search */}");
+  if (a < 0 || b < a) throw new Error("the Schedule card's calendar was not found");
+  const strip = `<DayStrip
+          month={monthYearText}
+          onMonth={(step) => (step < 0 ? handlePreviousMonth() : handleNextMonth())}
+          days={dates.map((d, i) => ({ key: \`\${d.day}-\${i}\`, label: d.label, day: d.day, selected: selectedDate === d.day }))}
+          onWeek={(step) => (step < 0 ? handlePreviousWeek() : handleNextWeek())}
+          onSelect={(i) => handleDateSelect(dates[i].day, dates[i].fullDate)}
+          selectedClassName="bg-brand text-white"
+        />
+
+        `;
+  return `import { DayStrip } from "@stockly/ui";\n` + t.slice(0, a) + strip + t.slice(b);
+});
+
 console.log(`${files.size} source files, ${assets.size} images -> ${relative(process.cwd(), OUT)}`);
 console.log("packages:", [...new Set([...files].flatMap((f) => [...readFileSync(f, "utf8").matchAll(/from\s+["']((?:@[\w-]+\/)?[\w.-]+)(?:@[\d.]+)?["']/g)].map((m) => m[1])))].sort().join(" "));
 void readdirSync;

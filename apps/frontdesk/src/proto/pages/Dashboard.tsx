@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { DonutChart } from "@stockly/ui/DonutChart";
 import {
   Card,
   CardContent,
@@ -278,28 +279,14 @@ export default function Dashboard() {
           <CardContent>
             <div className="flex flex-col md:flex-row items-center gap-6">
               <div className="w-48 h-48 relative flex-shrink-0" style={{ minHeight: '192px', minWidth: '192px' }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={roomAvailabilityData}
+                <DonutChart data={roomAvailabilityData}
                       cx="50%"
                       cy="50%"
                       innerRadius={50}
                       outerRadius={80}
                       paddingAngle={0}
                       dataKey="value"
-                    >
-                      {roomAvailabilityData.map(
-                        (entry) => (
-                          <Cell
-                            key={entry.id}
-                            fill={entry.color}
-                          />
-                        ),
-                      )}
-                    </Pie>
-                  </PieChart>
-                </ResponsiveContainer>
+                     />
                 <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-center">
                   <div className="text-4xl font-semibold text-gray-900">
                     80
@@ -344,26 +331,14 @@ export default function Dashboard() {
           <CardContent>
             <div className="flex flex-col md:flex-row items-center gap-6">
               <div className="w-48 h-48 relative flex-shrink-0" style={{ minHeight: '192px', minWidth: '192px' }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={bookingsData}
+                <DonutChart data={bookingsData}
                       cx="50%"
                       cy="50%"
                       innerRadius={50}
                       outerRadius={80}
                       paddingAngle={0}
                       dataKey="value"
-                    >
-                      {bookingsData.map((entry) => (
-                        <Cell
-                          key={entry.id}
-                          fill={entry.color}
-                        />
-                      ))}
-                    </Pie>
-                  </PieChart>
-                </ResponsiveContainer>
+                     />
                 <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-center">
                   <div className="text-4xl font-semibold text-gray-900">
                     80
@@ -408,26 +383,14 @@ export default function Dashboard() {
           <CardContent>
             <div className="flex flex-col md:flex-row items-center gap-6">
               <div className="w-48 h-48 relative flex-shrink-0" style={{ minHeight: '192px', minWidth: '192px' }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={housekeepingData}
+                <DonutChart data={housekeepingData}
                       cx="50%"
                       cy="50%"
                       innerRadius={50}
                       outerRadius={80}
                       paddingAngle={0}
                       dataKey="value"
-                    >
-                      {housekeepingData.map((entry) => (
-                        <Cell
-                          key={entry.id}
-                          fill={entry.color}
-                        />
-                      ))}
-                    </Pie>
-                  </PieChart>
-                </ResponsiveContainer>
+                     />
                 <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-center">
                   <div className="text-4xl font-semibold text-gray-900">
                     85%
@@ -717,13 +680,7 @@ export default function Dashboard() {
                 <div className="flex flex-col items-center gap-6">
                   {/* Gauge Chart */}
                   <div className="w-full max-w-[280px] h-40 relative">
-                    <ResponsiveContainer
-                      width="100%"
-                      height="100%"
-                    >
-                      <PieChart>
-                        <Pie
-                          data={bookingChannelsData}
+                    <DonutChart data={bookingChannelsData}
                           cx="50%"
                           cy="75%"
                           startAngle={180}
@@ -732,18 +689,7 @@ export default function Dashboard() {
                           outerRadius={70}
                           paddingAngle={2}
                           dataKey="value"
-                        >
-                          {bookingChannelsData.map(
-                            (entry) => (
-                              <Cell
-                                key={entry.id}
-                                fill={entry.color}
-                              />
-                            ),
-                          )}
-                        </Pie>
-                      </PieChart>
-                    </ResponsiveContainer>
+                         />
                     <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 text-center">
                       <div className="text-xs text-gray-400 uppercase tracking-wide mb-1">
                         Total

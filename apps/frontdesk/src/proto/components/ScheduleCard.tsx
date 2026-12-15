@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { DayStrip } from "@stockly/ui";
 import {
   Card,
   CardContent,
@@ -325,77 +326,14 @@ export default function ScheduleCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-4 flex-1 flex flex-col">
-        {/* Calendar Header */}
-        <div className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-lg">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 cursor-pointer bg-white hover:bg-gray-200 text-[rgb(255,255,255)]"
-            onClick={handlePreviousMonth}
-          >
-            <ChevronLeft className="w-4 h-4 text-gray-600" />
-          </Button>
-          <span className="text-sm text-gray-900">
-            {monthYearText}
-          </span>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 cursor-pointer bg-white hover:bg-gray-200"
-            onClick={handleNextMonth}
-          >
-            <ChevronRight className="w-4 h-4 text-gray-600" />
-          </Button>
-        </div>
-
-        {/* Week Navigation */}
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 cursor-pointer hover:bg-gray-100 flex-shrink-0"
-            onClick={handlePreviousWeek}
-          >
-            <ChevronLeft className="w-3 h-3 text-gray-600" />
-          </Button>
-
-          {/* Date Cards */}
-          <div className="flex-1 grid grid-cols-5 gap-1.5">
-            {dates.map((date, index) => (
-              <button
-                key={`${date.day}-${index}`}
-                className={`flex flex-col items-center justify-center p-2 rounded-lg cursor-pointer transition-colors ${
-                  selectedDate === date.day
-                    ? "bg-brand text-white"
-                    : "bg-white border border-gray-200 text-gray-900 hover:bg-gray-50"
-                }`}
-                onClick={() =>
-                  handleDateSelect(date.day, date.fullDate)
-                }
-              >
-                <span
-                  className={`text-xs mb-0.5 ${selectedDate === date.day ? "text-white" : "text-gray-500"}`}
-                >
-                  {date.label}
-                </span>
-                <span
-                  className={`text-sm font-bold ${selectedDate === date.day ? "text-white" : "text-gray-900"}`}
-                >
-                  {date.day}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 cursor-pointer hover:bg-gray-100 flex-shrink-0"
-            onClick={handleNextWeek}
-          >
-            <ChevronRight className="w-3 h-3 text-gray-600" />
-          </Button>
-        </div>
+        <DayStrip
+          month={monthYearText}
+          onMonth={(step) => (step < 0 ? handlePreviousMonth() : handleNextMonth())}
+          days={dates.map((d, i) => ({ key: `${d.day}-${i}`, label: d.label, day: d.day, selected: selectedDate === d.day }))}
+          onWeek={(step) => (step < 0 ? handlePreviousWeek() : handleNextWeek())}
+          onSelect={(i) => handleDateSelect(dates[i].day, dates[i].fullDate)}
+          selectedClassName="bg-brand text-white"
+        />
 
         {/* Search */}
         <div className="relative">
