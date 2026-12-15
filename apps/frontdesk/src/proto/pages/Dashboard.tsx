@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { BarsChart } from "@stockly/ui/BarsChart";
 import { DonutChart } from "@stockly/ui/DonutChart";
 import {
   Card,
@@ -501,41 +502,7 @@ export default function Dashboard() {
 
               {/* Bar Chart */}
               <div className="h-72">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={revenueData}
-                    margin={{
-                      top: 10,
-                      right: 10,
-                      left: -20,
-                      bottom: 0,
-                    }}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      vertical={false}
-                      stroke="#F3F4F6"
-                    />
-                    <XAxis
-                      dataKey="month"
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fill: "#9CA3AF", fontSize: 11 }}
-                    />
-                    <YAxis
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fill: "#9CA3AF", fontSize: 11 }}
-                      ticks={[0, 20, 40, 60, 80, 100]}
-                    />
-                    <Bar
-                      dataKey="value"
-                      fill="#5B7FFF"
-                      radius={[4, 4, 0, 0]}
-                      barSize={24}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
+                <BarsChart data={revenueData} ticks={[0, 20, 40, 60, 80, 100]} />
               </div>
             </CardContent>
           </Card>

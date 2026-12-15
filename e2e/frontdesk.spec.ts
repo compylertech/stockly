@@ -84,6 +84,32 @@ test("the Schedule card's day strip, from the suite's own component, picks a day
   await expect(tab.getByText("February 2025")).toBeVisible();
 });
 
+test("the Front Desk calendar lays each stay across its nights, narrows to a chosen day, and moves by the month", async ({ page: tab }) => {
+  await serve(tab);
+  await tab.goto("/#/frontdesk/front-desk");
+  const now = new Date();
+  await expect(tab.getByRole("button", { name: "Previous year" })).toBeVisible();
+  await expect(tab.getByText(String(now.getFullYear()), { exact: true })).toBeVisible();
+  await expect(tab.getByText("Samantha Evans").first()).toBeVisible();
+  const all = await tab.getByText("Samantha Evans").count();
+  // Choosing a day shows only the stays that include it; choosing it again shows all.
+  await tab.getByRole("columnheader", { name: /02/ }).click();
+  await expect.poll(() => tab.getByText("Samantha Evans").count()).toBeLessThan(all);
+  await tab.getByRole("columnheader", { name: /02/ }).click();
+  await expect.poll(() => tab.getByText("Samantha Evans").count()).toBe(all);
+  // Another month has none of the sample stays.
+  await tab.getByRole("button", { name: "Next month" }).click();
+  await expect(tab.getByText("Samantha Evans")).toHaveCount(0);
+  await expect(tab.getByRole("button", { name: "Add a stay to Room 001 on 1", exact: true })).toBeVisible();
+});
+
+test("the revenue bars are drawn", async ({ page: tab }) => {
+  await serve(tab);
+  await tab.goto("/#/frontdesk");
+  await expect(tab.locator(".recharts-bar-rectangle").first()).toBeVisible();
+  expect(await tab.locator(".recharts-bar-rectangle").count()).toBe(12);
+});
+
 test("the dashboard's rings are drawn", async ({ page: tab }) => {
   await serve(tab);
   await tab.goto("/#/frontdesk");

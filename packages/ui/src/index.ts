@@ -6,3 +6,5 @@ export { TaxRates, type TaxApi, type TaxGroupFull, type TaxRate, type TaxRateInp
 export { cx, OrgMark, Avatar, Pill, Button, Field, Input, Select, Checkbox, FormError, Dialog, Section, StatCard, Notice, Empty, Tabs, Th, Td, usePaged, Pager, ChoiceCard, type Tone } from "./kit";
 export { Columns, Kpi, Legend, Ranked, SERIES, ShareBar, Trend, type Series } from "./charts";
 export { DayStrip, type StripDay } from "./DayStrip";
+export { MonthPicker } from "./MonthPicker";
+export { RoomTimeline, type TimelineCategory, type TimelineStay } from "./RoomTimeline";

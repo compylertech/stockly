@@ -1480,14 +1480,14 @@ test("only a manager edits the floor plan, adding and changing areas and tables"
   const dialog = page.getByRole("dialog", { name: "Edit floor plan" });
   await dialog.getByLabel("New area").fill("Pool deck");
   await dialog.getByRole("button", { name: "Add area" }).click();
-  expect(sent.at(-1)).toEqual({ action: "area", name: "Pool deck" });
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "area", name: "Pool deck" });
   await dialog.getByLabel("New table in Restaurant", { exact: true }).fill("T3");
   await dialog.getByRole("button", { name: "Add table" }).click();
-  expect(sent.at(-1)).toEqual({ action: "table", areaId: "a1", label: "T3", seats: 4 });
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "table", areaId: "a1", label: "T3", seats: 4 });
   await dialog.getByRole("button", { name: "More seats at T1" }).click();
-  expect(sent.at(-1)).toEqual({ action: "table-change", id: "t1", seats: 3 });
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "table-change", id: "t1", seats: 3 });
   await dialog.getByRole("button", { name: "Move T2 up" }).click();
-  expect(sent.at(-1)).toEqual({ action: "table-move", id: "t2", direction: "up" });
+  await expect.poll(() => sent.at(-1)).toEqual({ action: "table-move", id: "t2", direction: "up" });
   await dialog.getByRole("button", { name: "Remove table T2" }).click();
   await expect(dialog.getByRole("alert")).toContainText("has a tab open");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);

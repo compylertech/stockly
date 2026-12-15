@@ -13,6 +13,8 @@
 /* The suite's app switcher sits in the header, and the Schedule card's day strip is the suite's. */
 @source "../../../packages/ui/src/AppSwitcher.tsx";
 @source "../../../packages/ui/src/DayStrip.tsx";
+@source "../../../packages/ui/src/MonthPicker.tsx";
+@source "../../../packages/ui/src/RoomTimeline.tsx";
 
 @custom-variant dark (&:is(.dark *));
 

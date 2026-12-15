@@ -123,6 +123,67 @@ edit("components/ScheduleCard.tsx", (t) => {
   return `import { DayStrip } from "@stockly/ui";\n` + t.slice(0, a) + strip + t.slice(b);
 });
 
+// The revenue bars; the month and year picker and the room calendar of the Front Desk page; and its sample stays, dated in the current month
+// (the prototype's are January 2025, so on any other month the calendar opens empty).
+edit("pages/Dashboard.tsx", (t) => {
+  const bars = /<ResponsiveContainer[^>]*>\s*<BarChart\s+data=\{revenueData\}[\s\S]*?<\/BarChart>\s*<\/ResponsiveContainer>/;
+  if (!bars.test(t)) throw new Error("the revenue bars were not found");
+  return `import { BarsChart } from "@stockly/ui/BarsChart";\n` + t.replace(bars, "<BarsChart data={revenueData} ticks={[0, 20, 40, 60, 80, 100]} />");
+});
+edit("pages/FrontDesk.tsx", (t) => {
+  const a = t.indexOf("{/* Month Selector */}");
+  const b = t.indexOf("{/* Search and Filters */}");
+  const c = t.indexOf("{/* Calendar Grid */}");
+  const d = t.lastIndexOf("    </div>\n  );\n}");
+  if (a < 0 || b < a || c < b || d < c) throw new Error("the Front Desk calendar was not found");
+  const picker = `<MonthPicker
+          year={selectedYear}
+          month={selectedMonth}
+          onYear={(step) => setSelectedYear(selectedYear + step)}
+          onMonth={(m, y) => (setSelectedMonth(m), setSelectedYear(y))}
+          yearClassName="border-brand bg-teal-700 text-white hover:bg-teal-800"
+          monthClassName="border-green-200 bg-green-50 text-brand"
+          arrowClassName="text-brand"
+        />
+      </div>
+
+      `;
+  const grid = `<RoomTimeline
+        year={selectedYear}
+        month={selectedMonth}
+        categories={roomCategories}
+        expanded={expandedCategories}
+        onToggle={toggleCategory}
+        selectedDate={selectedDate}
+        onSelectDate={setSelectedDate}
+        selectedDayClassName="bg-teal-800 text-white"
+        hoverDayClassName="hover:bg-teal-700 hover:text-white"
+        stays={bookings.map((booking) => ({
+          id: booking.id,
+          roomId: booking.roomId,
+          start: booking.startDate,
+          end: booking.endDate,
+          className: getStatusColor(booking.status),
+          children: (
+            <>
+              <div className="text-gray-900 mb-1">{booking.guestName}</div>
+              <div className="flex items-center gap-3 text-gray-600">
+                <div className="flex items-center gap-1"><Users className="w-3 h-3" /><span>{booking.adults}</span></div>
+                <div className="flex items-center gap-1"><Baby className="w-3 h-3" /><span>{booking.children}</span></div>
+              </div>
+            </>
+          ),
+        }))}
+      />
+`;
+  const head = t.slice(0, a).replace(/<div>\s*$/, "");
+  let out = head + "<div>\n        " + picker.replace(/\n      $/, "") + t.slice(b, c) + grid + t.slice(d);
+  out = out.replace(/new Date\(2025, 0, /g, "new Date(today.getFullYear(), today.getMonth(), ");
+  // It opens showing the whole month, not only the stays that include today.
+  out = out.replace("useState<Date | null>(today)", "useState<Date | null>(null)");
+  return `import { MonthPicker, RoomTimeline } from "@stockly/ui";\n` + out;
+});
+
 console.log(`${files.size} source files, ${assets.size} images -> ${relative(process.cwd(), OUT)}`);
 console.log("packages:", [...new Set([...files].flatMap((f) => [...readFileSync(f, "utf8").matchAll(/from\s+["']((?:@[\w-]+\/)?[\w.-]+)(?:@[\d.]+)?["']/g)].map((m) => m[1])))].sort().join(" "));
 void readdirSync;

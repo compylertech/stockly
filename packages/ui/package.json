@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./DonutChart": "./src/DonutChart.tsx",
+    "./BarsChart": "./src/BarsChart.tsx",
     "./theme.css": "./theme.css",
     "./base.css": "./base.css"
   },

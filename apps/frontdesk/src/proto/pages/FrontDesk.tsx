@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { MonthPicker, RoomTimeline } from "@stockly/ui";
 import { useState, Fragment } from "react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -47,7 +48,7 @@ export default function FrontDesk() {
     "Delux Suites",
     "Standard room",
   ]);
-  const [selectedDate, setSelectedDate] = useState<Date | null>(today);
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
 
   const years = [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025];
   const months = [
@@ -96,8 +97,8 @@ export default function FrontDesk() {
       guestName: "James Ruskin",
       adults: 2,
       children: 2,
-      startDate: new Date(2025, 0, 1),
-      endDate: new Date(2025, 0, 5),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 1),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 5),
       status: "reserved",
       roomId: "D001",
     },
@@ -106,8 +107,8 @@ export default function FrontDesk() {
       guestName: "Marvie",
       adults: 2,
       children: 2,
-      startDate: new Date(2025, 0, 9),
-      endDate: new Date(2025, 0, 11),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 9),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 11),
       status: "confirmed",
       roomId: "D001",
     },
@@ -116,8 +117,8 @@ export default function FrontDesk() {
       guestName: "Maria Stevens",
       adults: 2,
       children: 2,
-      startDate: new Date(2025, 0, 8),
-      endDate: new Date(2025, 0, 10),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 8),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 10),
       status: "checked-out",
       roomId: "D001",
     },
@@ -126,8 +127,8 @@ export default function FrontDesk() {
       guestName: "Bob Simons",
       adults: 2,
       children: 2,
-      startDate: new Date(2025, 0, 2),
-      endDate: new Date(2025, 0, 4),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 2),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 4),
       status: "reserved",
       roomId: "D002",
     },
@@ -136,8 +137,8 @@ export default function FrontDesk() {
       guestName: "John Smith",
       adults: 2,
       children: 2,
-      startDate: new Date(2025, 0, 11),
-      endDate: new Date(2025, 0, 13),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 11),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 13),
       status: "checked-out",
       roomId: "D002",
     },
@@ -146,8 +147,8 @@ export default function FrontDesk() {
       guestName: "Samantha Evans",
       adults: 2,
       children: 2,
-      startDate: new Date(2025, 0, 1),
-      endDate: new Date(2025, 0, 3),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 1),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 3),
       status: "reserved",
       roomId: "D003",
     },
@@ -156,8 +157,8 @@ export default function FrontDesk() {
       guestName: "Samantha Evans",
       adults: 2,
       children: 4,
-      startDate: new Date(2025, 0, 7),
-      endDate: new Date(2025, 0, 11),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 7),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 11),
       status: "reserved",
       roomId: "D003",
     },
@@ -166,8 +167,8 @@ export default function FrontDesk() {
       guestName: "Maria Stevens",
       adults: 2,
       children: 2,
-      startDate: new Date(2025, 0, 12),
-      endDate: new Date(2025, 0, 14),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 12),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 14),
       status: "checked-out",
       roomId: "D003",
     },
@@ -176,8 +177,8 @@ export default function FrontDesk() {
       guestName: "Samantha Evans",
       adults: 2,
       children: 2,
-      startDate: new Date(2025, 0, 1),
-      endDate: new Date(2025, 0, 3),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 1),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 3),
       status: "reserved",
       roomId: "S101",
     },
@@ -186,8 +187,8 @@ export default function FrontDesk() {
       guestName: "Sam Thomas",
       adults: 2,
       children: 2,
-      startDate: new Date(2025, 0, 7),
-      endDate: new Date(2025, 0, 12),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 7),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 12),
       status: "confirmed",
       roomId: "S101",
     },
@@ -196,8 +197,8 @@ export default function FrontDesk() {
       guestName: "Peter Jones",
       adults: 2,
       children: 2,
-      startDate: new Date(2025, 0, 12),
-      endDate: new Date(2025, 0, 14),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 12),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 14),
       status: "checked-out",
       roomId: "S101",
     },
@@ -206,8 +207,8 @@ export default function FrontDesk() {
       guestName: "Peter Jones",
       adults: 2,
       children: 2,
-      startDate: new Date(2025, 0, 2),
-      endDate: new Date(2025, 0, 4),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 2),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 4),
       status: "reserved",
       roomId: "S102",
     },
@@ -216,8 +217,8 @@ export default function FrontDesk() {
       guestName: "Mary Richards",
       adults: 2,
       children: 2,
-      startDate: new Date(2025, 0, 10),
-      endDate: new Date(2025, 0, 12),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 10),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 12),
       status: "checked-out",
       roomId: "S102",
     },
@@ -226,8 +227,8 @@ export default function FrontDesk() {
       guestName: "David Kemp",
       adults: 2,
       children: 2,
-      startDate: new Date(2025, 0, 1),
-      endDate: new Date(2025, 0, 3),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 1),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 3),
       status: "reserved",
       roomId: "S103",
     },
@@ -236,8 +237,8 @@ export default function FrontDesk() {
       guestName: "Marvie",
       adults: 2,
       children: 2,
-      startDate: new Date(2025, 0, 7),
-      endDate: new Date(2025, 0, 11),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 7),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 11),
       status: "confirmed",
       roomId: "S103",
     },
@@ -246,8 +247,8 @@ export default function FrontDesk() {
       guestName: "Joan Smith",
       adults: 2,
       children: 2,
-      startDate: new Date(2025, 0, 12),
-      endDate: new Date(2025, 0, 14),
+      startDate: new Date(today.getFullYear(), today.getMonth(), 12),
+      endDate: new Date(today.getFullYear(), today.getMonth(), 14),
       status: "checked-out",
       roomId: "S103",
     },
@@ -394,70 +395,18 @@ export default function FrontDesk() {
 
   return (
     <div className="p-6 space-y-6">
-      {/* Month Selector */}
       <div>
-        {/* Year Row */}
-        <div className="flex items-stretch">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="w-8 self-stretch cursor-pointer bg-teal-700 text-white hover:bg-teal-800 hover:text-white border border-brand rounded-none rounded-tl-lg py-[18px] p-[20px]"
-            onClick={() => setSelectedYear(selectedYear - 1)}
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </Button>
-          <div className="flex-1 text-center py-2 bg-teal-700 border-t border-b border-brand">
-            <span className="text-white">{selectedYear}</span>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="w-8 self-stretch cursor-pointer bg-teal-700 text-white hover:bg-teal-800 hover:text-white border border-brand rounded-none rounded-tr-lg py-2 p-[20px]"
-            onClick={() => setSelectedYear(selectedYear + 1)}
-          >
-            <ChevronRight className="w-4 h-4" />
-          </Button>
-        </div>
-
-        {/* Month Row */}
-        <div className="flex items-stretch">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="w-8 self-stretch cursor-pointer bg-white text-brand hover:bg-white hover:text-brand border-l border-t border-b border-gray-200 rounded-none rounded-bl-lg py-2 px-[20px] py-[18px]"
-            onClick={handlePreviousMonth}
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </Button>
-          <div className="flex-1 overflow-x-auto">
-            <div className="flex w-full">
-              {months.map((month, index) => (
-                <button
-                  key={month}
-                  onClick={() => setSelectedMonth(index)}
-                  className={`flex-1 px-2 py-2 text-sm text-center whitespace-nowrap cursor-pointer transition-colors border-y border-r first:border-l ${
-                    selectedMonth === index
-                      ? "bg-green-50 text-brand border-green-200"
-                      : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
-                  }`}
-                >
-                  {month}
-                </button>
-              ))}
-            </div>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="w-8 self-stretch cursor-pointer bg-white text-brand hover:bg-white hover:text-brand border-r border-t border-b border-gray-200 rounded-none rounded-br-lg py-2 px-[20px] py-[18px]"
-            onClick={handleNextMonth}
-          >
-            <ChevronRight className="w-4 h-4" />
-          </Button>
-        </div>
+        <MonthPicker
+          year={selectedYear}
+          month={selectedMonth}
+          onYear={(step) => setSelectedYear(selectedYear + step)}
+          onMonth={(m, y) => (setSelectedMonth(m), setSelectedYear(y))}
+          yearClassName="border-brand bg-teal-700 text-white hover:bg-teal-800"
+          monthClassName="border-green-200 bg-green-50 text-brand"
+          arrowClassName="text-brand"
+        />
       </div>
-
-      {/* Search and Filters */}
+{/* Search and Filters */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
         <div className="relative w-full sm:max-w-xs">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -492,119 +441,33 @@ export default function FrontDesk() {
         </Select>
       </div>
 
-      {/* Calendar Grid */}
-      <div className="border border-gray-200 rounded-lg bg-white overflow-hidden">
-        <div className="overflow-x-auto">
-          <div className="inline-block min-w-full align-middle">
-            <div>
-              <table className="min-w-full border-collapse">
-                <thead>
-                  <tr className="bg-gray-50">
-                    <th className="sticky left-0 z-20 bg-gray-50 px-4 py-3 text-left text-sm text-gray-600 w-48 relative after:absolute after:right-0 after:top-0 after:bottom-0 after:w-[2px] after:bg-gray-300 after:content-['']">
-                      <div className="flex items-center gap-2">
-                        <span>Rooms</span>
-                        <ChevronDown className="w-4 h-4" />
-                      </div>
-                    </th>
-                    {days.map((day, index) => (
-                      <th
-                        key={index}
-                        onClick={() => handleDateClick(day.date)}
-                        className={`border-r border-gray-200 px-4 py-3 text-center text-xs min-w-[100px] cursor-pointer hover:bg-teal-700 hover:text-white transition-colors ${
-                          isDateSelected(day.date)
-                            ? "bg-teal-800 text-white"
-                            : "bg-gray-50 text-gray-600"
-                        }`}
-                      >
-                        <div className="flex flex-col">
-                          <span>{day.dayOfWeek}</span>
-                          <span>{String(day.day).padStart(2, "0")}</span>
-                        </div>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {roomCategories.map((category) => (
-                    <Fragment key={category.name}>
-                      {/* Category Header Row */}
-                      <tr className="bg-white border-t border-gray-200">
-                        <td
-                          className="sticky left-0 z-10 bg-white px-4 py-2 cursor-pointer hover:bg-gray-50"
-                          onClick={() => toggleCategory(category.name)}
-                        >
-                          <div className="flex items-center gap-2 text-sm text-gray-900">
-                            {expandedCategories.includes(category.name) ? (
-                              <ChevronUp className="w-4 h-4" />
-                            ) : (
-                              <ChevronDown className="w-4 h-4" />
-                            )}
-                            {category.name}
-                          </div>
-                        </td>
-                        <td
-                          colSpan={days.length}
-                          className="bg-white cursor-pointer hover:bg-gray-50"
-                          onClick={() => toggleCategory(category.name)}
-                        />
-                      </tr>
-
-                      {/* Room Rows */}
-                      {expandedCategories.includes(category.name) &&
-                        category.rooms.map((room) => (
-                          <tr key={room.id} className="border-t border-gray-100">
-                            <td className="sticky left-0 z-10 bg-white px-4 py-4 relative after:absolute after:right-0 after:top-0 after:bottom-0 after:w-[2px] after:bg-gray-300 after:content-['']">
-                              <div className="text-sm text-gray-900">{category.name}</div>
-                              <div className="text-xs text-gray-500">{room.name}</div>
-                            </td>
-                            {days.map((day, dayIndex) => {
-                              const booking = getBookingForRoomAndDate(room.id, day.date);
-                              const isStart = isBookingStart(booking, day.date);
-
-                              return (
-                                <td
-                                  key={dayIndex}
-                                  className="border-r border-gray-100 px-2 py-2 relative"
-                                >
-                                  {isStart && booking ? (
-                                    <div
-                                      className={`${getStatusColor(booking.status)} border rounded-lg p-2 text-xs absolute left-2 right-2 top-2 z-[5]`}
-                                      style={{
-                                        width: `calc(${getBookingSpan(booking, day.date)} * 100px + ${(getBookingSpan(booking, day.date) - 1) * 16}px)`,
-                                      }}
-                                    >
-                                      <div className="text-gray-900 mb-1">
-                                        {booking.guestName}
-                                      </div>
-                                      <div className="flex items-center gap-3 text-gray-600">
-                                        <div className="flex items-center gap-1">
-                                          <Users className="w-3 h-3" />
-                                          <span>{booking.adults}</span>
-                                        </div>
-                                        <div className="flex items-center gap-1">
-                                          <Baby className="w-3 h-3" />
-                                          <span>{booking.children}</span>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  ) : !booking ? (
-                                    <button className="w-full h-full min-h-[60px] flex items-center justify-center text-gray-300 hover:text-gray-400 hover:bg-gray-50 rounded cursor-pointer transition-colors">
-                                      <Plus className="w-4 h-4" />
-                                    </button>
-                                  ) : null}
-                                </td>
-                              );
-                            })}
-                          </tr>
-                        ))}
-                    </Fragment>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </div>
+      <RoomTimeline
+        year={selectedYear}
+        month={selectedMonth}
+        categories={roomCategories}
+        expanded={expandedCategories}
+        onToggle={toggleCategory}
+        selectedDate={selectedDate}
+        onSelectDate={setSelectedDate}
+        selectedDayClassName="bg-teal-800 text-white"
+        hoverDayClassName="hover:bg-teal-700 hover:text-white"
+        stays={bookings.map((booking) => ({
+          id: booking.id,
+          roomId: booking.roomId,
+          start: booking.startDate,
+          end: booking.endDate,
+          className: getStatusColor(booking.status),
+          children: (
+            <>
+              <div className="text-gray-900 mb-1">{booking.guestName}</div>
+              <div className="flex items-center gap-3 text-gray-600">
+                <div className="flex items-center gap-1"><Users className="w-3 h-3" /><span>{booking.adults}</span></div>
+                <div className="flex items-center gap-1"><Baby className="w-3 h-3" /><span>{booking.children}</span></div>
+              </div>
+            </>
+          ),
+        }))}
+      />
     </div>
   );
 }
