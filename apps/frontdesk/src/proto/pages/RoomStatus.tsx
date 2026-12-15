@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { Pending, useRooms } from "../../data/frontdesk";
 import { ChevronRight } from 'lucide-react';
 import { pillClass, roomTone } from "../lib/status-tone";
 import { useState } from 'react';
@@ -26,30 +27,18 @@ interface Room {
   checkoutDate?: string;
 }
 
-const mockRooms: Room[] = [
-  { id: '1', number: 'Suite 101', type: 'Luxury suite', floor: 1, status: 'available' },
-  { id: '2', number: 'Suite 101', type: 'Luxury suite', floor: 1, status: 'occupied', guest: 'John Smith', checkoutDate: 'Jun 12, 2025' },
-  { id: '3', number: 'Room 102', type: 'Standard Room', floor: 1, status: 'maintenance' },
-  { id: '4', number: 'Room 102', type: 'Standard Room', floor: 1, status: 'cleaning' },
-  { id: '5', number: 'Suite 101', type: 'Luxury suite', floor: 1, status: 'occupied', guest: 'John Smith', checkoutDate: 'Jun 12, 2025' },
-  { id: '6', number: 'Suite 101', type: 'Luxury suite', floor: 1, status: 'available' },
-  { id: '7', number: 'Room 102', type: 'Standard Room', floor: 1, status: 'maintenance' },
-  { id: '8', number: 'Room 102', type: 'Standard Room', floor: 1, status: 'cleaning' },
-  { id: '9', number: 'Suite 101', type: 'Luxury suite', floor: 1, status: 'occupied', guest: 'John Smith', checkoutDate: 'Jun 12, 2025' },
-  { id: '10', number: 'Suite 101', type: 'Luxury suite', floor: 1, status: 'available' },
-  { id: '11', number: 'Room 102', type: 'Standard Room', floor: 1, status: 'maintenance' },
-  { id: '12', number: 'Room 102', type: 'Standard Room', floor: 1, status: 'cleaning' },
-];
 
 // Counted from the rooms themselves, so the tiles always add up.
-const count = (status: Room['status']) => mockRooms.filter((r) => r.status === status).length;
-const stats = [
+const makeStats = (mockRooms: Room[]) => {
+  const count = (status: Room['status']) => mockRooms.filter((r) => r.status === status).length;
+  return [
   { label: 'Total rooms', value: String(mockRooms.length), description: 'Across all floors', icon: Building2, tone: 'brand' as const },
   { label: 'Occupied', value: String(count('occupied')), description: 'Guest checked in', icon: DoorClosed, tone: 'danger' as const },
   { label: 'Available', value: String(count('available')), description: 'Ready for check-in', icon: DoorOpen, tone: 'success' as const },
   { label: 'Maintenance', value: String(count('maintenance')), description: 'Needs attention', icon: Wrench, tone: 'warning' as const },
   { label: 'Cleaning', value: String(count('cleaning')), description: 'Housekeeping', icon: Sparkles, tone: 'info' as const },
 ];
+};
 const ICON_TILE = {
   brand: 'bg-pill-brand-bg text-pill-brand-fg',
   danger: 'bg-pill-danger-bg text-pill-danger-fg',
@@ -59,6 +48,16 @@ const ICON_TILE = {
 };
 
 export default function RoomStatus() {
+  const live = useRooms();
+  return (
+    <Pending live={live} what="rooms">
+      <RoomStatusView mockRooms={live.data} reload={live.reload} />
+    </Pending>
+  );
+}
+
+function RoomStatusView({ mockRooms, reload }) {
+  const stats = makeStats(mockRooms);
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
   const [roomTypeFilter, setRoomTypeFilter] = useState('all');

@@ -7,6 +7,7 @@ import { SIGNED_OUT, whoAmI, type Me } from "./auth/api";
 import { Forgot } from "./auth/Forgot";
 import { SignIn } from "./auth/SignIn";
 import { IdentityProvider } from "./compat/identity";
+import { PropertyProvider } from "./data/frontdesk";
 import AppLayout from "./proto/AppLayout";
 import AccountSettings from "./proto/pages/AccountSettings";
 import AddNewBooking from "./proto/pages/AddNewBooking";
@@ -81,6 +82,7 @@ export default function FrontdeskApp({ suite }: RemoteProps) {
 
   return root(
     <IdentityProvider me={me}>
+      <PropertyProvider user={me.userId}>
       <HashRouter>
         <Routes>
           {/* The screens are the prototype's own (see scripts/frontdesk-port.mjs); /frontdesk is its "/". */}
@@ -108,6 +110,7 @@ export default function FrontdeskApp({ suite }: RemoteProps) {
           <Route path="*" element={<Navigate to="/frontdesk" replace />} />
         </Routes>
       </HashRouter>
+      </PropertyProvider>
     </IdentityProvider>,
   );
 }

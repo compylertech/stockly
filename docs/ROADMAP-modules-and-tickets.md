@@ -17,8 +17,18 @@ A main app (own branded sign-in and recovery page) for the hotel's front desk, f
 * **Screens** brought over: Dashboard, Front Desk, Bookings (+ details, add new), Guests (+ details), Room status (+ room details, add room), Room assignments, account and
   organisation settings. The sidebar lists only these; the prototype's staff, housekeeping, inventory, POS, finance and reports screens are left to the apps that have them
   (to bring more over, add them to `ENTRY` and `PORTED` in the script and to the routes in `remote.tsx`). The sidebar and header show the person signed in.
-* **Data**: the prototype's own sample data, inside its screens. **Not yet connected to project-x.**
-  The backend already has `bookings`, `booking-*`, `property-units` and `workflows/rooms`; connecting is the next step, one screen at a time.
+* **Data**: connected one screen at a time, through the suite's BFF (`services/bff-stock/src/frontdesk.ts`, routes `/api/bff/frontdesk/*`, the core API called as the signed-in person)
+  and `apps/frontdesk/src/data/frontdesk.tsx`. The port script wraps each connected screen so it loads, then renders the prototype's own screen with the rows.
+  * **Live**: Room Status (rooms of the hotel's property, with who is in the house), Bookings and Guests (the property's bookings; the guest menu confirms, checks in, checks out
+    or marks a no-show). The BFF also has `POST frontdesk/room` (put a room in or out of service) for the room screens.
+  * **Still the prototype's sample data**: the dashboard, Front Desk calendar, Room Assignments, booking / guest / room details and add forms, loyalty, revenue, payments, reports, settings.
+  * **How the hotel is kept in the core API**: the hotel is a property (category Commercial, type Hotels & Rentals, subtype Hotel / Inn / Short Term); each kind of room is a `ROOM_TYPE` unit
+    under it (rate, beds, guests, amenities, not bookable); each room is a unit under its type. A room's type on the screens is the room type it sits under. The new values
+    (`HOTELS_AND_RENTALS`, `HOTEL`, `INN`, `SHORT_TERM`, `ROOM_TYPE`) are in project-x. `scripts/seed-elysium.mjs` loads Elysium's six room types and eleven rooms from elysiumsuites.com.
+  * **Housekeeping**: a room's `housekeepingStatus` (CLEAN, DIRTY, CLEANING, INSPECTED) is kept on the unit apart from its availability (project-x tenant migration `V213`, `PATCH /property-units/{id}/housekeeping`).
+    Booking check-out sets the room DIRTY. Frontdesk shows an empty room that is dirty or being cleaned as "cleaning"; occupied and out-of-service come first. The BFF has `POST frontdesk/housekeeping` for the Housekeeping screen.
+  * **Switching property**: the sidebar card is the property switcher. It lists the organisation's hotels / inns / short-term lets (all its properties if it has none), remembers the choice per person, and rooms and bookings are read from the chosen one.
+    Stockly's matching idea (switching between workspace templates for one organisation) needs several Stockly workspaces per organisation in the core API, which has one; not built.
 * **Module**: `FRONTDESK` (platform `V8` adds it to Elysium's list). An organisation that has it offers Frontdesk to everyone in it.
 
 ## 1. Forgot / reset password  (done)

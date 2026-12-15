@@ -6,11 +6,32 @@ test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, 
 
 const ME = { userId: "u1", email: "esi@elysium.example", name: "Esi Owusu", roles: ["ADMIN"], permissions: [], modules: ["STOCKLY", "POS", "FRONTDESK"], organisation: "Elysium Hotel" };
 
-async function serve(tab: Page, me: object = ME) {
+const ROOMS = [
+  { id: "r1", number: "Suite 101", type: "Luxury suite", floor: 1, status: "occupied", guest: "John Smith", checkoutDate: "Jun 12, 2025" },
+  { id: "r2", number: "Room 102", type: "Standard room", floor: 1, status: "available" },
+  { id: "r3", number: "Room 103", type: "Standard room", floor: 1, status: "maintenance" },
+  { id: "r4", number: "Room 104", type: "Standard room", floor: 1, status: "cleaning" },
+];
+const row = (over: object) => ({ id: "12270", bookingId: "00000000-0000-4000-8000-000000000001", name: "Ama Mensah", room: "Luxury suite", roomNumber: "101", checkIn: "2025-06-10", checkOut: "2025-06-12", amount: "GH₵1,234.50", source: "Website", status: "Confirmed", selfCheckIn: false, selfCheckOut: false, ...over });
+const BOOKINGS = [row({}), row({ id: "12271", bookingId: "00000000-0000-4000-8000-000000000002", name: "Kofi Boateng", status: "Check in" }), row({ id: "12272", bookingId: "00000000-0000-4000-8000-000000000003", name: "Esi Quaye", status: "Awaiting confirmation" })];
+
+/** The BFF stood in for: who is signed in, and what the desk reads and does. `sent` collects what the screens ask it to do. */
+const ELYSIUM = { id: "p1", name: "Elysium Suites & Apartments", code: "ELYSIUM", kind: "Hotel" };
+
+async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[] } = {}) {
   await tab.route("**/api/bff/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (path === "me") return json(200, me);
+    if (path === "frontdesk/properties") return json(200, desk.properties ?? [ELYSIUM]);
+    if (path.startsWith("frontdesk/rooms")) desk.asked?.push(new URL(route.request().url()).searchParams.get("property") ?? "");
+    const answer = (what: unknown[] | number | undefined, fallback: unknown[]) => (typeof what === "number" ? json(what, { code: "SERVER_UNAVAILABLE", message: "The server couldn't be reached. Try again shortly." }) : json(200, what ?? fallback));
+    if (path.startsWith("frontdesk/rooms")) return answer(desk.rooms, ROOMS);
+    if (path.startsWith("frontdesk/bookings")) return answer(desk.bookings, BOOKINGS);
+    if (path.startsWith("frontdesk/") && route.request().method() === "POST") {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      return json(200, { ok: true });
+    }
     return json(404, { code: "NOT_FOUND", message: "No such address." });
   });
 }
@@ -179,7 +200,7 @@ test("an organisation without Frontdesk is taken to the app it has, and one with
   await all.goto("/#/frontdesk");
   await all.getByRole("button", { name: "Switch app" }).click();
   const apps = all.getByRole("navigation", { name: "Apps" });
-  await expect(apps.getByRole("link")).toHaveText([/Stockly/, /POS/, /Tickets/, /Frontdesk/]);
+  await expect(apps.getByRole("link")).toHaveText([/Frontdesk/, /POS/, /Tickets/, /Stockly/]);
   expect((await new AxeBuilder({ page: all }).include("nav[aria-label=Apps]").analyze()).violations).toEqual([]);
 });
 
@@ -208,7 +229,7 @@ test("a room opens its details, and Add New Room opens the form", async ({ page:
   await serve(tab);
   await tab.goto("/#/frontdesk/room-status");
   await tab.getByText("Suite 101").first().click();
-  await expect(tab).toHaveURL(/#\/frontdesk\/room\//);
+  await expect(tab).toHaveURL(/#\/frontdesk\/room\/r1$/);
   await tab.goBack();
   await tab.getByRole("button", { name: "Add New Room" }).click();
   await expect(tab).toHaveURL(/#\/frontdesk\/add-new-room$/);
@@ -228,4 +249,71 @@ test("every status pill is the same size on every Frontdesk screen", async ({ pa
     found.forEach((f) => sizes.add(f));
   }
   expect([...sizes]).toEqual(["22h 12px 8px/2px 6px"]);
+});
+
+test("Room Status shows the hotel's rooms from the server, with tiles that add up", async ({ page: tab }) => {
+  await serve(tab);
+  await tab.goto("/#/frontdesk/room-status");
+  await expect(tab.getByText("Suite 101").first()).toBeVisible();
+  await expect(tab.getByText("John Smith").first()).toBeVisible();
+  const tile = (label: string) => tab.getByText(label, { exact: true }).locator("xpath=following-sibling::span[1]");
+  await expect(tile("Total rooms")).toHaveText("4");
+  for (const label of ["Occupied", "Available", "Maintenance", "Cleaning"]) await expect(tile(label)).toHaveText("1");
+});
+
+test("Bookings and Guests list the server's bookings, and an arrival is checked in from the guest's menu", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent });
+  await tab.goto("/#/frontdesk/bookings");
+  await expect(tab.getByText("Ama Mensah")).toBeVisible();
+  await expect(tab.getByText("GH₵1,234.50").first()).toBeVisible();
+  await tab.goto("/#/frontdesk/guests");
+  const guest = tab.locator("tbody tr", { hasText: "Ama Mensah" });
+  await guest.getByRole("button").last().click();
+  await tab.getByRole("menuitem", { name: "Check in" }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/booking", body: { id: "00000000-0000-4000-8000-000000000001", action: "check-in" } });
+  // Someone already in the house is offered check out, not check in.
+  await tab.locator("tbody tr", { hasText: "Kofi Boateng" }).getByRole("button").last().click();
+  await expect(tab.getByRole("menuitem", { name: "Check out" })).toBeVisible();
+  await expect(tab.getByRole("menuitem", { name: "Check in" })).toHaveCount(0);
+});
+
+test("a server that can't be reached is said, and Try again loads the rooms", async ({ page: tab }) => {
+  const desk: { rooms: unknown[] | number } = { rooms: 502 };
+  await serve(tab, ME, desk);
+  await tab.goto("/#/frontdesk/room-status");
+  await expect(tab.getByRole("alert")).toContainText("couldn't be reached");
+  desk.rooms = ROOMS;
+  await tab.getByRole("button", { name: "Try again" }).click();
+  await expect(tab.getByText("Room 102").first()).toBeVisible();
+});
+
+test("a hotel with no bookings yet sees an empty list, not made-up ones", async ({ page: tab }) => {
+  await serve(tab, ME, { bookings: [] });
+  await tab.goto("/#/frontdesk/bookings");
+  await expect(tab.getByText("No bookings found matching your filters.")).toBeVisible();
+  await expect(tab.getByText("John Smith")).toHaveCount(0);
+});
+
+test("the sidebar card names the property; with several, it switches between them and remembers the choice", async ({ page: tab }) => {
+  const asked: string[] = [];
+  const annex = { id: "p2", name: "Elysium Annex", code: "ANNEX", kind: "Short term" };
+  await serve(tab, ME, { properties: [ELYSIUM, annex], asked });
+  await tab.goto("/#/frontdesk/room-status");
+  const card = side(tab).getByRole("button", { name: "Switch property" });
+  await expect(card).toContainText("Elysium Suites & Apartments");
+  await expect.poll(() => asked.at(-1)).toBe("p1");
+  await card.click();
+  await tab.getByRole("menuitem", { name: /Elysium Annex/ }).click();
+  await expect(card).toContainText("Elysium Annex");
+  await expect.poll(() => asked.at(-1)).toBe("p2");
+  await tab.reload();
+  await expect(side(tab).getByRole("button", { name: "Switch property" })).toContainText("Elysium Annex");
+});
+
+test("with one property the card only names it", async ({ page: tab }) => {
+  await serve(tab);
+  await tab.goto("/#/frontdesk/room-status");
+  await expect(side(tab)).toContainText("Elysium Suites & Apartments");
+  await expect(side(tab).getByRole("button", { name: "Switch property" })).toHaveCount(0);
 });

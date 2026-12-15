@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { PropertySwitcher } from "../../data/PropertySwitcher";
 import { useIdentity } from "../../compat/identity";
 import {
   LayoutDashboard,
@@ -261,22 +262,7 @@ export function Sidebar({
           )}
         </div>
 
-        {/* Organisation, as Stockly's workspace card */}
-        {isCollapsed ? (
-          <div className="flex justify-center pt-3">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary-soft text-[12px] font-medium text-primary-ink">ES</span>
-          </div>
-        ) : (
-          <div className="mx-3 mt-3 flex items-center gap-2.5 rounded-lg border border-border bg-[#FCFCFD] px-2.5 py-2">
-            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-[11px] font-medium text-primary-ink">ES</span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-medium text-foreground">
-                {who.organisation}
-              </span>
-              <span className="block truncate text-[11px] text-muted-foreground">Hotel Management</span>
-            </span>
-          </div>
-        )}
+        <PropertySwitcher collapsed={isCollapsed} organisation={who.organisation} />
 
         {/* Menu Sections */}
         <nav

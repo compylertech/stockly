@@ -46,12 +46,12 @@ export const useSuiteIdentity = (): SuiteIdentity =>
 export function appsFor(me: { roles?: string[]; permissions: string[]; modules?: string[] | null }): SuiteAppId[] {
   const has = (module: string) => !me.modules || me.modules.includes(module);
   const apps: SuiteAppId[] = [];
-  if (has("STOCKLY") && (me.roles === undefined || me.roles.includes("ADMIN") || me.roles.some((r) => r.startsWith("STOCKLY_")))) apps.push("stockly");
-  if (has("POS") && (me.permissions.includes("POS_SELL") || me.permissions.includes("POS_MANAGE"))) apps.push("pos");
-  // Tickets is for organisations that have been given it by name: one that has not been set up is not offered it.
-  if (me.modules?.includes("TICKETING")) apps.push("tickets");
-  // Frontdesk, the same: only for an organisation that has been given it by name.
+  // The order of the app grid, and so of where someone lands: Frontdesk, POS, then Tickets, Stockly.
+  // Frontdesk and Tickets are for organisations that have been given them by name: one that has not been set up is not offered them.
   if (me.modules?.includes("FRONTDESK")) apps.push("frontdesk");
+  if (has("POS") && (me.permissions.includes("POS_SELL") || me.permissions.includes("POS_MANAGE"))) apps.push("pos");
+  if (me.modules?.includes("TICKETING")) apps.push("tickets");
+  if (has("STOCKLY") && (me.roles === undefined || me.roles.includes("ADMIN") || me.roles.some((r) => r.startsWith("STOCKLY_")))) apps.push("stockly");
   return apps;
 }
 

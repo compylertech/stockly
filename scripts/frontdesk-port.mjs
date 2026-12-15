@@ -81,6 +81,13 @@ edit("components/Sidebar.tsx", (t) => {
   t = t.replace(/>(\s*)Elysium(\s*)</g, ">$1{who.organisation}$2<").replace("<p>Elysium Hotel Management</p>", "<p>{who.organisation} Hotel Management</p>");
   return t;
 });
+// The organisation card is the property switcher (apps/frontdesk/src/data/PropertySwitcher.tsx).
+edit("components/Sidebar.tsx", (t) => {
+  const a = t.indexOf("{/* Organisation, as Stockly's workspace card */}");
+  const b = t.indexOf("{/* Menu Sections */}");
+  if (a < 0 || b < a) throw new Error("the sidebar's organisation card was not found");
+  return `import { PropertySwitcher } from "../../data/PropertySwitcher";\n` + t.slice(0, a) + "<PropertySwitcher collapsed={isCollapsed} organisation={who.organisation} />\n\n        " + t.slice(b);
+});
 edit("components/Header.tsx", (t) => {
   t = `import { AppSwitcher } from "@stockly/ui";\nimport { useIdentity } from "../../compat/identity";\n` + t;
   t = addIdentity(t, "}: HeaderProps) {");
@@ -132,6 +139,34 @@ edit("pages/LoyaltyProgramDetails.tsx", (t) => {
   if (!pill.test(t)) throw new Error("the guest status pill was not found");
   return t.replace(pill, "className={pillClass(guest.status === 'VIP' ? 'brand' : 'success')}");
 });
+// Live data: rooms, bookings and guests come from the core API (apps/frontdesk/src/data/frontdesk.tsx) instead of the prototype's sample arrays.
+// Each screen becomes a thin wrapper that loads, then hands the rows to the prototype's own screen unchanged.
+const sample = (t, name, type) => {
+  const array = new RegExp(`const ${name}: ${type}\\[\\] = \\[[\\s\\S]*?\\n\\];\\n`);
+  if (!array.test(t)) throw new Error(`the sample ${name} were not found`);
+  return t.replace(array, "");
+};
+const live = (t, { screen, hook, rows, what, extra = "" }) => {
+  const head = `export default function ${screen}() {`;
+  if (!t.includes(head)) throw new Error(`${screen} was not found`);
+  return t.replace(head, `export default function ${screen}() {\n  const live = ${hook}();\n  return (\n    <Pending live={live} what="${what}">\n      <${screen}View ${rows}={live.data} reload={live.reload} />\n    </Pending>\n  );\n}\n\nfunction ${screen}View({ ${rows}, reload }) {${extra}`);
+};
+const dataImport = (names) => `import { ${names} } from "../../data/frontdesk";\n`;
+edit("pages/RoomStatus.tsx", (t) => {
+  t = sample(t, "mockRooms", "Room");
+  const count = "const count = (status: Room['status']) => mockRooms.filter((r) => r.status === status).length;\nconst stats = [";
+  if (!t.includes(count) || !t.includes("];\nconst ICON_TILE")) throw new Error("the room tiles were not found");
+  t = t.replace(count, "const makeStats = (mockRooms: Room[]) => {\n  const count = (status: Room['status']) => mockRooms.filter((r) => r.status === status).length;\n  return [").replace("];\nconst ICON_TILE", "];\n};\nconst ICON_TILE");
+  return dataImport("Pending, useRooms") + live(t, { screen: "RoomStatus", hook: "useRooms", rows: "mockRooms", what: "rooms", extra: "\n  const stats = makeStats(mockRooms);" });
+});
+edit("pages/Bookings.tsx", (t) => dataImport("Pending, useBookings") + live(sample(t, "mockBookings", "Booking"), { screen: "Bookings", hook: "useBookings", rows: "mockBookings", what: "bookings" }));
+edit("pages/Guests.tsx", (t) => {
+  const room = `                          <DropdownMenuItem className="cursor-pointer">\n                            Room details\n                          </DropdownMenuItem>`;
+  if (!t.includes(room)) throw new Error("the guest menu was not found");
+  t = t.replace(room, room + `\n                          {actionsFor(guest.status).map(({ action, label }) => (\n                            <DropdownMenuItem key={action} className="cursor-pointer" onClick={() => doBooking(guest.bookingId, action).then(reload).catch((e) => window.alert(e.message))}>\n                              {label}\n                            </DropdownMenuItem>\n                          ))}`);
+  return dataImport("Pending, actionsFor, doBooking, useBookings") + live(sample(t, "mockGuests", "Guest"), { screen: "Guests", hook: "useBookings", rows: "mockGuests", what: "guests" });
+});
+
 // Payments and invoices draw their status from a helper that returns a tone's colours: the pill's size comes from the suite's one pill.
 edit("pages/PaymentsInvoices.tsx", (t) => {
   const pill = /className=\{`inline-flex items-center gap-1\.5 px-2\.5 py-1 rounded-full text-xs border \$\{getStatusColor\(/g;

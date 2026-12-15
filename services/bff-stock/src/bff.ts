@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { cookie, open, readCookie, seal, type Session, type Workspace } from "./session.ts";
 import { roleLabelsOf, roleTitle } from "./roles.ts";
+import { frontdeskRoutes } from "./frontdesk.ts";
 import { BackendError, attachFile, caller, reportFile, ticketFunctions } from "./tickets/index.ts";
 
 export interface Config {
@@ -1775,6 +1776,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "POST /api/bff/staff/suspend": suspend,
     "POST /api/bff/staff/change": changeStaff,
     "POST /api/bff/password": setPassword,
+    ...frontdeskRoutes({ asUser, body, requireOwnPage, refuse: (status, code, message) => new Refusal(status, code, message) }),
     "POST /api/bff/tickets/rpc": ticketsRpc,
     "POST /api/bff/tickets/upload": ticketsUpload,
     "GET /api/bff/tickets/report-team": ticketsReport("team"),

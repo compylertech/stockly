@@ -1,0 +1,156 @@
+// Frontdesk's data: rooms and bookings from the core API, through the suite's BFF (services/bff-stock/src/frontdesk.ts), in the shapes the screens use.
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { SIGNED_OUT } from "../auth/api";
+
+export interface Room {
+  id: string;
+  number: string;
+  type: string;
+  floor: number;
+  status: "available" | "occupied" | "maintenance" | "cleaning";
+  guest?: string;
+  checkoutDate?: string;
+}
+
+export interface BookingRow {
+  id: string;
+  bookingId: string;
+  name: string;
+  room: string;
+  roomNumber: string;
+  checkIn: string;
+  checkOut: string;
+  amount: string;
+  source: string;
+  status: "Awaiting confirmation" | "Confirmed" | "Due in" | "Due out" | "Checked out" | "Cancelled" | "Check in";
+  selfCheckIn: boolean;
+  selfCheckOut: boolean;
+}
+
+async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch("/api/bff/frontdesk/" + path, { method, headers: body === undefined ? undefined : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new Error("The server can't be reached. Check your connection and try again.");
+  }
+  const result = await response.json().catch(() => null);
+  if (response.status === 401) window.dispatchEvent(new Event(SIGNED_OUT));
+  if (!response.ok) throw new Error(result?.message ?? "That couldn't be loaded.");
+  return result as T;
+}
+
+export interface Live<T> {
+  data: T[];
+  loading: boolean;
+  error: string | null;
+  reload: () => void;
+}
+
+function useList<T>(path: string | null): Live<T> {
+  const [state, setState] = useState<{ data: T[]; loading: boolean; error: string | null }>({ data: [], loading: true, error: null });
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (path === null) return;
+    setState((s) => ({ ...s, loading: true }));
+    let current = true;
+    call<T[]>("GET", path)
+      .then((data) => current && setState({ data, loading: false, error: null }))
+      .catch((e: Error) => current && setState((s) => ({ ...s, loading: false, error: e.message })));
+    return () => {
+      current = false;
+    };
+  }, [path, round]);
+  const reload = useCallback(() => setRound((n) => n + 1), []);
+  return { ...state, reload };
+}
+
+export interface Property {
+  id: string;
+  name: string;
+  code: string;
+  kind: string;
+}
+
+interface PropertyState {
+  /** Every property the desk can work in. */
+  properties: Property[];
+  /** The one it is working in now; undefined until they have loaded, or if the organisation has none. */
+  current: Property | undefined;
+  choose: (id: string) => void;
+  ready: boolean;
+}
+
+const PropertyContext = createContext<PropertyState>({ properties: [], current: undefined, choose: () => {}, ready: true });
+const remembered = (user: string) => `frontdesk:property:${user}`;
+
+/** The properties of the organisation, and which one the desk is working in (kept for the next visit). */
+export function PropertyProvider({ user, children }: { user: string; children: ReactNode }) {
+  const [properties, setProperties] = useState<Property[]>([]);
+  const [ready, setReady] = useState(false);
+  const [chosen, setChosen] = useState<string | null>(() => {
+    try {
+      return window.localStorage.getItem(remembered(user));
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    let current = true;
+    call<Property[]>("GET", "properties")
+      .then((list) => current && (setProperties(list), setReady(true)))
+      .catch(() => current && setReady(true));
+    return () => {
+      current = false;
+    };
+  }, []);
+  const choose = useCallback(
+    (id: string) => {
+      setChosen(id);
+      try {
+        window.localStorage.setItem(remembered(user), id);
+      } catch {
+        /* the choice just isn't kept */
+      }
+    },
+    [user],
+  );
+  const value = useMemo<PropertyState>(() => ({ properties, current: properties.find((p) => p.id === chosen) ?? properties[0], choose, ready }), [properties, chosen, choose, ready]);
+  return <PropertyContext.Provider value={value}>{children}</PropertyContext.Provider>;
+}
+
+export const useProperty = () => useContext(PropertyContext);
+
+/** A list read from the property the desk is working in; it waits until the properties are known, and reads again when the property changes. */
+function useForProperty<T>(path: string): Live<T> {
+  const { current, ready } = useProperty();
+  return useList<T>(ready ? `${path}${current ? `?property=${current.id}` : ""}` : null);
+}
+
+export const useRooms = () => useForProperty<Room>("rooms");
+export const useBookings = () => useForProperty<BookingRow>("bookings");
+
+export type BookingAction = "confirm" | "check-in" | "check-out" | "no-show";
+
+/** What the desk can do to a booking in this state. */
+export function actionsFor(status: BookingRow["status"]): { action: BookingAction; label: string }[] {
+  if (status === "Awaiting confirmation") return [{ action: "confirm", label: "Confirm booking" }];
+  if (status === "Confirmed" || status === "Due in") return [{ action: "check-in", label: "Check in" }, { action: "no-show", label: "Mark as no-show" }];
+  if (status === "Check in" || status === "Due out") return [{ action: "check-out", label: "Check out" }];
+  return [];
+}
+
+export const doBooking = (bookingId: string, action: BookingAction) => call<{ ok: true }>("POST", "booking", { id: bookingId, action });
+
+/** Stands in for a screen while its data is on the way, or could not be had. Once there is data, the screen is shown even if a later reload fails. */
+export function Pending({ live, what, children }: { live: Live<unknown>; what: string; children: React.ReactNode }) {
+  if (live.loading && live.data.length === 0) return <p role="status" className="p-6 text-sm text-muted-foreground">Loading {what}…</p>;
+  if (live.error && live.data.length === 0)
+    return (
+      <div role="alert" className="m-6 flex items-center justify-between gap-4 rounded-lg border border-pill-danger-line bg-pill-danger-bg px-4 py-3 text-sm text-pill-danger-fg">
+        <span>{live.error}</span>
+        <button className="cursor-pointer rounded-md border border-pill-danger-line px-3 py-1 font-medium" onClick={live.reload}>Try again</button>
+      </div>
+    );
+  return <>{children}</>;
+}

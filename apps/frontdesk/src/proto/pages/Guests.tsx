@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { Pending, actionsFor, doBooking, useBookings } from "../../data/frontdesk";
 import { useState, useMemo } from "react";
 import { useNavigate } from "../../compat/router";
 import { Search, Calendar, Check, X, MoreVertical } from "lucide-react";
@@ -42,99 +43,6 @@ interface Guest {
   selfCheckOut: boolean;
 }
 
-const mockGuests: Guest[] = [
-  {
-    id: "2000",
-    name: "Barbara Amoako",
-    room: "Family Bung...",
-    roomNumber: "453",
-    checkIn: "2020-08-08",
-    checkOut: "-",
-    amount: "GH₵ 100.00",
-    source: "Walk-in",
-    status: "Check in",
-    selfCheckIn: true,
-    selfCheckOut: false
-  },
-  {
-    id: "12270",
-    name: "John Smith",
-    room: "Honeymoon...",
-    roomNumber: "600",
-    checkIn: "-",
-    checkOut: "-",
-    amount: "GH₵ 100.00",
-    source: "Website",
-    status: "Awaiting confirmation",
-    selfCheckIn: false,
-    selfCheckOut: false
-  },
-  {
-    id: "12118",
-    name: "David Kemp",
-    room: "Ocean View...",
-    roomNumber: "492",
-    checkIn: "-",
-    checkOut: "-",
-    amount: "GH₵ 100.00",
-    source: "Booking",
-    status: "Confirmed",
-    selfCheckIn: false,
-    selfCheckOut: false
-  },
-  {
-    id: "14997",
-    name: "Bob Simons",
-    room: "Cityscape S...",
-    roomNumber: "647",
-    checkIn: "2020-08-08",
-    checkOut: "-",
-    amount: "GH₵ 100.00",
-    source: "Website",
-    status: "Due in",
-    selfCheckIn: true,
-    selfCheckOut: false
-  },
-  {
-    id: "14216",
-    name: "James Ruskin",
-    room: "Adjoining R...",
-    roomNumber: "447",
-    checkIn: "2025-12-12",
-    checkOut: "2025-12-12",
-    amount: "GH₵ 100.00",
-    source: "Website",
-    status: "Checked out",
-    selfCheckIn: true,
-    selfCheckOut: true
-  },
-  {
-    id: "12959",
-    name: "Joan Smith",
-    room: "Romantic Spa V...",
-    roomNumber: "583",
-    checkIn: "2021-01-01",
-    checkOut: "2020-08-08",
-    amount: "GH₵ 100.00",
-    source: "Website",
-    status: "Cancelled",
-    selfCheckIn: false,
-    selfCheckOut: false
-  },
-  {
-    id: "12960",
-    name: "Sarah Johnson",
-    room: "Ocean View Villa",
-    roomNumber: "234",
-    checkIn: "2021-01-01",
-    checkOut: "2020-08-08",
-    amount: "GH₵ 100.00",
-    source: "Airbnb",
-    status: "Check in",
-    selfCheckIn: true,
-    selfCheckOut: false
-  },
-];
 
 const getStatusVariant = (status: Guest["status"]) => {
   switch (status) {
@@ -156,6 +64,15 @@ const getStatusVariant = (status: Guest["status"]) => {
 };
 
 export default function Guests() {
+  const live = useBookings();
+  return (
+    <Pending live={live} what="guests">
+      <GuestsView mockGuests={live.data} reload={live.reload} />
+    </Pending>
+  );
+}
+
+function GuestsView({ mockGuests, reload }) {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
   const [roomType, setRoomType] = useState("all");
@@ -368,6 +285,11 @@ export default function Guests() {
                           <DropdownMenuItem className="cursor-pointer">
                             Room details
                           </DropdownMenuItem>
+                          {actionsFor(guest.status).map(({ action, label }) => (
+                            <DropdownMenuItem key={action} className="cursor-pointer" onClick={() => doBooking(guest.bookingId, action).then(reload).catch((e) => window.alert(e.message))}>
+                              {label}
+                            </DropdownMenuItem>
+                          ))}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>

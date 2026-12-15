@@ -5,10 +5,10 @@ import { AppSwitcher, Loader, rememberRoute } from "@stockly/ui";
 
 // Every app is listed for everyone until sign-in moves into the shell.
 const APPS: SuiteApp[] = [
-  { id: "stockly", name: "Stockly", description: "Inventory", href: "#/app/dashboard" },
+  { id: "frontdesk", name: "Frontdesk", description: "Reservations", href: "#/frontdesk" },
   { id: "pos", name: "POS", description: "Point of sale", href: "#/pos" },
   { id: "tickets", name: "Tickets", description: "Support tickets", href: "#/tickets/dashboard" },
-  { id: "frontdesk", name: "Frontdesk", description: "Reservations", href: "#/frontdesk" },
+  { id: "stockly", name: "Stockly", description: "Inventory", href: "#/app/dashboard" },
 ];
 
 const REMOTES = { stockly: lazy(() => import("stockly/App")), pos: lazy(() => import("pos/App")), tickets: lazy(() => import("tickets/App")), frontdesk: lazy(() => import("frontdesk/App")) };

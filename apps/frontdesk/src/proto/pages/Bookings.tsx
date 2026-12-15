@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { Pending, useBookings } from "../../data/frontdesk";
 import { toneClass } from "../lib/status-tone";
 import { useState, useMemo } from "react";
 import { useNavigate } from "../../compat/router";
@@ -35,129 +36,6 @@ interface Booking {
   status: "Awaiting confirmation" | "Confirmed" | "Due out" | "Checked out" | "Cancelled" | "Check in";
 }
 
-const mockBookings: Booking[] = [
-  {
-    id: "12270",
-    name: "John Smith",
-    room: "Honeymoon Hid...",
-    roomNumber: "-",
-    checkIn: "2020-08-08",
-    checkOut: "2020-08-08",
-    amount: "GH₵ 100.00",
-    source: "Website",
-    status: "Awaiting confirmation"
-  },
-  {
-    id: "12118",
-    name: "David Kemp",
-    room: "Ocean View Villa",
-    roomNumber: "347",
-    checkIn: "2020-08-08",
-    checkOut: "2020-08-08",
-    amount: "GH₵ 100.00",
-    source: "Booking",
-    status: "Confirmed"
-  },
-  {
-    id: "14997",
-    name: "Bob Simons",
-    room: "Cityscape Studio",
-    roomNumber: "985",
-    checkIn: "2020-08-08",
-    checkOut: "2020-08-08",
-    amount: "GH₵ 100.00",
-    source: "Website",
-    status: "Due out"
-  },
-  {
-    id: "14216",
-    name: "James Ruskin",
-    room: "Adjoining Rooms",
-    roomNumber: "756",
-    checkIn: "2025-12-12",
-    checkOut: "2025-12-12",
-    amount: "GH₵ 100.00",
-    source: "Website",
-    status: "Checked out"
-  },
-  {
-    id: "12959",
-    name: "Joan Smith",
-    room: "Romantic Spa V...",
-    roomNumber: "583",
-    checkIn: "2021-01-01",
-    checkOut: "2020-08-08",
-    amount: "GH₵ 100.00",
-    source: "Website",
-    status: "Cancelled"
-  },
-  {
-    id: "12959",
-    name: "Joan Smith",
-    room: "Romantic Spa V...",
-    roomNumber: "583",
-    checkIn: "2021-01-01",
-    checkOut: "2020-08-08",
-    amount: "GH₵ 100.00",
-    source: "Website",
-    status: "Check in"
-  },
-  {
-    id: "12959",
-    name: "Joan Smith",
-    room: "Romantic Spa V...",
-    roomNumber: "583",
-    checkIn: "2021-01-01",
-    checkOut: "2020-08-08",
-    amount: "GH₵ 100.00",
-    source: "Website",
-    status: "Check in"
-  },
-  {
-    id: "12959",
-    name: "Joan Smith",
-    room: "Romantic Spa V...",
-    roomNumber: "583",
-    checkIn: "2021-01-01",
-    checkOut: "2020-08-08",
-    amount: "GH₵ 100.00",
-    source: "Website",
-    status: "Check in"
-  },
-  {
-    id: "12959",
-    name: "Joan Smith",
-    room: "Romantic Spa V...",
-    roomNumber: "583",
-    checkIn: "2021-01-01",
-    checkOut: "2020-08-08",
-    amount: "GH₵ 100.00",
-    source: "Website",
-    status: "Check in"
-  },
-  {
-    id: "12959",
-    name: "Joan Smith",
-    room: "Romantic Spa V...",
-    roomNumber: "583",
-    checkIn: "2021-01-01",
-    checkOut: "2020-08-08",
-    amount: "GH₵ 100.00",
-    source: "Website",
-    status: "Check in"
-  },
-  {
-    id: "12959",
-    name: "Joan Smith",
-    room: "Romantic Spa V...",
-    roomNumber: "583",
-    checkIn: "2021-01-01",
-    checkOut: "2020-08-08",
-    amount: "GH₵ 100.00",
-    source: "Website",
-    status: "Check in"
-  },
-];
 
 const getStatusVariant = (status: Booking["status"]) => {
   switch (status) {
@@ -179,6 +57,15 @@ const getStatusVariant = (status: Booking["status"]) => {
 };
 
 export default function Bookings() {
+  const live = useBookings();
+  return (
+    <Pending live={live} what="bookings">
+      <BookingsView mockBookings={live.data} reload={live.reload} />
+    </Pending>
+  );
+}
+
+function BookingsView({ mockBookings, reload }) {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
   const [roomType, setRoomType] = useState("all");

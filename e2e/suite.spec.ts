@@ -75,8 +75,9 @@ test("the switcher names the workspace, tints the current app, moves by arrow ke
   await expect(panel.getByRole("link", { name: /^POS/ })).toContainText("Point of sale");
   expect((await panel.boundingBox())!.width).toBeLessThanOrEqual(300);
   await expect(panel.getByRole("link", { name: /^Stockly/ })).toBeFocused();
-  await page.keyboard.press("ArrowRight");
-  await expect(panel.getByRole("link", { name: /^POS/ })).toBeFocused();
+  // Stockly is the last tile (Frontdesk, POS, Tickets, Stockly), so back is Tickets.
+  await page.keyboard.press("ArrowLeft");
+  await expect(panel.getByRole("link", { name: /^Tickets/ })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await expect(grid).toBeFocused();

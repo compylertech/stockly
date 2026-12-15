@@ -186,7 +186,7 @@ test("an organisation with all three parts offers them from Tickets, and a perso
   await tab.goto("/#/tickets/dashboard");
   await tab.getByRole("button", { name: "Switch app" }).click();
   const apps = tab.getByRole("navigation", { name: "Apps" });
-  await expect(apps.getByRole("link")).toHaveText([/Stockly/, /POS/, /Tickets/]);
+  await expect(apps.getByRole("link")).toHaveText([/POS/, /Tickets/, /Stockly/]);
   expect((await new AxeBuilder({ page: tab }).include("nav[aria-label=Apps]").analyze()).violations).toEqual([]);
 });
 
