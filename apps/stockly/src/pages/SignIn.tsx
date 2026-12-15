@@ -133,10 +133,11 @@ function RealSignIn() {
     if (asked) setForgot(true);
   }, [asked]);
 
-  // Signed in: to the first app the organisation has and the person may use. Only Stockly itself needs its workspace opened here.
+  // Signed in here, to Stockly, if the person may use it; otherwise to the first app they may use. Only Stockly itself needs its workspace opened here.
   const enter = (known?: Me) =>
     (known ? Promise.resolve(known) : server.me().catch(() => undefined)).then((me) => {
-      const first = me ? appsFor(me)[0] : undefined;
+      const mine = me ? appsFor(me) : [];
+      const first = mine.includes("stockly") ? "stockly" : mine[0];
       if (first && first !== "stockly") return void window.location.assign("/" + landingOf(first));
       return connectServer().then((result) => {
         if (result === "open") return navigate("/app/dashboard");

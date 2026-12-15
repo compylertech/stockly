@@ -15,9 +15,11 @@ interface Stand {
   permissions?: string[];
   role?: string;
   organisations?: { code: string; name: string; template: string }[];
+  /** The parts of the suite the organisation has; left out, the role decides. */
+  modules?: string[];
 }
 
-async function standIn(page: Page, { permissions = COOK, role = "STOCKLY_KITCHEN", organisations }: Stand = {}) {
+async function standIn(page: Page, { permissions = COOK, role = "STOCKLY_KITCHEN", organisations, modules }: Stand = {}) {
   const sent: Record<string, unknown>[] = [];
   let signedIn = "";
   let onHand = 24000;
@@ -41,7 +43,7 @@ async function standIn(page: Page, { permissions = COOK, role = "STOCKLY_KITCHEN
     const path = new URL(route.request().url()).pathname.split("/").pop()!;
     const reply = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     const body = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, any>) : {};
-    const me = { userId: "u1", email: "esi@example.invalid", name: "Esi Owusu", roles: [role], permissions, departmentName: "Kitchen" };
+    const me = { userId: "u1", email: "esi@example.invalid", name: "Esi Owusu", roles: [role], permissions, departmentName: "Kitchen", ...(modules && { modules }) };
     if (path === "sign-in") {
       if (body.password !== "right") return reply(401, { code: "BAD_CREDENTIALS", message: "Wrong email or password." });
       if (list.length > 1 && !body.organisation) return reply(200, { choose: list.map(({ code, name }) => ({ code, name })) });
@@ -97,6 +99,14 @@ async function signIn(page: Page, password = "right") {
 
 const pages = (page: Page) => page.getByRole("navigation", { name: "Pages" });
 const riceRow = (page: Page) => page.getByRole("row", { name: /KIT-RICE/ });
+
+test("signing in on Stockly's own page lands in Stockly, even when the organisation has Frontdesk and the other apps", async ({ page }) => {
+  await standIn(page, { modules: ["STOCKLY", "POS", "TICKETING", "FRONTDESK"] });
+  await page.goto("/");
+  await signIn(page);
+  await expect(page.getByRole("heading", { name: /Esi$/ })).toBeVisible();
+  await expect(page).toHaveURL(/#\/app\/dashboard$/);
+});
 
 test("signs in on the first screen into the Stockly dashboard, and out again", async ({ page }) => {
   await standIn(page);
