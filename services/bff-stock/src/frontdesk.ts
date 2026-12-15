@@ -97,6 +97,60 @@ export function roomsOf(units: Json[], bookings: Json[]): FrontdeskRoom[] {
     .sort((a, b) => a.floor - b.floor || a.number.localeCompare(b.number, undefined, { numeric: true }));
 }
 
+export interface FrontdeskRoomDetail extends FrontdeskRoom {
+  code: string;
+  description: string;
+  slogan?: string;
+  /** "GH₵1,200.00 a night". */
+  rate: string;
+  maxGuests: number;
+  /** "Twin-size bed", "King-size bed x 2". */
+  bed: string;
+  /** Photos: the room's own, else its room type's. */
+  images: string[];
+  amenities: { category: string; items: string[] }[];
+  highlights: string[];
+  /** Who is in the room now, if anyone. */
+  stay?: { booking: string; name: string; email: string; phone: string; checkIn: string; checkOut: string };
+}
+
+const asList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
+
+/** One room, as its page shows it: the room itself, with the photos, amenities and rate of the room type it sits under. */
+export function roomDetail(unit: Json, type: Json | undefined, bookings: Json[]): FrontdeskRoomDetail {
+  const room = roomsOf([unit, ...(type ? [type] : [])], bookings).find((r) => r.id === String(unit.id));
+  if (!room) throw new Error("that is not a room");
+  const kind = type?.unitType === "ROOM_TYPE" ? type : undefined;
+  const attributes: Json = { ...(kind?.attributes ?? {}), ...(unit.attributes ?? {}) };
+  const own = (unit.images ?? []).map((i: Json) => i.url).filter(Boolean);
+  const shared = (kind?.images ?? []).map((i: Json) => i.url).filter(Boolean);
+  const beds = Object.entries({ ...(kind?.bedConfiguration ?? {}), ...(unit.bedConfiguration ?? {}) }).map(([name, n]) => (Number(n) > 1 ? `${name} bed x ${n}` : `${name} bed`));
+  const stayed = bookings.find((b) => b.status === "CHECKED_IN" && (b.units ?? []).some((u: Json) => String(u.unitId) === String(unit.id)));
+  const primary = (stayed?.guests ?? []).find((g: Json) => g.primaryGuest) ?? (stayed?.guests ?? [])[0];
+  return {
+    ...room,
+    code: unit.code ?? "",
+    description: unit.description ?? kind?.description ?? "",
+    ...(attributes.slogan && { slogan: String(attributes.slogan) }),
+    rate: `${money(unit.currency ?? kind?.currency, unit.basePrice ?? kind?.basePrice)} a night`,
+    maxGuests: unit.maxGuests ?? kind?.maxGuests ?? 0,
+    bed: beds.join(", "),
+    images: own.length ? own : shared,
+    amenities: (Array.isArray(attributes.amenities) ? attributes.amenities : []).map((g: Json) => ({ category: String(g.category ?? ""), items: asList(g.items) })).filter((g: Json) => g.items.length),
+    highlights: asList(attributes.highlights),
+    ...(stayed && {
+      stay: {
+        booking: stayed.bookingNumber ?? String(stayed.id),
+        name: stayed.guestName ?? primary?.fullName ?? "Guest",
+        email: stayed.guestEmail ?? primary?.email ?? "",
+        phone: stayed.guestPhone ?? primary?.phone ?? "",
+        checkIn: stayed.checkInDate ? long(stayed.checkInDate) : "",
+        checkOut: stayed.checkOutDate ? long(stayed.checkOutDate) : "",
+      },
+    }),
+  };
+}
+
 export function bookingRows(bookings: Json[], today = day(new Date())): FrontdeskBooking[] {
   return bookings.map((b): FrontdeskBooking => {
     const unit = (b.units ?? [])[0];
@@ -158,6 +212,14 @@ export function frontdeskRoutes({ asUser, body, requireOwnPage, refuse }: Frontd
       const id = await property(req, res);
       const [units, bookings] = await Promise.all([asUser(req, res, `/api/v1/property-units/by-property/${id}`), bookingsOf(req, res, id)]);
       return roomsOf(units ?? [], bookings);
+    },
+    "GET /api/bff/frontdesk/room-detail": async (req: IncomingMessage, res: ServerResponse) => {
+      const id = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("id") ?? "";
+      if (!UUID.test(id)) throw bad();
+      const unit = await asUser(req, res, `/api/v1/property-units/${id}`);
+      if (!unit || GROUPS.has(unit.unitType)) throw refuse(404, "NOT_FOUND", "That room doesn't exist.");
+      const [type, bookings] = await Promise.all([unit.parentUnitId ? asUser(req, res, `/api/v1/property-units/${unit.parentUnitId}`) : undefined, bookingsOf(req, res, String(unit.propertyId))]);
+      return roomDetail(unit, type, bookings);
     },
     "GET /api/bff/frontdesk/bookings": async (req: IncomingMessage, res: ServerResponse) => bookingRows(await bookingsOf(req, res, await property(req, res))),
     "POST /api/bff/frontdesk/booking": async (req: IncomingMessage, res: ServerResponse) => {

@@ -27,6 +27,20 @@ export interface BookingRow {
   selfCheckOut: boolean;
 }
 
+export interface RoomDetail extends Room {
+  code: string;
+  description: string;
+  slogan?: string;
+  rate: string;
+  maxGuests: number;
+  bed: string;
+  housekeeping?: "CLEAN" | "DIRTY" | "CLEANING" | "INSPECTED";
+  images: string[];
+  amenities: { category: string; items: string[] }[];
+  highlights: string[];
+  stay?: { booking: string; name: string; email: string; phone: string; checkIn: string; checkOut: string };
+}
+
 async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
@@ -47,15 +61,15 @@ export interface Live<T> {
   reload: () => void;
 }
 
-function useList<T>(path: string | null): Live<T> {
+function useList<T>(path: string | null, one = false): Live<T> {
   const [state, setState] = useState<{ data: T[]; loading: boolean; error: string | null }>({ data: [], loading: true, error: null });
   const [round, setRound] = useState(0);
   useEffect(() => {
     if (path === null) return;
     setState((s) => ({ ...s, loading: true }));
     let current = true;
-    call<T[]>("GET", path)
-      .then((data) => current && setState({ data, loading: false, error: null }))
+    call<T[] | T>("GET", path)
+      .then((data) => current && setState({ data: (one ? [data] : data) as T[], loading: false, error: null }))
       .catch((e: Error) => current && setState((s) => ({ ...s, loading: false, error: e.message })));
     return () => {
       current = false;
@@ -126,6 +140,11 @@ function useForProperty<T>(path: string): Live<T> {
   const { current, ready } = useProperty();
   return useList<T>(ready ? `${path}${current ? `?property=${current.id}` : ""}` : null);
 }
+
+/** One room, with what its page shows; `data` holds it as the only row. */
+export const useRoomDetail = (id: string | undefined) => useList<RoomDetail>(id ? `room-detail?id=${encodeURIComponent(id)}` : null, true);
+export const setRoomStatus = (id: string, status: "AVAILABLE" | "MAINTENANCE") => call<{ ok: true }>("POST", "room", { id, status });
+export const setHousekeeping = (id: string, status: "CLEANING" | "CLEAN" | "INSPECTED") => call<{ ok: true }>("POST", "housekeeping", { id, status });
 
 export const useRooms = () => useForProperty<Room>("rooms");
 export const useBookings = () => useForProperty<BookingRow>("bookings");

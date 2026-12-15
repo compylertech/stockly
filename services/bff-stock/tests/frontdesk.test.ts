@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { bookingRows, chooseProperty, propertiesOf, roomsOf } from "../src/frontdesk.ts";
+import { bookingRows, chooseProperty, propertiesOf, roomDetail, roomsOf } from "../src/frontdesk.ts";
 
 const unit = (over: object = {}) => ({ id: "u1", name: "Suite 101", code: "101", unitType: "ROOM", floorNumber: 1, status: "AVAILABLE", active: true, ...over });
 const booking = (over: object = {}) => ({ id: "b1", bookingNumber: "12270", guestName: "John Smith", checkInDate: "2025-06-10", checkOutDate: "2025-06-12", currency: "GHS", totalAmount: 1234.5, source: "WEBSITE", status: "CONFIRMED", units: [{ unitId: "u1", unitName: "Luxury suite", unitCode: "101" }], ...over });
@@ -131,4 +131,17 @@ test("rooms and bookings are read from the property asked for, and a property th
   expect(rooms).toHaveLength(1);
   expect(asked.calls.map((c) => c.path)).not.toContain("/api/v1/properties?size=50");
   await expect(desk({}).routes["GET /api/bff/frontdesk/rooms"]({ url: "/api/bff/frontdesk/rooms?property=../x" } as never, {} as never)).rejects.toMatchObject({ status: 400 });
+});
+
+test("a room's page takes its photos, amenities and rate from its room type, and names who is in it", () => {
+  const type = unit({ id: "t", unitType: "ROOM_TYPE", name: "Studio Suites", basePrice: 1200, currency: "GHS", bedConfiguration: { "Twin-size": 1 }, images: [{ url: "https://x/1.jpg" }, { url: "https://x/2.jpg" }], attributes: { slogan: "Smart", amenities: [{ category: "Bathroom", items: ["Walk-in shower"] }, { category: "Empty", items: [] }], highlights: ["Full-glass wall"] } });
+  const room = unit({ id: "r", name: "Chara I", parentUnitId: "t", maxGuests: 2 });
+  const stay = booking({ id: "b", status: "CHECKED_IN", units: [{ unitId: "r" }], guests: [{ primaryGuest: true, fullName: "Ama Mensah", email: "ama@x.com", phone: "024" }], guestName: undefined });
+  const detail = roomDetail(room, type, [stay]);
+  expect(detail).toMatchObject({ number: "Chara I", type: "Studio Suites", status: "occupied", rate: "GH₵1,200.00 a night", bed: "Twin-size bed", maxGuests: 2, slogan: "Smart", highlights: ["Full-glass wall"] });
+  expect(detail.images).toEqual(["https://x/1.jpg", "https://x/2.jpg"]);
+  expect(detail.amenities).toEqual([{ category: "Bathroom", items: ["Walk-in shower"] }]);
+  expect(detail.stay).toMatchObject({ name: "Ama Mensah", email: "ama@x.com", phone: "024" });
+  expect(roomDetail(room, type, []).stay).toBeUndefined();
+  expect(roomDetail(unit({ id: "r2", images: [{ url: "own.jpg" }] }), undefined, []).images).toEqual(["own.jpg"]);
 });
