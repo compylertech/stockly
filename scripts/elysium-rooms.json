@@ -5,7 +5,7 @@
     "tier": "Chara I & Chara II",
     "price": 1200,
     "bed": "Twin-size",
-    "maxGuests": 1,
+    "maxGuests": 2,
     "slogan": "A smart, cheerful space for one or two",
     "description": "A smart, cheerful space for one or two. This room has everything you need in one clever layout. It’s easy, comfortable, and has a happy, bright feel. It’s the ideal choice for a simple, stylish, and hassle-free stay.",
     "amenities": [
@@ -55,6 +55,15 @@
       "Twin-size bed with entrance view through full-glass wall",
       "Smart TV with international satellite & streaming",
       "Bespoke artwork and curated lounge space"
+    ],
+    "pmsRoomTypeId": "5895900000000000001",
+    "images": [
+      "https://elysiumsuites.com/assets/ADDO9950-C5BYnqMl.jpg",
+      "https://elysiumsuites.com/assets/ADDO9942-O-ZOg3RF.jpg",
+      "https://elysiumsuites.com/assets/ADDO9946-Cqaqll0o.jpg",
+      "https://elysiumsuites.com/assets/sink-sZtvMA4x.png",
+      "https://elysiumsuites.com/assets/bath-B26JjK1A.png",
+      "https://elysiumsuites.com/assets/bathCare-D0GRZkN2.png"
     ]
   },
   {
@@ -117,6 +126,13 @@
       "King-size bed in a charming bedroom",
       "Living area with Smart TV and dining space",
       "Microwave for light snacks (no full kitchenette)"
+    ],
+    "pmsRoomTypeId": "5895900000000000002",
+    "images": [
+      "https://elysiumsuites.com/assets/singleRoom-DU73SDIW.png",
+      "https://elysiumsuites.com/assets/sink-sZtvMA4x.png",
+      "https://elysiumsuites.com/assets/bath-B26JjK1A.png",
+      "https://elysiumsuites.com/assets/bathCare-D0GRZkN2.png"
     ]
   },
   {
@@ -178,6 +194,16 @@
       "Art-filled living space with vibrant colours",
       "Dedicated work desk with hill views",
       "No TV in bedroom for digital detox"
+    ],
+    "pmsRoomTypeId": "5895900000000000003",
+    "images": [
+      "https://elysiumsuites.com/assets/ADDO9965-xelJ4m8d.jpg",
+      "https://elysiumsuites.com/assets/ADDO9964-Cn1V5vE8.jpg",
+      "https://elysiumsuites.com/assets/ADDO9968-m5JGG2MT.jpg",
+      "https://elysiumsuites.com/assets/ADDO9970-CKxDdlbN.jpg",
+      "https://elysiumsuites.com/assets/ADDO9971-CPDapfvg.jpg",
+      "https://elysiumsuites.com/assets/ADDO9972-C1FgI5Gu.jpg",
+      "https://elysiumsuites.com/assets/ADDO9974-BmOoR1k9.jpg"
     ]
   },
   {
@@ -244,6 +270,19 @@
       "Private balcony with panoramic hill views",
       "Fully-equipped kitchenette for extended stays",
       "Exclusive Executive Lounge access with a complimentary dinner for two"
+    ],
+    "pmsRoomTypeId": "5895900000000000004",
+    "images": [
+      "https://elysiumsuites.com/assets/ADDO9839-BzW-QznH.jpg",
+      "https://elysiumsuites.com/assets/ADDO9849-B_5AOmKL.jpg",
+      "https://elysiumsuites.com/assets/ADDO9850-C4Ob6E_E.jpg",
+      "https://elysiumsuites.com/assets/ADDO9852-BVdJBcVk.jpg",
+      "https://elysiumsuites.com/assets/ADDO9843-VURBR4qD.jpg",
+      "https://elysiumsuites.com/assets/ADDO9846-DrT7yXTL.jpg",
+      "https://elysiumsuites.com/assets/ADDO9808-DZO8Ak7o.jpg",
+      "https://elysiumsuites.com/assets/ADDO9810-DnQiOITR.jpg",
+      "https://elysiumsuites.com/assets/ADDO9862-B085unsf.jpg",
+      "https://elysiumsuites.com/assets/ADDO9864-BOYvZnmT.jpg"
     ]
   },
   {
@@ -308,6 +347,17 @@
       "Expansive living and dining area",
       "Fully-equipped kitchenette",
       "Exclusive Executive Lounge access with a complimentary dinner for four"
+    ],
+    "pmsRoomTypeId": "5895900000000000005",
+    "images": [
+      "https://elysiumsuites.com/assets/ADDO9904-DABEuiAm.jpg",
+      "https://elysiumsuites.com/assets/ADDO9909-BsQNzEbH.jpg",
+      "https://elysiumsuites.com/assets/ADDO9913-BgEJOAsy.jpg",
+      "https://elysiumsuites.com/assets/ADDO9938-zkWwxidV.jpg",
+      "https://elysiumsuites.com/assets/ADDO9932-DQ4SgOao.jpg",
+      "https://elysiumsuites.com/assets/ADDO9915-Ba512TWp.jpg",
+      "https://elysiumsuites.com/assets/ADDO9924-Dk1YtjSD.jpg",
+      "https://elysiumsuites.com/assets/ADDO9918-DT-_7g04.jpg"
     ]
   },
   {
@@ -369,6 +419,10 @@
       "Largest suite with premium furnishings",
       "Direct access adjacency to rooftop amenities",
       "Panoramic hill views from multiple rooms"
+    ],
+    "pmsRoomTypeId": "5895900000000000006",
+    "images": [
+      "https://elysiumsuites.com/assets/presidentialSuite-BP1yZ3K8.jpg"
     ]
   }
 ]

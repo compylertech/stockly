@@ -65,7 +65,7 @@ const login = await call("POST", "/api/v1/auth/login", { body: { email: EMAIL, p
 const token = login.data?.accessToken;
 if (!token) throw new Error("Sign-in did not give a token.");
 
-let property = (await call("GET", "/api/v1/properties/by-code/" + PROPERTY.code, { token, allow: [404] })).data;
+let property = (await call("GET", "/api/v1/properties/by-code/" + PROPERTY.code, { token, allow: [400, 404] })).data;
 if (!property?.id) {
   property = (await call("POST", "/api/v1/properties", { token, body: PROPERTY })).data;
   console.log("created property", property.id);
@@ -96,5 +96,31 @@ for (const type of ROOM_TYPES) {
     attributes: { tier: type.tier, slogan: type.slogan, amenities: type.amenities, highlights: type.highlights, source: "https://elysiumsuites.com/rooms-and-suites" },
   });
   for (const name of roomsOf(type)) await make({ code: slug(name), name, unitType: kind.unitType, parentUnitId: parent.id, bookable: true, sortOrder: ++sort, ...shared });
+}
+
+// What may have changed since a unit was created: how many it sleeps, the booking engine's id for the type, and its photos.
+const link = (type) => `https://live.ipms247.com/booking/roomwisedata.php?hid=elysiumsuitesapartments&IsLayout=1&roomtypeunkid=${type.pmsRoomTypeId}&selectedLang=-en-English`;
+for (const type of ROOM_TYPES) {
+  const parent = have.get(type.code);
+  const current = (await call("GET", "/api/v1/property-units/" + parent.id, { token })).data;
+  const attributes = { ...(current.attributes ?? {}), pmsRoomTypeId: type.pmsRoomTypeId, bookingLink: link(type) };
+  const photos = current.images ?? [];
+  let primaryImageId;
+  if (!photos.length && type.images?.length) {
+    for (const [i, url] of type.images.entries()) {
+      const form = new URLSearchParams({ url, displayName: `${type.name} ${i + 1}`, referenceType: "PROPERTY_UNIT", referenceId: parent.id });
+      const up = (await call("POST", "/api/v1/media/upload/url?" + form, { token })).data;
+      if (i === 0) primaryImageId = up?.id ?? up?.media?.id;
+    }
+    console.log("uploaded", type.images.length, "photos for", type.code);
+  }
+  await call("PUT", "/api/v1/property-units/" + parent.id, { token, body: { maxGuests: type.maxGuests, attributes, ...(primaryImageId && { primaryImageId }) } });
+  for (const name of roomsOf(type)) {
+    const room = have.get(slug(name));
+    if (room && room.maxGuests !== type.maxGuests) {
+      await call("PUT", "/api/v1/property-units/" + room.id, { token, body: { maxGuests: type.maxGuests } });
+      console.log("updated guests for", room.code, "->", type.maxGuests);
+    }
+  }
 }
 console.log("done");
