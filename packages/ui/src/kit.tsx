@@ -65,8 +65,8 @@ export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
 export function Pill({ tone, children, dot = true }: { tone: Tone; children: ReactNode; dot?: boolean }) {
   return (
     <span
-      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium"
-      style={{ background: `var(--pill-${tone}-bg)`, color: `var(--pill-${tone}-fg)` }}
+      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium"
+      style={{ background: `var(--pill-${tone}-bg)`, color: `var(--pill-${tone}-fg)`, borderColor: `color-mix(in srgb, var(--pill-${tone}-fg) 22%, transparent)` }}
     >
       {dot && <span className="h-1.5 w-1.5 rounded-full bg-current" />}
       {children}
@@ -75,11 +75,11 @@ export function Pill({ tone, children, dot = true }: { tone: Tone; children: Rea
 }
 
 const BUTTON_VARIANTS = {
-  primary: "bg-primary text-primary-foreground hover:bg-primary-ink",
+  primary: "bg-primary text-primary-foreground hover:bg-primary/90",
   success: "bg-success text-white hover:bg-success/90",
   danger: "bg-danger text-white hover:bg-[#B42318]",
-  outline: "border border-border bg-white text-secondary-foreground hover:bg-secondary",
-  ghost: "text-muted-foreground hover:bg-primary hover:text-primary-foreground",
+  outline: "border border-border bg-white text-foreground hover:bg-secondary",
+  ghost: "text-muted-foreground hover:bg-secondary hover:text-foreground",
 };
 
 export function Button({
@@ -95,7 +95,8 @@ export function Button({
       type={type}
       className={cx(
         "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-        size === "md" ? "h-10 px-4 text-sm" : "h-8 px-3 text-xs",
+        "outline-none focus-visible:ring-[3px] focus-visible:ring-primary/30",
+        size === "md" ? "h-9 px-4 text-sm" : "h-8 px-3 text-xs",
         BUTTON_VARIANTS[variant],
         className,
       )}
@@ -129,7 +130,7 @@ export function Field({
 }
 
 const CONTROL =
-  "h-10 w-full rounded-md border border-border bg-white px-3 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none disabled:bg-secondary disabled:text-muted-foreground";
+  "h-9 w-full rounded-md border border-border bg-input-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-[3px] focus:ring-primary/20 focus:outline-none disabled:opacity-50";
 
 export const Input = ({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) => <input {...props} className={cx(CONTROL, className)} />;
 
@@ -224,13 +225,13 @@ function DialogPanel({
         aria-modal="true"
         aria-label={title}
         className={cx(
-          "max-h-[92vh] w-full overflow-y-auto rounded-t-2xl border border-border bg-white p-6 sm:rounded-2xl",
+          "max-h-[92vh] w-full overflow-y-auto rounded-t-xl border border-border bg-white p-6 shadow-lg sm:rounded-lg",
           wide === "xl" ? "sm:max-w-3xl" : wide ? "sm:max-w-2xl" : "sm:max-w-lg",
         )}
       >
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
-            <h2 className="font-display text-xl leading-tight text-foreground">{title}</h2>
+            <h2 className="font-display text-lg leading-tight text-foreground">{title}</h2>
             {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
           </div>
           <button type="button" aria-label="Close" onClick={onClose} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
@@ -264,7 +265,7 @@ export function Section({
     <section className={cx("card-elevated", pad ? "p-6" : "pt-6", className)}>
       <header className={cx("flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4", !pad && "px-6")}>
         <div className="min-w-0">
-          <h2 className="font-display text-2xl leading-none text-foreground">{title}</h2>
+          <h2 className="font-display text-lg leading-none text-foreground">{title}</h2>
           {sub && <p className="mt-1.5 text-xs text-muted-foreground">{sub}</p>}
         </div>
         {action}
@@ -278,7 +279,7 @@ export function StatCard({ label, value, sub, tone }: { label: string; value: Re
   return (
     <div className="card-elevated-sm p-5">
       <div className="eyebrow">{label}</div>
-      <div className="mt-3 font-display text-3xl leading-none" style={tone && { color: `var(--pill-${tone}-fg)` }}>
+      <div className="mt-3 font-display text-2xl leading-none" style={tone && { color: `var(--pill-${tone}-fg)` }}>
         {value}
       </div>
       {sub && <div className="mt-2 text-xs text-muted-foreground">{sub}</div>}
@@ -332,7 +333,7 @@ export function Tabs<K extends string>({ value, onChange, items }: { value: K; o
           onClick={() => onChange(key)}
           className={cx(
             "-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-sm transition-colors",
-            value === key ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+            value === key ? "border-primary font-medium text-primary" : "border-transparent text-muted-foreground hover:text-foreground",
           )}
         >
           {label}
@@ -349,7 +350,7 @@ export function Th({ children, right, className }: { children?: ReactNode; right
   return (
     <th
       className={cx(
-        "whitespace-nowrap px-4 py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground",
+        "whitespace-nowrap px-4 py-3 text-sm font-normal text-foreground",
         right ? "text-right" : "text-left",
         className,
       )}
@@ -416,7 +417,7 @@ export function Pager({
           <select
             value={per}
             onChange={(e) => onPer(Number(e.target.value))}
-            className="h-8 rounded-md border border-border bg-white px-2 text-xs text-foreground"
+            className="h-8 rounded-md border border-border bg-input-background px-2 text-xs text-foreground"
           >
             {[5, 10, 25, 50].map((n) => (
               <option key={n}>{n}</option>

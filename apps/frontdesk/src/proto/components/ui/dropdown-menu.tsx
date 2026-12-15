@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { useAppRoot } from "../../../compat/portal";
 "use client";
 
 import * as React from "react";
@@ -38,7 +39,7 @@ function DropdownMenuContent({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   return (
-    <DropdownMenuPrimitive.Portal>
+    <DropdownMenuPrimitive.Portal container={useAppRoot()}>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}

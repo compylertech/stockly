@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { useAppRoot } from "../../../compat/portal";
 "use client";
 
 import * as React from "react";
@@ -42,7 +43,7 @@ function TooltipContent({
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={useAppRoot()}>
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         sideOffset={sideOffset}

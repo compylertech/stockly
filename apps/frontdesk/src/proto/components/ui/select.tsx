@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { useAppRoot } from "../../../compat/portal";
 "use client";
 
 import * as React from "react";
@@ -62,7 +63,7 @@ function SelectContent({
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
   return (
-    <SelectPrimitive.Portal>
+    <SelectPrimitive.Portal container={useAppRoot()}>
       <SelectPrimitive.Content
         data-slot="select-content"
         className={cn(

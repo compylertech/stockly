@@ -57,6 +57,19 @@ test("each screen of the sidebar opens, and a booking and a guest open from thei
   await expect(tab).toHaveURL(/#\/frontdesk\/guest\//);
 });
 
+test("the user menu and a select are drawn inside the app, with its styles", async ({ page: tab }, info) => {
+  await serve(tab);
+  await tab.goto("/#/frontdesk/guests");
+  await tab.getByRole("button", { name: /Esi Owusu/ }).click();
+  const logout = tab.getByRole("menuitem", { name: "Logout" });
+  await expect(logout).toBeVisible();
+  expect(await logout.evaluate((el) => ({ inRoot: !!el.closest('[data-app="frontdesk"]'), height: el.getBoundingClientRect().height }))).toMatchObject({ inRoot: true });
+  expect((await logout.boundingBox())!.height).toBeLessThan(50);
+  await tab.screenshot({ path: info.outputPath("menu.png") });
+  await tab.keyboard.press("Escape");
+  await side(tab).screenshot({ path: info.outputPath("sidebar.png") });
+});
+
 test("Add New Booking opens the booking form", async ({ page: tab }) => {
   await serve(tab);
   await tab.goto("/#/frontdesk");

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { useAppRoot } from "../../../compat/portal";
 "use client";
 
 import * as React from "react";
@@ -25,7 +26,7 @@ function PopoverContent({
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={useAppRoot()}>
       <PopoverPrimitive.Content
         data-slot="popover-content"
         align={align}

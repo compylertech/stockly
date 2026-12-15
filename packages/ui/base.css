@@ -29,6 +29,7 @@
   --chart-2: #e0621f;
   --chart-3: #6a4ce2;
   --chart-4: #d28e05;
+  --input-background: #f3f3f5;
   --radius: 0.5rem;
 }
 
@@ -43,13 +44,15 @@
   --color-primary-ink: var(--primary-ink);
   --color-primary-soft: var(--primary-soft);
   --color-primary-foreground: var(--primary-foreground);
+  --color-input-background: var(--input-background);
   --color-accent: var(--accent);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-success: var(--success);
   --color-danger: var(--danger);
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  /* The suite's type is the system's, as Frontdesk's design has it; headings are the same face at medium weight. */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 @layer base {
@@ -62,7 +65,6 @@
     background: var(--background);
     color: var(--foreground);
     font-size: 14px;
-    font-feature-settings: "cv11", "ss01", "ss03";
     -webkit-font-smoothing: antialiased;
   }
   button:not(:disabled),
@@ -80,7 +82,7 @@
   .card-elevated {
     background: var(--card);
     border: 1px solid var(--border);
-    border-radius: 16px;
+    border-radius: 12px;
   }
   .card-elevated-sm {
     background: var(--card);
@@ -88,10 +90,10 @@
     border-radius: 12px;
   }
   .eyebrow {
-    font-size: 11px;
-    font-weight: 500;
+    font-size: 12px;
+    font-weight: 400;
     text-transform: uppercase;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.04em;
     color: var(--muted-foreground);
   }
 }
@@ -104,6 +106,6 @@
 
 @utility font-display {
   font-family: var(--font-display);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-weight: 500;
+  letter-spacing: 0;
 }

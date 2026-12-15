@@ -94,6 +94,11 @@ edit("AppLayout.tsx", (t) => {
   return t.replace(/"Welcome Pearl! 👋"/g, "`Welcome ${who.firstName}! 👋`");
 });
 
+// Menus, selects and popovers are drawn inside the app's root (see compat/portal.ts), where the app's styles are.
+for (const rel of ["dropdown-menu", "popover", "tooltip", "select"].map((n) => `components/ui/${n}.tsx`)) {
+  edit(rel, (t) => `import { useAppRoot } from "../../../compat/portal";\n` + t.replace(/<(\w+Primitive)\.Portal>/g, "<$1.Portal container={useAppRoot()}>"));
+}
+
 console.log(`${files.size} source files, ${assets.size} images -> ${relative(process.cwd(), OUT)}`);
 console.log("packages:", [...new Set([...files].flatMap((f) => [...readFileSync(f, "utf8").matchAll(/from\s+["']((?:@[\w-]+\/)?[\w.-]+)(?:@[\d.]+)?["']/g)].map((m) => m[1])))].sort().join(" "));
 void readdirSync;
