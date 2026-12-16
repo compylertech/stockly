@@ -226,7 +226,7 @@ function BookingsView({ mockBookings, reload }) {
                     </TableCell>
                     <TableCell 
                       className="py-4 text-brand cursor-pointer hover:underline"
-                      onClick={() => navigate(`/booking/${booking.id}`)}
+                      onClick={() => navigate(`/booking/${booking.bookingId}`)}
                     >
                       {booking.id}
                     </TableCell>

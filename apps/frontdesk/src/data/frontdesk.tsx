@@ -191,6 +191,28 @@ export async function addRoomTypePhoto(id: string, file: File): Promise<void> {
 }
 export const setHousekeeping = (id: string, status: "CLEANING" | "CLEAN" | "INSPECTED") => call<{ ok: true }>("POST", "housekeeping", { id, status });
 
+export interface BookingDetail {
+  id: string;
+  number: string;
+  confirmationCode: string;
+  status: BookingRow["status"];
+  guest: { firstName: string; lastName: string; email: string; phone: string };
+  checkIn: string;
+  checkOut: string;
+  nights: number;
+  adults: number;
+  children: number;
+  source: string;
+  specialRequests: string;
+  internalNotes: string;
+  cancellationPolicy: string;
+  payment: { status: string; lines: { label: string; amount: string }[]; total: string; paid: string; balance: string; owing: boolean };
+  stays: { room: string; roomType: string; dates: string; nights: number; adults: number; children: number; rate: string; status: string }[];
+}
+
+/** One booking, with what its page shows; `data` holds it as the only row. */
+export const useBookingDetail = (id: string | undefined) => useList<BookingDetail>(id ? `booking-detail?id=${encodeURIComponent(id)}` : null, true);
+
 export interface BookingOptionKind {
   id: string;
   name: string;

@@ -36,6 +36,10 @@ A main app (own branded sign-in and recovery page) for the hotel's front desk, f
     confirms it. A guest who is not in the system is added through project-x `POST /api/v1/bookings/guests` (new; `BOOKING_WRITE`): a user with the client role (`CRM_CLIENT_USER`) and **no credentials**, so nothing is
     sent and they cannot sign in (the normal users API would email them an invitation). **Left out of the form until something keeps them:** the prototype's extras (booking add-ons exist in the core API), payment method
     and coupon code. **Not done yet:** the guest's address, children and infants, and a way to take a deposit.
+  * **Booking Details** (live, 2026-12-16; `GET frontdesk/booking-detail?id=<booking id>`): the guest, dates, payment summary (rows of zero are left out) and a stay in each room with its room type. The Bookings list now
+    links by the booking's id, not its number. Change Status offers what the Bookings screen does (confirm, check in, check out, no-show). **Not done:** Cancel booking (the core API's cancellation takes a reason, who cancelled,
+    fees and a refund, and can tell the guest: those need deciding), and the prototype's "More Actions" (re-assign room, send reminder, send receipt), which are left out until they do something.
+  * **Gotcha:** the prototype's `Button` does not pass its ref on, so `<DropdownMenuTrigger asChild><Button/>` opens its menu off the top of the page. Use a plain trigger (as the room and booking pages do) or a `<button>`.
   * **Deferred (owner, 2026-12-16): bringing over more prototype screens** (Housekeeping, Tasks & Maintenance, Staff, Attendance, Shift Scheduling, Channels, Reviews, Inventory Management, POS Terminal).
     Not started. Connecting the screens already brought over (Add New Booking, Booking and Guest details, Front Desk calendar, Room Assignments, Add Room, dashboard) is the work that stays open.
 * **Module**: `FRONTDESK` (platform `V8` adds it to Elysium's list). An organisation that has it offers Frontdesk to everyone in it.

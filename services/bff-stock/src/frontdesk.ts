@@ -390,6 +390,91 @@ export function bookingPayload(booking: NewBooking, units: Json[], propertyId: s
   };
 }
 
+const PAYMENT_STATUSES: Record<string, string> = { PENDING: "Not paid", PARTIAL: "Part paid", PAID: "Paid", REFUND_PENDING: "Refund pending", PARTIALLY_REFUNDED: "Part refunded", REFUNDED: "Refunded", FAILED: "Payment failed", CANCELLED: "Payment cancelled" };
+const dayRange = (from?: string, to?: string) => (from && to ? `${long(from)} - ${long(to)}` : "");
+
+export interface FrontdeskBookingDetail {
+  /** The core API's id, for actions. */
+  id: string;
+  number: string;
+  confirmationCode: string;
+  status: FrontdeskBooking["status"];
+  guest: { firstName: string; lastName: string; email: string; phone: string };
+  checkIn: string;
+  checkOut: string;
+  nights: number;
+  adults: number;
+  children: number;
+  source: string;
+  specialRequests: string;
+  internalNotes: string;
+  cancellationPolicy: string;
+  payment: { status: string; lines: { label: string; amount: string }[]; total: string; paid: string; balance: string; owing: boolean };
+  stays: { room: string; roomType: string; dates: string; nights: number; adults: number; children: number; rate: string; status: string }[];
+}
+
+/** One booking, as its page shows it: the guest, the dates, what is owed and paid, and a stay in each room with the type of room. */
+export function bookingDetail(booking: Json, guests: Json[], stays: Json[], propertyUnits: Json[]): FrontdeskBookingDetail {
+  const currency = booking.currency;
+  const amount = (value: unknown) => money(currency, Number(value ?? 0));
+  const primary = guests.find((g) => g.primaryGuest) ?? guests[0];
+  const [first = "", ...rest] = String(booking.guestName ?? "").split(" ");
+  const typeOf = (unitId: unknown) => {
+    const unit = propertyUnits.find((u) => String(u.id) === String(unitId));
+    const kind = propertyUnits.find((k) => String(k.id) === String(unit?.parentUnitId));
+    return kind?.unitType === "ROOM_TYPE" ? String(kind.name) : "";
+  };
+  // Only what applies is listed: a booking with no fees or discount does not show rows of zero.
+  const optional = (label: string, value: unknown) => (Number(value ?? 0) > 0 ? [{ label, amount: amount(value) }] : []);
+  const [row] = bookingRows([booking]);
+  return {
+    id: String(booking.id),
+    number: String(booking.bookingNumber ?? booking.id),
+    confirmationCode: String(booking.confirmationCode ?? ""),
+    status: row.status,
+    guest: {
+      firstName: primary?.firstName ?? first,
+      lastName: primary?.lastName ?? rest.join(" "),
+      email: primary?.email ?? booking.guestEmail ?? "",
+      phone: primary?.phone ?? "",
+    },
+    checkIn: booking.checkInDate ? long(booking.checkInDate) : "",
+    checkOut: booking.checkOutDate ? long(booking.checkOutDate) : "",
+    nights: Number(booking.nights ?? 0),
+    adults: Number(booking.adults ?? 0),
+    children: Number(booking.children ?? 0),
+    source: row.source,
+    specialRequests: booking.specialRequests ?? "",
+    internalNotes: booking.internalNotes ?? "",
+    cancellationPolicy: booking.cancellationPolicy ?? "",
+    payment: {
+      status: PAYMENT_STATUSES[String(booking.paymentStatus)] ?? "",
+      lines: [
+        { label: `Rooms (${Number(booking.nights ?? 0)} night${Number(booking.nights ?? 0) === 1 ? "" : "s"})`, amount: amount(booking.basePrice) },
+        ...optional("Add-ons", booking.addOnsTotal),
+        ...optional("Cleaning fee", booking.cleaningFee),
+        ...optional("Service fee", booking.serviceFee),
+        ...optional("Taxes", booking.taxAmount),
+        ...(Number(booking.discountAmount ?? 0) > 0 ? [{ label: booking.discountCode ? `Discount (${booking.discountCode})` : "Discount", amount: "-" + amount(booking.discountAmount) }] : []),
+      ],
+      total: amount(booking.totalAmount),
+      paid: amount(booking.amountPaid),
+      balance: amount(booking.balanceDue ?? Number(booking.totalAmount ?? 0) - Number(booking.amountPaid ?? 0)),
+      owing: Number(booking.balanceDue ?? 0) > 0,
+    },
+    stays: stays.map((u) => ({
+      room: String(u.unitName ?? u.unitCode ?? ""),
+      roomType: typeOf(u.unitId),
+      dates: dayRange(u.checkInDate, u.checkOutDate),
+      nights: Number(u.nights ?? 0),
+      adults: Number(u.adults ?? 0),
+      children: Number(u.children ?? 0),
+      rate: u.ratePerNight != null ? `${money(u.currency ?? currency, Number(u.ratePerNight))} a night` : "",
+      status: words(String(u.status ?? "")),
+    })),
+  };
+}
+
 export function bookingRows(bookings: Json[], today = day(new Date())): FrontdeskBooking[] {
   return bookings.map((b): FrontdeskBooking => {
     const unit = (b.units ?? [])[0];
@@ -556,6 +641,18 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (kind.primaryImageId === photo) await asUser(req, res, `/api/v1/property-units/${id}`, { primaryImageId: rest[0].id }, "PUT");
       await asUser(req, res, `/api/v1/media/${photo}`, {}, "DELETE");
       return { ok: true };
+    },
+    "GET /api/bff/frontdesk/booking-detail": async (req: IncomingMessage, res: ServerResponse) => {
+      const id = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("id") ?? "";
+      if (!UUID.test(id)) throw bad();
+      const booking = await asUser(req, res, `/api/v1/bookings/${id}`);
+      if (!booking) throw refuse(404, "NOT_FOUND", "That booking doesn't exist.");
+      const [guests, stays, units] = await Promise.all([
+        asUser(req, res, `/api/v1/bookings/${id}/guests`),
+        asUser(req, res, `/api/v1/bookings/${id}/units`),
+        asUser(req, res, `/api/v1/property-units/by-property/${booking.propertyId}`),
+      ]);
+      return bookingDetail(booking, guests ?? [], stays ?? [], units ?? []);
     },
     "GET /api/bff/frontdesk/booking-options": async (req: IncomingMessage, res: ServerResponse) => {
       const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");

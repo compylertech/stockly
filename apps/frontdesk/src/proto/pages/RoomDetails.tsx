@@ -169,13 +169,12 @@ function RoomDetailsView({ room, reload }) {
           <div className="flex items-center gap-3">
             <span className={pillClass(roomTone(room.status))}>{"• " + status}</span>
             <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button disabled={busy} variant="outline" className="border-teal-700 text-teal-700 hover:bg-teal-50 cursor-pointer">
-                  Change Status
-                  <svg className="w-4 h-4 ml-1" fill="none" viewBox="0 0 20 20">
-                    <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </Button>
+              {/* A plain trigger: the prototype's Button does not pass the menu its ref, so as the trigger it left the menu off-screen. */}
+              <DropdownMenuTrigger disabled={busy} className="inline-flex h-9 items-center gap-1 rounded-md border border-teal-700 bg-white px-4 text-sm text-teal-700 hover:bg-teal-50 cursor-pointer disabled:opacity-50">
+                Change Status
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 20 20">
+                  <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
                 {!occupied && room.status !== "available" && <DropdownMenuItem className="cursor-pointer" onClick={() => act(() => setRoomStatus(room.id, "AVAILABLE"))}>Back in service</DropdownMenuItem>}

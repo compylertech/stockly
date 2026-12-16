@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { amenityCatalog, amenityGroups, bookingOptions, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
+import { amenityCatalog, amenityGroups, bookingDetail, bookingOptions, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
 const unit = (over: object = {}) => ({ id: "u1", name: "Suite 101", code: "101", unitType: "ROOM", floorNumber: 1, status: "AVAILABLE", active: true, ...over });
 const booking = (over: object = {}) => ({ id: "b1", bookingNumber: "12270", guestName: "John Smith", checkInDate: "2025-06-10", checkOutDate: "2025-06-12", currency: "GHS", totalAmount: 1234.5, source: "WEBSITE", status: "CONFIRMED", units: [{ unitId: "u1", unitName: "Luxury suite", unitCode: "101" }], ...over });
@@ -361,4 +361,46 @@ test("a clash or a bad booking is refused before the guest or the booking is mad
   const bad = desk(replies, { checkIn: "2099-03-13", checkOut: "2099-03-11", rooms: [], guest: {} });
   await expect(at(bad.routes, "POST /api/bff/frontdesk/booking-new")).rejects.toMatchObject({ status: 400 });
   expect(bad.calls).toEqual([]);
+});
+
+const full = (over: object = {}) => ({
+  id: "bk1", bookingNumber: "12270", confirmationCode: "ABC123", status: "CONFIRMED", guestName: "Ama Mensah", guestEmail: "ama@example.com", currency: "GHS", source: "DIRECT",
+  checkInDate: "2027-03-11", checkOutDate: "2027-03-13", nights: 2, adults: 2, children: 0, basePrice: 2400, addOnsTotal: 0, cleaningFee: 0, serviceFee: 50, taxAmount: 0, discountAmount: 100, discountCode: "WELCOME",
+  totalAmount: 2350, amountPaid: 1000, balanceDue: 1350, paymentStatus: "PARTIAL", specialRequests: "Quiet room", internalNotes: "", cancellationPolicy: "Flexible", units: [], ...over,
+});
+
+test("a booking's page: the guest, the dates, what is owed, and a stay in each room with its room type; rows of zero are left out", () => {
+  const detail = bookingDetail(
+    full(),
+    [{ primaryGuest: true, firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "+233 0244" }],
+    [{ unitId: U1, unitName: "Chara I", checkInDate: "2027-03-11", checkOutDate: "2027-03-13", nights: 2, adults: 2, children: 0, ratePerNight: 1200, currency: "GHS", status: "CONFIRMED" }],
+    rooms,
+  );
+  expect(detail).toMatchObject({ id: "bk1", number: "12270", confirmationCode: "ABC123", status: "Confirmed", checkIn: "Mar 11, 2027", checkOut: "Mar 13, 2027", nights: 2, source: "Walk-in", cancellationPolicy: "Flexible", specialRequests: "Quiet room" });
+  expect(detail.guest).toEqual({ firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "+233 0244" });
+  expect(detail.payment).toEqual({
+    status: "Part paid",
+    lines: [{ label: "Rooms (2 nights)", amount: "GH₵2,400.00" }, { label: "Service fee", amount: "GH₵50.00" }, { label: "Discount (WELCOME)", amount: "-GH₵100.00" }],
+    total: "GH₵2,350.00", paid: "GH₵1,000.00", balance: "GH₵1,350.00", owing: true,
+  });
+  expect(detail.stays).toEqual([{ room: "Chara I", roomType: "Studio Suites", dates: "Mar 11, 2027 - Mar 13, 2027", nights: 2, adults: 2, children: 0, rate: "GH₵1,200.00 a night", status: "Confirmed" }]);
+});
+
+test("a booking with no guest rows falls back to the booking's own guest name; one that is paid is not owing", () => {
+  const detail = bookingDetail(full({ guestName: "Kofi Boateng Jr", balanceDue: 0, amountPaid: 2350, paymentStatus: "PAID" }), [], [], []);
+  expect(detail.guest).toMatchObject({ firstName: "Kofi", lastName: "Boateng Jr", email: "ama@example.com", phone: "" });
+  expect(detail.payment).toMatchObject({ status: "Paid", owing: false, balance: "GH₵0.00" });
+});
+
+test("a booking's page is read by its id, and nothing else is accepted", async () => {
+  const ok = desk(
+    { [`/api/v1/bookings/${ID}`]: full({ propertyId: "p1" }), [`/api/v1/bookings/${ID}/guests`]: [], [`/api/v1/bookings/${ID}/units`]: [], "/api/v1/property-units/by-property/p1": rooms },
+  );
+  const asked = { url: `/api/bff/frontdesk/booking-detail?id=${ID}` } as never;
+  expect(await ok.routes["GET /api/bff/frontdesk/booking-detail"](asked, {} as never)).toMatchObject({ number: "12270" });
+  const bad = desk({});
+  await expect(bad.routes["GET /api/bff/frontdesk/booking-detail"]({ url: "/api/bff/frontdesk/booking-detail?id=12270" } as never, {} as never)).rejects.toMatchObject({ status: 400 });
+  expect(bad.calls).toEqual([]);
+  const gone = desk({ [`/api/v1/bookings/${ID}`]: null });
+  await expect(gone.routes["GET /api/bff/frontdesk/booking-detail"](asked, {} as never)).rejects.toMatchObject({ status: 404 });
 });

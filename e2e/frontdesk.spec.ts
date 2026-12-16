@@ -28,6 +28,22 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
     const answer = (what: unknown[] | number | undefined, fallback: unknown[]) => (typeof what === "number" ? json(what, { code: "SERVER_UNAVAILABLE", message: "The server couldn't be reached. Try again shortly." }) : json(200, what ?? fallback));
     if (path.startsWith("frontdesk/rooms")) return answer(desk.rooms, ROOMS);
     if (path.startsWith("frontdesk/bookings")) return answer(desk.bookings, BOOKINGS);
+    if (path === "frontdesk/room-detail") {
+      return json(200, {
+        id: new URL(route.request().url()).searchParams.get("id"), number: "Suite 101", type: "Studio Suites", floor: 0, status: "available", housekeeping: "CLEAN", code: "101", description: "A smart space", rate: "GH₵1,200.00 a night",
+        maxGuests: 2, bed: "Twin-size bed", images: [], amenities: [], highlights: [], kinds: [], stay: undefined,
+      });
+    }
+    if (path === "frontdesk/booking-detail") {
+      const id = new URL(route.request().url()).searchParams.get("id");
+      if (id === "00000000-0000-4000-8000-0000000000ff") return json(404, { code: "NOT_FOUND", message: "That booking doesn't exist." });
+      return json(200, {
+        id, number: "12270", confirmationCode: "ABC123", status: "Confirmed", guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "+233 0244" },
+        checkIn: "Mar 11, 2027", checkOut: "Mar 13, 2027", nights: 2, adults: 2, children: 0, source: "Walk-in", specialRequests: "Quiet room", internalNotes: "", cancellationPolicy: "Flexible",
+        payment: { status: "Part paid", lines: [{ label: "Rooms (2 nights)", amount: "GH₵2,400.00" }, { label: "Discount (WELCOME)", amount: "-GH₵100.00" }], total: "GH₵2,300.00", paid: "GH₵1,000.00", balance: "GH₵1,300.00", owing: true },
+        stays: [{ room: "Chara II", roomType: "Studio Suites", dates: "Mar 11, 2027 - Mar 13, 2027", nights: 2, adults: 2, children: 0, rate: "GH₵1,200.00 a night", status: "Confirmed" }],
+      });
+    }
     if (path.startsWith("frontdesk/booking-options")) {
       const dated = new URL(route.request().url()).searchParams.get("checkOut");
       return json(200, [{ id: "k1", name: "Studio Suites", rate: 1200, currency: "GHS", maxGuests: 2, rooms: [{ id: "00000000-0000-4000-8000-000000000e01", name: "Chara I", free: !dated }, { id: "00000000-0000-4000-8000-000000000e02", name: "Chara II", free: true }] }]);
@@ -376,4 +392,41 @@ test("Add New Booking says what is missing before it asks the server, and says w
   await tab.getByRole("button", { name: "Book Room" }).click();
   await expect(tab.getByRole("alert")).toContainText("Chara II is already booked in those dates.");
   await expect(tab.getByRole("status")).toHaveCount(0);
+});
+
+test("a booking opens from the list with its guest, dates, payment and rooms, and its status is changed from its page", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent });
+  await tab.goto("/#/frontdesk/bookings");
+  await tab.locator("tbody tr", { hasText: "Ama Mensah" }).locator("td").nth(1).click();
+  await expect(tab).toHaveURL(/#\/frontdesk\/booking\/00000000-0000-4000-8000-000000000001$/);
+  await expect(tab.getByRole("heading", { name: "Booking #12270" })).toBeVisible();
+  await expect(tab.getByText("Confirmation code ABC123")).toBeVisible();
+  await expect(tab.getByText("ama@example.com")).toBeVisible();
+  await expect(tab.getByText("Quiet room")).toBeVisible();
+  await expect(tab.getByText("Discount (WELCOME)")).toBeVisible();
+  await expect(tab.getByText("GH₵1,300.00").first()).toBeVisible();
+  await expect(tab.locator("tbody tr", { hasText: "Chara II" })).toContainText("Studio Suites");
+  await tab.getByRole("button", { name: "Change Status" }).click();
+  await tab.getByRole("menuitem", { name: "Check in" }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/booking", body: { id: "00000000-0000-4000-8000-000000000001", action: "check-in" } });
+});
+
+test("a booking that doesn't exist says so, with Try again, instead of an empty page", async ({ page: tab }) => {
+  await serve(tab);
+  await tab.goto("/#/frontdesk/booking/00000000-0000-4000-8000-0000000000ff");
+  await expect(tab.getByRole("alert")).toContainText("That booking doesn't exist.");
+});
+
+test("a room's Change Status menu opens where the button is, and sets the room's housekeeping", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent });
+  await tab.goto("/#/frontdesk/room/00000000-0000-4000-8000-0000000000aa");
+  await expect(tab.getByRole("heading", { name: "Suite 101" })).toBeVisible();
+  await tab.getByRole("button", { name: "Change Status" }).click();
+  const item = tab.getByRole("menuitem", { name: "Marked clean" });
+  // The menu is drawn beside the button, not off the top of the page.
+  expect((await item.boundingBox())!.y).toBeGreaterThan(0);
+  await item.click();
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/housekeeping", body: { id: "00000000-0000-4000-8000-0000000000aa", status: "CLEAN" } });
 });

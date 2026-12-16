@@ -314,13 +314,12 @@ function RoomDetailsView({ room, reload }) {
           <div className="flex items-center gap-3">
             <span className={pillClass(roomTone(room.status))}>{"• " + status}</span>
             <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button disabled={busy} variant="outline" className="border-teal-700 text-teal-700 hover:bg-teal-50 cursor-pointer">
-                  Change Status
-                  <svg className="w-4 h-4 ml-1" fill="none" viewBox="0 0 20 20">
-                    <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </Button>
+              {/* A plain trigger: the prototype's Button does not pass the menu its ref, so as the trigger it left the menu off-screen. */}
+              <DropdownMenuTrigger disabled={busy} className="inline-flex h-9 items-center gap-1 rounded-md border border-teal-700 bg-white px-4 text-sm text-teal-700 hover:bg-teal-50 cursor-pointer disabled:opacity-50">
+                Change Status
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 20 20">
+                  <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
                 {!occupied && room.status !== "available" && <DropdownMenuItem className="cursor-pointer" onClick={() => act(() => setRoomStatus(room.id, "AVAILABLE"))}>Back in service</DropdownMenuItem>}
@@ -853,6 +852,205 @@ edit("pages/AddNewBooking.tsx", (t) => {
     t.slice(0, t.indexOf(head)).replace("import { useState, useEffect } from 'react';", "import { useEffect, useRef, useState } from 'react';") +
     ADD_BOOKING_PAGE
   );
+});
+
+const BOOKING_PAGE = String.raw`function Field({ label, children }) {
+  return (
+    <div>
+      <label className="text-xs text-gray-500 block mb-1">{label}</label>
+      <p className="text-sm text-gray-900">{children || "-"}</p>
+    </div>
+  );
+}
+
+export default function BookingDetails() {
+  const { bookingId } = useParams();
+  const live = useBookingDetail(bookingId);
+  return (
+    <Pending live={live} what="the booking">
+      <BookingDetailsView booking={live.data[0]} reload={live.reload} />
+    </Pending>
+  );
+}
+
+function BookingDetailsView({ booking, reload }) {
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  if (!booking) return null;
+  const actions = actionsFor(booking.status);
+  const act = async (action) => {
+    setBusy(true);
+    setProblem("");
+    try {
+      await doBooking(booking.id, action);
+      reload();
+    } catch (e) {
+      setProblem(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const { payment } = booking;
+
+  return (
+    <div className="bg-surface-subtle min-h-full">
+      <div className="bg-white border-b border-gray-200 px-8 py-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <button onClick={() => navigate("/bookings")} aria-label="Back to bookings" className="p-2.5 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer">
+              <ChevronLeft className="w-5 h-5 text-gray-600" />
+            </button>
+            <div>
+              <div className="flex items-center gap-3">
+                <h1 className="text-gray-900">{"Booking #" + booking.number}</h1>
+                <span className={pillClass(bookingTone(booking.status))}>{"• " + booking.status}</span>
+              </div>
+              {booking.confirmationCode && <p className="text-sm text-gray-600">{"Confirmation code " + booking.confirmationCode}</p>}
+            </div>
+          </div>
+          {actions.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger disabled={busy} className="inline-flex h-9 items-center gap-1 rounded-md border border-teal-700 bg-white px-4 text-sm text-teal-700 hover:bg-teal-50 cursor-pointer disabled:opacity-50">
+                Change Status
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 20 20">
+                  <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                {actions.map(({ action, label }) => (
+                  <DropdownMenuItem key={action} className="cursor-pointer" onClick={() => act(action)}>{label}</DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      </div>
+
+      <div className="p-6">
+        {problem && <p role="alert" className="mb-4 rounded-lg border border-pill-danger-line bg-pill-danger-bg px-4 py-3 text-sm text-pill-danger-fg">{problem}</p>}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+          <div className="bg-white rounded-lg p-6 border border-line">
+            <h2 className="text-gray-900 mb-4">Guest Details</h2>
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <Field label="First Name">{booking.guest.firstName}</Field>
+                <Field label="Last Name">{booking.guest.lastName}</Field>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <Field label="Email Address">{booking.guest.email}</Field>
+                <Field label="Phone Number">{booking.guest.phone}</Field>
+              </div>
+              <Field label="Special requests">{booking.specialRequests}</Field>
+              {booking.internalNotes && <Field label="Internal notes">{booking.internalNotes}</Field>}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-lg p-6 border border-line">
+            <h2 className="text-gray-900 mb-4">Dates of stay</h2>
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <Field label="Check In">{booking.checkIn}</Field>
+                <Field label="Check out">{booking.checkOut}</Field>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <Field label="Nights">{String(booking.nights)}</Field>
+                <Field label="Guests">{booking.adults + (booking.adults === 1 ? " adult" : " adults") + (booking.children ? ", " + booking.children + (booking.children === 1 ? " child" : " children") : "")}</Field>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <Field label="Booking source">{booking.source}</Field>
+                <Field label="Cancellation policy">{booking.cancellationPolicy}</Field>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-lg p-6 border border-line">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-gray-900">Payment summary</h2>
+              {payment.status && <span className={pillClass(payment.owing ? "warning" : "success")}>{payment.status}</span>}
+            </div>
+            <div className="space-y-3">
+              {payment.lines.map((line) => (
+                <div key={line.label} className="flex justify-between text-sm">
+                  <span className="text-gray-600">{line.label}</span>
+                  <span className="text-gray-900">{line.amount}</span>
+                </div>
+              ))}
+              <div className="border-t pt-3 mt-3">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Total</span>
+                  <span className="text-gray-900">{payment.total}</span>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3 mt-4">
+                <div className="bg-green-50 rounded-lg p-3">
+                  <p className="text-xs text-gray-600 mb-1">Paid</p>
+                  <p className="text-green-700">{payment.paid}</p>
+                </div>
+                <div className={(payment.owing ? "bg-red-50" : "bg-gray-50") + " rounded-lg p-3"}>
+                  <p className="text-xs text-gray-600 mb-1">Balance</p>
+                  <p className={payment.owing ? "text-red-700" : "text-gray-700"}>{payment.balance}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-lg p-6 border border-line">
+          <h2 className="text-gray-900 mb-4">Accommodation details</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b">
+                  <th className="text-left py-3 pl-6 pr-4 text-sm text-gray-600">Dates</th>
+                  <th className="text-left py-3 px-4 text-sm text-gray-600">Adults</th>
+                  <th className="text-left py-3 px-4 text-sm text-gray-600">Children</th>
+                  <th className="text-left py-3 px-4 text-sm text-gray-600">Room type</th>
+                  <th className="text-left py-3 px-4 text-sm text-gray-600">Room</th>
+                  <th className="text-left py-3 px-4 text-sm text-gray-600">Room rate</th>
+                  <th className="text-left py-3 px-4 text-sm text-gray-600">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {booking.stays.map((stay, i) => (
+                  <tr key={i} className="border-b">
+                    <td className="py-3 pl-6 pr-4 text-sm text-gray-900">{stay.dates}</td>
+                    <td className="py-3 px-4 text-sm text-gray-900">{stay.adults}</td>
+                    <td className="py-3 px-4 text-sm text-gray-900">{stay.children}</td>
+                    <td className="py-3 px-4 text-sm text-gray-900">{stay.roomType || "-"}</td>
+                    <td className="py-3 px-4 text-sm text-gray-900">{stay.room}</td>
+                    <td className="py-3 px-4 text-sm text-gray-900">{stay.rate || "-"}</td>
+                    <td className="py-3 px-4 text-sm text-gray-900">{stay.status || "-"}</td>
+                  </tr>
+                ))}
+                {booking.stays.length === 0 && (
+                  <tr><td colSpan={7} className="py-6 text-center text-sm text-gray-500">No room has been added to this booking.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+`;
+
+// A booking's page shows the booking: its guest, dates, payment and the stay in each room, from the core API. Change Status offers what the Bookings screen does.
+// The prototype's "More Actions" (re-assign room, send reminder, send receipt) are left out until they do something. The Bookings list links by the booking's id, not its number.
+edit("pages/BookingDetails.tsx", (t) => {
+  const head = "export default function BookingDetails() {";
+  if (!t.includes(head)) throw new Error("BookingDetails was not found");
+  return (
+    `import { Pending, actionsFor, doBooking, useBookingDetail } from "../../data/frontdesk";\nimport { bookingTone } from "../lib/status-tone";\nimport { Button } from "../components/ui/button";\nimport { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";\nimport { ChevronLeft } from "lucide-react";\n` +
+    t.slice(0, t.indexOf(head)) +
+    BOOKING_PAGE
+  );
+});
+edit("pages/Bookings.tsx", (t) => {
+  const link = "navigate(`/booking/${booking.id}`)";
+  if (!t.includes(link)) throw new Error("the booking link was not found");
+  return t.replaceAll(link, "navigate(`/booking/${booking.bookingId}`)");
 });
 
 // A room's page shows the room: its photos, details, amenities and who is in it, from the core API (the prototype's page is one fixed sample).
