@@ -327,6 +327,55 @@ export function bookingOptions(units: Json[], bookings: Json[], dates?: { from: 
   return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
 
+export interface FrontdeskCalendar {
+  types: { name: string; rooms: { id: string; name: string }[] }[];
+  stays: { id: string; bookingId: string; roomId: string; guest: string; adults: number; children: number; from: string; to: string; status: "reserved" | "confirmed" | "checked-in" | "checked-out"; channel: string; moveTo: { id: string; name: string }[] }[];
+}
+
+const GONE = new Set(["CANCELLED", "NO_SHOW", "REFUNDED"]);
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true });
+
+/** The property's rooms by type, and every stay in them that still counts, with where a stay that has not started could move. */
+export function calendarOf(units: Json[], bookings: Json[]): FrontdeskCalendar {
+  const rooms = units.filter((u) => !GROUPS.has(u.unitType) && u.active !== false);
+  const types = new Map<string, { id: string; name: string }[]>();
+  for (const u of rooms) {
+    const kind = units.find((k) => String(k.id) === String(u.parentUnitId));
+    const type = kind?.unitType === "ROOM_TYPE" ? String(kind.name ?? kind.code) : "Other rooms";
+    types.set(type, [...(types.get(type) ?? []), { id: String(u.id), name: String(u.name ?? u.code) }]);
+  }
+  const free = rooms.filter(takesBookings);
+  const stays = bookings
+    .filter((b) => !GONE.has(String(b.status)))
+    .flatMap((b) => {
+      const [row] = bookingRows([b]);
+      const others = bookings.filter((o) => String(o.id) !== String(b.id));
+      return (b.units ?? [])
+        .filter((u: Json) => !GONE.has(String(u.status)))
+        .map((u: Json): FrontdeskCalendar["stays"][number] => {
+          const from = String(u.checkInDate ?? b.checkInDate);
+          const to = String(u.checkOutDate ?? b.checkOutDate);
+          const status = ["CHECKED_OUT", "COMPLETED"].includes(String(u.status)) || ["CHECKED_OUT", "COMPLETED"].includes(String(b.status)) ? "checked-out" : u.status === "CHECKED_IN" || b.status === "CHECKED_IN" ? "checked-in" : b.status === "CONFIRMED" ? "confirmed" : "reserved";
+          return {
+            id: String(u.id),
+            bookingId: String(b.id),
+            roomId: String(u.unitId),
+            guest: row.name,
+            adults: Number(u.adults ?? b.adults ?? 0),
+            children: Number(u.children ?? b.children ?? 0),
+            from,
+            to,
+            status,
+            channel: row.source,
+            moveTo: ["PENDING", "CONFIRMED"].includes(String(u.status))
+              ? free.filter((r) => String(r.id) !== String(u.unitId) && !isTaken(others, String(r.id), from, to)).map((r) => ({ id: String(r.id), name: String(r.name ?? r.code) })).sort(byName)
+              : [],
+          };
+        });
+    });
+  return { types: [...types].map(([name, list]) => ({ name, rooms: list.sort(byName) })).sort(byName), stays };
+}
+
 const isoDay = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z")) && new Date(value + "T00:00:00Z").toISOString().slice(0, 10) === value;
 const nightsBetween = (from: string, to: string) => Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86_400_000);
 const MAX_NIGHTS = 60;
@@ -892,6 +941,11 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
         }
       }
       return { cancelled: true, late: outcome.late, refundDue: outcome.refund > 0, refund: money(booking.currency, outcome.refund), kept: money(booking.currency, outcome.kept), emailed, warnings };
+    },
+    "GET /api/bff/frontdesk/calendar": async (req: IncomingMessage, res: ServerResponse) => {
+      const id = await property(req, res);
+      const [units, bookings] = await Promise.all([asUser(req, res, `/api/v1/property-units/by-property/${id}`), bookingsOf(req, res, id)]);
+      return calendarOf(units ?? [], bookings);
     },
     "GET /api/bff/frontdesk/booking-options": async (req: IncomingMessage, res: ServerResponse) => {
       const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");

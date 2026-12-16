@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { createBooking, useBookingOptions, useProperty } from "../../data/frontdesk";
+import { useSearchParams } from "react-router-dom";
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from '../../compat/router';
 import { Button } from '../components/ui/button';
@@ -20,8 +21,10 @@ const NO_ROOM = { key: 0, kind: "", unitId: "", adults: "1" };
 export default function AddNewBooking() {
   const navigate = useNavigate();
   const { current } = useProperty();
-  const [checkInDate, setCheckInDate] = useState("");
-  const [checkOutDate, setCheckOutDate] = useState("");
+  // A day chosen on the calendar arrives as the check-in, for one night, with its room.
+  const [asked] = useSearchParams();
+  const [checkInDate, setCheckInDate] = useState(asked.get("checkIn") || "");
+  const [checkOutDate, setCheckOutDate] = useState(asked.get("checkIn") ? addDays(asked.get("checkIn"), 1) : "");
   const [rooms, setRooms] = useState([{ ...NO_ROOM, key: 1 }]);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -39,6 +42,13 @@ export default function AddNewBooking() {
   const kinds = options.data;
   const kindOf = (id) => kinds.find((k) => k.id === id);
   const roomOf = (row) => kindOf(row.kind)?.rooms.find((r) => r.id === row.unitId);
+  const wantedRoom = useRef(asked.get("room"));
+  useEffect(() => {
+    const kind = kinds.find((k) => k.rooms.some((r) => r.id === wantedRoom.current));
+    if (!kind) return;
+    setRooms([{ ...NO_ROOM, key: 1, kind: kind.id, unitId: wantedRoom.current }]);
+    wantedRoom.current = null;
+  }, [kinds]);
 
   const setCheckIn = (value) => {
     setCheckInDate(value);

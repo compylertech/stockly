@@ -21,7 +21,7 @@ A main app (own branded sign-in and recovery page) for the hotel's front desk, f
   and `apps/frontdesk/src/data/frontdesk.tsx`. The port script wraps each connected screen so it loads, then renders the prototype's own screen with the rows.
   * **Live**: Room Status (rooms of the hotel's property, with who is in the house), Bookings and Guests (the property's bookings; the guest menu confirms, checks in, checks out
     or marks a no-show). The BFF also has `POST frontdesk/room` (put a room in or out of service) for the room screens.
-  * **Still the prototype's sample data**: the dashboard, Front Desk calendar, Room Assignments, booking / guest / room details and add forms, loyalty, revenue, payments, reports, settings.
+  * **Still the prototype's sample data**: the dashboard, loyalty, revenue, payments, reports, settings.
   * **How the hotel is kept in the core API**: the hotel is a property (category Commercial, type Hotels & Rentals, subtype Hotel / Inn / Short Term); each kind of room is a `ROOM_TYPE` unit
     under it (rate, beds, guests, amenities, not bookable); each room is a unit under its type. A room's type on the screens is the room type it sits under. The new values
     (`HOTELS_AND_RENTALS`, `HOTEL`, `INN`, `SHORT_TERM`, `ROOM_TYPE`) are in project-x. `scripts/seed-elysium.mjs` loads Elysium's six room types and eleven rooms from elysiumsuites.com.
@@ -29,6 +29,8 @@ A main app (own branded sign-in and recovery page) for the hotel's front desk, f
     Booking check-out sets the room DIRTY. Frontdesk shows an empty room that is dirty or being cleaned as "cleaning"; occupied and out-of-service come first. The BFF has `POST frontdesk/housekeeping` for the Housekeeping screen.
   * **Switching property**: the sidebar card is the property switcher. It lists the organisation's hotels / inns / short-term lets (all its properties if it has none), remembers the choice per person, and rooms and bookings are read from the chosen one.
     Stockly's matching idea (switching between workspace templates for one organisation) needs several Stockly workspaces per organisation in the core API, which has one; not built.
+  * **Front Desk calendar and Room Assignments** (live, 2026-12-16; `GET frontdesk/calendar`): the property's rooms by type and their stays (cancelled and no-show left out), by month, with search, room type and channel filters.
+    On Front Desk a stay opens its booking, and an empty day from today on starts a booking with that room and check-in. On Room Assignments a stay that has not started can be moved to a room free in its dates.
   * **Room page** (live, 2026-12-16): photos, details, amenities and the guest in the room. Edit room (name, floor, room type, availability, housekeeping, and the type's rate, guests and bed, which change every room of the type; only what changed is sent), Edit room type (rate, guests, bed, tagline,
     description, highlights; the rooms under it follow), Edit amenities (a picker over the core API's amenity catalog, `/api/v1/amenities`) and photos (upload and remove, on the room type).
   * **Add New Booking** (live, 2026-12-16): the dates, the property's room types and rooms (a room already booked in the dates is shown as booked and cannot be picked; the BFF applies the core API's own overlap
@@ -49,7 +51,7 @@ A main app (own branded sign-in and recovery page) for the hotel's front desk, f
       The core API's older "assign unit" only annotates a stay and doesn't affect availability, so it is not used. Each move is written to the booking's history (`ROOM_MOVED`, who and from which room to which). The page shows the new room as soon as the move succeeds, then reads the booking again.
   * **Gotcha:** the prototype's `Button` does not pass its ref on, so `<DropdownMenuTrigger asChild><Button/>` opens its menu off the top of the page. Use a plain trigger (as the room and booking pages do) or a `<button>`.
   * **Deferred (owner, 2026-12-16): bringing over more prototype screens** (Housekeeping, Tasks & Maintenance, Staff, Attendance, Shift Scheduling, Channels, Reviews, Inventory Management, POS Terminal).
-    Not started. Connecting the screens already brought over (Add New Booking, Booking and Guest details, Front Desk calendar, Room Assignments, Add Room, dashboard) is the work that stays open.
+    Not started. Connecting the screens already brought over (Add New Booking, Booking and Guest details, dashboard) is the work that stays open.
 * **Module**: `FRONTDESK` (platform `V8` adds it to Elysium's list). An organisation that has it offers Frontdesk to everyone in it.
 
 ## 1. Forgot / reset password  (done)

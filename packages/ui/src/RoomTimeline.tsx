@@ -38,6 +38,7 @@ export function RoomTimeline({
   selectedDate,
   onSelectDate,
   onAdd,
+  canAdd,
   selectedDayClassName = "bg-primary text-primary-foreground",
   hoverDayClassName = "hover:bg-primary hover:text-primary-foreground",
 }: {
@@ -52,6 +53,8 @@ export function RoomTimeline({
   onSelectDate: (date: Date | null) => void;
   /** An empty day on a room is offered for adding a stay. */
   onAdd?: (roomId: string, date: Date) => void;
+  /** Which days a stay can be added on; all of them if not said. */
+  canAdd?: (date: Date) => boolean;
   selectedDayClassName?: string;
   hoverDayClassName?: string;
 }) {
@@ -61,7 +64,7 @@ export function RoomTimeline({
     return { day: i + 1, date, weekday: date.toLocaleDateString("en-US", { weekday: "short" }) };
   });
   const monthStart = new Date(year, month, 1);
-  const monthEnd = new Date(year, month + 1, 0);
+  const nextMonth = new Date(year, month + 1, 1);
   const selected = selectedDate ? midnight(selectedDate) : null;
 
   const stayOn = (roomId: string, date: Date) =>
@@ -76,8 +79,8 @@ export function RoomTimeline({
   // How many day columns a stay covers within this month.
   const span = (s: TimelineStay) => {
     const from = s.start < monthStart ? monthStart : s.start;
-    const to = s.end > monthEnd ? monthEnd : s.end;
-    return Math.max(1, Math.ceil((to.getTime() - from.getTime()) / DAY));
+    const to = s.end > nextMonth ? nextMonth : s.end;
+    return Math.max(1, Math.round((midnight(to).getTime() - midnight(from).getTime()) / DAY));
   };
 
   return (
@@ -146,16 +149,17 @@ export function RoomTimeline({
                                 >
                                   {stay.children}
                                 </div>
-                              ) : !stay ? (
+                              ) : !stay && onAdd && (!canAdd || canAdd(d.date)) ? (
                                 <button
                                   type="button"
                                   aria-label={`Add a stay to ${room.name} on ${d.day}`}
-                                  disabled={!onAdd}
-                                  onClick={() => onAdd?.(room.id, d.date)}
+                                  onClick={() => onAdd(room.id, d.date)}
                                   className="flex h-full min-h-[60px] w-full cursor-pointer items-center justify-center rounded text-gray-300 transition-colors hover:bg-gray-50 hover:text-gray-400"
                                 >
                                   <Plus className="h-4 w-4" />
                                 </button>
+                              ) : !stay ? (
+                                <div className="min-h-[60px]" />
                               ) : null}
                             </td>
                           );

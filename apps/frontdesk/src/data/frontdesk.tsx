@@ -168,9 +168,9 @@ export function PropertyProvider({ user, children }: { user: string; children: R
 export const useProperty = () => useContext(PropertyContext);
 
 /** A list read from the property the desk is working in; it waits until the properties are known, and reads again when the property changes. */
-function useForProperty<T>(path: string): Live<T> {
+function useForProperty<T>(path: string, one = false): Live<T> {
   const { current, ready } = useProperty();
-  return useList<T>(ready ? `${path}${current ? `${path.includes("?") ? "&" : "?"}property=${current.id}` : ""}` : null);
+  return useList<T>(ready ? `${path}${current ? `${path.includes("?") ? "&" : "?"}property=${current.id}` : ""}` : null, one);
 }
 
 export interface RoomTypeOption {
@@ -295,6 +295,26 @@ export interface NewBookingInput {
   specialRequests: string;
 }
 export const createBooking = (input: NewBookingInput) => call<{ id: string; number: string; guest: string; newGuest: boolean }>("POST", "booking-new", input);
+
+export interface CalendarStay {
+  id: string;
+  bookingId: string;
+  roomId: string;
+  guest: string;
+  adults: number;
+  children: number;
+  from: string;
+  to: string;
+  status: "reserved" | "confirmed" | "checked-in" | "checked-out";
+  channel: string;
+  moveTo: { id: string; name: string }[];
+}
+export interface Calendar {
+  types: { name: string; rooms: { id: string; name: string }[] }[];
+  stays: CalendarStay[];
+}
+/** The property's rooms and their stays; `data` holds it as the only row. */
+export const useCalendar = () => useForProperty<Calendar>("calendar", true);
 
 export const useRooms = () => useForProperty<Room>("rooms");
 export const useBookings = () => useForProperty<BookingRow>("bookings");

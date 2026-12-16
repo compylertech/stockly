@@ -17,8 +17,8 @@ As of 2026-12-16, STOCKLY `main` at `fc096e5`. Taken from reading the code (`app
 | Guest Details | Live | Their stays at this property only; no way to record a payment |
 | Add New Room | Live | Adds a room to an existing room type; new room types can't be made here |
 | Dashboard | Sample | All figures, charts, tasks and reviews |
-| Front Desk (calendar) | Sample | All rooms and bookings |
-| Room Assignments | Sample | All assignments |
+| Front Desk (calendar) | Live | — |
+| Room Assignments | Live | Moves stays that have not started; same calendar as Front Desk |
 | Payments & Invoices | Sample | Both lists; the add-payment and add-invoice forms save nothing |
 | Revenue Overview | Sample | All figures; Export does nothing |
 | Reports | Sample | All reports; date pickers and Export do nothing |
@@ -39,7 +39,7 @@ Each step is small enough to build, test and ship on its own. The first ones fix
 | 1 | ~~Fix the filters on Room Status, Bookings and Guests~~ **Done 2026-12-16** | None needed |
 | 2 | ~~Guest Details shows the real guest and their stays~~ **Done 2026-12-16** | None needed |
 | 3 | ~~Add New Room creates a room~~ **Done 2026-12-16** | None needed |
-| 4 | Front Desk calendar and Room Assignments | `booking-units` exists; data is already read for other screens |
+| 4 | ~~Front Desk calendar and Room Assignments~~ **Done 2026-12-16** | None needed |
 | 5 | Record payments on a booking, then Payments & Invoices | `billing/payments`, `billing/invoices` exist; **check how they tie to a booking** |
 | 6 | Dashboard | New statistics workflow in project-x, `modules/workflows/statistics` (owner, 2026-12-16): counts from rooms and bookings, reviews from `property-reviews`; tasks need a decision. Not researched yet |
 | 7 | Revenue Overview and Reports | `property-expenses` exists; **no hotel reporting endpoint found**; depends on step 5 |

@@ -15,6 +15,12 @@ const ROOMS = [
 const row = (over: object) => ({ id: "12270", bookingId: "00000000-0000-4000-8000-000000000001", name: "Ama Mensah", room: "Luxury suite", roomNumber: "101", checkIn: "2025-06-10", checkOut: "2025-06-12", amount: "GH₵1,234.50", source: "Website", status: "Confirmed", selfCheckIn: false, selfCheckOut: false, guestId: "00000000-0000-4000-8000-0000000000e1", roomId: "r1", roomTypes: ["Luxury suite"], ...over });
 const BOOKINGS = [row({}), row({ id: "12271", bookingId: "00000000-0000-4000-8000-000000000002", name: "Kofi Boateng", status: "Check in" }), row({ id: "12272", bookingId: "00000000-0000-4000-8000-000000000003", name: "Esi Quaye", status: "Awaiting confirmation" })];
 
+// Dates in the month after this one, so the calendar's stays are always still to come.
+const nextMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
+const inNextMonth = (day: number) => `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+const calendarStay = (over: object) => ({ id: "00000000-0000-4000-8000-0000000000c1", bookingId: "00000000-0000-4000-8000-000000000001", roomId: "00000000-0000-4000-8000-000000000e02", guest: "Ama Mensah", adults: 2, children: 0, from: inNextMonth(5), to: inNextMonth(7), status: "confirmed", channel: "Website", moveTo: [{ id: "00000000-0000-4000-8000-000000000e01", name: "Chara I" }], ...over });
+const CALENDAR = { types: [{ name: "Studio Suites", rooms: [{ id: "00000000-0000-4000-8000-000000000e01", name: "Chara I" }, { id: "00000000-0000-4000-8000-000000000e02", name: "Chara II" }] }], stays: [calendarStay({})] };
+
 /** The BFF stood in for: who is signed in, and what the desk reads and does. `sent` collects what the screens ask it to do. */
 const ELYSIUM = { id: "p1", name: "Elysium Suites & Apartments", code: "ELYSIUM", kind: "Hotel" };
 
@@ -47,6 +53,7 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
         cancellation: { policy: "Free until 48 hours before check-in", deadline: "9 Mar 2027, 14:00", late: true, hasPaid: true, paid: "GH₵1,000.00", refund: "GH₵500.00", kept: "GH₵500.00" },
       });
     }
+    if (path.startsWith("frontdesk/calendar")) return json(200, CALENDAR);
     if (path.startsWith("frontdesk/booking-options")) {
       const dated = new URL(route.request().url()).searchParams.get("checkOut");
       return json(200, [{ id: "k1", name: "Studio Suites", rate: 1200, currency: "GHS", maxGuests: 2, rooms: [{ id: "00000000-0000-4000-8000-000000000e01", name: "Chara I", free: !dated }, { id: "00000000-0000-4000-8000-000000000e02", name: "Chara II", free: true }] }]);
@@ -147,17 +154,15 @@ test("the Front Desk calendar lays each stay across its nights, narrows to a cho
   const now = new Date();
   await expect(tab.getByRole("button", { name: "Previous year" })).toBeVisible();
   await expect(tab.getByText(String(now.getFullYear()), { exact: true })).toBeVisible();
-  await expect(tab.getByText("Samantha Evans").first()).toBeVisible();
-  const all = await tab.getByText("Samantha Evans").count();
+  // The stays are next month's.
+  await expect(tab.getByText("Ama Mensah")).toHaveCount(0);
+  await tab.getByRole("button", { name: "Next month" }).click();
+  await expect(tab.getByText("Ama Mensah")).toBeVisible();
   // Choosing a day shows only the stays that include it; choosing it again shows all.
   await tab.getByRole("columnheader", { name: /02/ }).click();
-  await expect.poll(() => tab.getByText("Samantha Evans").count()).toBeLessThan(all);
+  await expect(tab.getByText("Ama Mensah")).toHaveCount(0);
   await tab.getByRole("columnheader", { name: /02/ }).click();
-  await expect.poll(() => tab.getByText("Samantha Evans").count()).toBe(all);
-  // Another month has none of the sample stays.
-  await tab.getByRole("button", { name: "Next month" }).click();
-  await expect(tab.getByText("Samantha Evans")).toHaveCount(0);
-  await expect(tab.getByRole("button", { name: "Add a stay to Room 001 on 1", exact: true })).toBeVisible();
+  await expect(tab.getByText("Ama Mensah")).toBeVisible();
 });
 
 test("the revenue bars are drawn", async ({ page: tab }) => {
@@ -633,7 +638,7 @@ test("staff are not offered the screens that still show sample figures, and land
   await tab.goto("/#/frontdesk");
   await expect(tab).toHaveURL(/#\/frontdesk\/bookings$/);
   const menu = tab.locator("aside nav a");
-  await expect(menu).toHaveText(["Bookings", "Guests", "Room Status and Availability"]);
+  await expect(menu).toHaveText(["Front Desk", "Bookings", "Guests", "Room Status and Availability", "Room Assignments"]);
   await tab.goto("/#/frontdesk/room-status");
   await expect(tab.getByRole("heading", { name: "Room Status and Availability" }).first()).toBeVisible();
   await expect(tab.getByRole("button", { name: "Add New Room" })).toBeVisible();
@@ -686,4 +691,35 @@ test("Add New Room offers the property's room types and creates the room, openin
   await tab.getByRole("button", { name: "Add room" }).click();
   await expect(tab).toHaveURL(/#\/frontdesk\/room\/00000000-0000-4000-8000-0000000000aa$/);
   expect(sent.at(-1)).toEqual({ property: "p1", kind: "00000000-0000-4000-8000-00000000000a", name: "Chara III", floor: 1, status: "AVAILABLE", housekeeping: "CLEAN" });
+});
+
+test("the calendar shows the real rooms and stays, opens a booking and starts one on an empty day", async ({ page: tab }) => {
+  await serve(tab, ME, { asStaff: true });
+  await tab.goto("/#/frontdesk/front-desk");
+  await tab.getByRole("button", { name: "Next month" }).click();
+  await expect(tab.getByRole("cell", { name: "Studio Suites Chara II" })).toBeVisible();
+  await tab.getByRole("textbox", { name: "Search guests and rooms" }).fill("ama");
+  await expect(tab.getByText("Chara I", { exact: true })).toHaveCount(0);
+  await tab.getByRole("textbox", { name: "Search guests and rooms" }).fill("");
+  await tab.getByRole("button", { name: "Ama Mensah" }).click();
+  await expect(tab).toHaveURL(/#\/frontdesk\/booking\/00000000-0000-4000-8000-000000000001$/);
+  await expect(tab.getByText("Quiet room")).toBeVisible();
+  await tab.goto("/#/frontdesk/front-desk");
+  await tab.getByRole("button", { name: "Next month" }).click();
+  await tab.getByRole("button", { name: "Add a stay to Chara II on 10", exact: true }).click();
+  await expect(tab).toHaveURL(new RegExp(`add-new-booking\\?room=00000000-0000-4000-8000-000000000e02&checkIn=${inNextMonth(10)}`));
+  await expect(tab.locator(`input[type=date]`).first()).toHaveValue(inNextMonth(10));
+  await expect(tab.locator("select").filter({ hasText: "Chara II" }).first()).toHaveValue("00000000-0000-4000-8000-000000000e02");
+});
+
+test("a stay to come is moved to another room from Room Assignments", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { asStaff: true, sent });
+  await tab.goto("/#/frontdesk/room-assignments");
+  await tab.getByRole("button", { name: "Next month" }).click();
+  await tab.getByRole("button", { name: "Ama Mensah" }).click();
+  await tab.getByLabel("Move to").selectOption({ label: "Chara I" });
+  await tab.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(tab.getByRole("status").filter({ hasText: "Ama Mensah moved to Chara I." })).toBeVisible();
+  expect(sent).toEqual([{ path: "frontdesk/booking-move", body: { stay: "00000000-0000-4000-8000-0000000000c1", unit: "00000000-0000-4000-8000-000000000e01" } }]);
 });

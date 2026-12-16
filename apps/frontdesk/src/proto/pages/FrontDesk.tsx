@@ -1,474 +1,119 @@
 // @ts-nocheck
 import { MonthPicker, RoomTimeline } from "@stockly/ui";
-import { toneSurface } from "../lib/status-tone";
-import { useState, Fragment } from "react";
+import { useState } from "react";
+import { useNavigate } from "../../compat/router";
+import { Baby, Search, Users } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../components/ui/select";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Search,
-  Plus,
-  Users,
-  Baby,
-  ChevronDown,
-  ChevronUp,
-} from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import { toneSurface } from "../lib/status-tone";
+import { Pending, useCalendar } from "../../data/frontdesk";
 
-interface Booking {
-  id: string;
-  guestName: string;
-  adults: number;
-  children: number;
-  startDate: Date;
-  endDate: Date;
-  status: "confirmed" | "checked-in" | "checked-out" | "reserved";
-  roomId: string;
-}
-
-interface Room {
-  id: string;
-  name: string;
-  category: string;
-}
+const TONES = { confirmed: "success", "checked-in": "info", "checked-out": "neutral", reserved: "warning" };
+const dateOf = (iso) => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
+const isoOf = (date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+const shown = (iso) => dateOf(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 export default function FrontDesk() {
-  // Initialize with today's date
+  const live = useCalendar();
+  return (
+    <Pending live={live} what="the calendar">
+      <FrontDeskView calendar={live.data[0]} reload={live.reload} />
+    </Pending>
+  );
+}
+
+function FrontDeskView({ calendar, reload }) {
+  const navigate = useNavigate();
   const today = new Date();
-  const [selectedYear, setSelectedYear] = useState(today.getFullYear());
-  const [selectedMonth, setSelectedMonth] = useState(today.getMonth());
-  const [searchQuery, setSearchQuery] = useState("");
-  const [expandedCategories, setExpandedCategories] = useState<string[]>([
-    "Delux Suites",
-    "Standard room",
-  ]);
-  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+  const [year, setYear] = useState(today.getFullYear());
+  const [month, setMonth] = useState(today.getMonth());
+  const [search, setSearch] = useState("");
+  const [type, setType] = useState("all");
+  const [channel, setChannel] = useState("all");
+  const [collapsed, setCollapsed] = useState([]);
+  const [selectedDate, setSelectedDate] = useState(null);
+  if (!calendar) return null;
 
-  const years = [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025];
-  const months = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-  ];
-
-  // Define room categories and rooms
-  const roomCategories = [
-    {
-      name: "Delux Suites",
-      rooms: [
-        { id: "D001", name: "Room 001" },
-        { id: "D002", name: "Room 002" },
-        { id: "D003", name: "Room 003" },
-      ],
-    },
-    {
-      name: "Standard room",
-      rooms: [
-        { id: "S101", name: "Room 101" },
-        { id: "S102", name: "Room 102" },
-        { id: "S103", name: "Room 103" },
-      ],
-    },
-    {
-      name: "Presidential suite",
-      rooms: [],
-    },
-  ];
-
-  // Sample bookings data
-  const bookings: Booking[] = [
-    {
-      id: "1",
-      guestName: "James Ruskin",
-      adults: 2,
-      children: 2,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 1),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 5),
-      status: "reserved",
-      roomId: "D001",
-    },
-    {
-      id: "2",
-      guestName: "Marvie",
-      adults: 2,
-      children: 2,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 9),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 11),
-      status: "confirmed",
-      roomId: "D001",
-    },
-    {
-      id: "3",
-      guestName: "Maria Stevens",
-      adults: 2,
-      children: 2,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 8),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 10),
-      status: "checked-out",
-      roomId: "D001",
-    },
-    {
-      id: "4",
-      guestName: "Bob Simons",
-      adults: 2,
-      children: 2,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 2),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 4),
-      status: "reserved",
-      roomId: "D002",
-    },
-    {
-      id: "5",
-      guestName: "John Smith",
-      adults: 2,
-      children: 2,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 11),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 13),
-      status: "checked-out",
-      roomId: "D002",
-    },
-    {
-      id: "6",
-      guestName: "Samantha Evans",
-      adults: 2,
-      children: 2,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 1),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 3),
-      status: "reserved",
-      roomId: "D003",
-    },
-    {
-      id: "7",
-      guestName: "Samantha Evans",
-      adults: 2,
-      children: 4,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 7),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 11),
-      status: "reserved",
-      roomId: "D003",
-    },
-    {
-      id: "8",
-      guestName: "Maria Stevens",
-      adults: 2,
-      children: 2,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 12),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 14),
-      status: "checked-out",
-      roomId: "D003",
-    },
-    {
-      id: "9",
-      guestName: "Samantha Evans",
-      adults: 2,
-      children: 2,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 1),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 3),
-      status: "reserved",
-      roomId: "S101",
-    },
-    {
-      id: "10",
-      guestName: "Sam Thomas",
-      adults: 2,
-      children: 2,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 7),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 12),
-      status: "confirmed",
-      roomId: "S101",
-    },
-    {
-      id: "11",
-      guestName: "Peter Jones",
-      adults: 2,
-      children: 2,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 12),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 14),
-      status: "checked-out",
-      roomId: "S101",
-    },
-    {
-      id: "12",
-      guestName: "Peter Jones",
-      adults: 2,
-      children: 2,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 2),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 4),
-      status: "reserved",
-      roomId: "S102",
-    },
-    {
-      id: "13",
-      guestName: "Mary Richards",
-      adults: 2,
-      children: 2,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 10),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 12),
-      status: "checked-out",
-      roomId: "S102",
-    },
-    {
-      id: "14",
-      guestName: "David Kemp",
-      adults: 2,
-      children: 2,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 1),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 3),
-      status: "reserved",
-      roomId: "S103",
-    },
-    {
-      id: "15",
-      guestName: "Marvie",
-      adults: 2,
-      children: 2,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 7),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 11),
-      status: "confirmed",
-      roomId: "S103",
-    },
-    {
-      id: "16",
-      guestName: "Joan Smith",
-      adults: 2,
-      children: 2,
-      startDate: new Date(today.getFullYear(), today.getMonth(), 12),
-      endDate: new Date(today.getFullYear(), today.getMonth(), 14),
-      status: "checked-out",
-      roomId: "S103",
-    },
-  ];
-
-  // Generate dates for the current month
-  const getDaysInMonth = (year: number, month: number) => {
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const firstDay = new Date(year, month, 1).getDay();
-    const days = [];
-
-    for (let i = 1; i <= daysInMonth; i++) {
-      const date = new Date(year, month, i);
-      days.push({
-        day: i,
-        dayOfWeek: date.toLocaleDateString("en-US", { weekday: "short" }),
-        date: date,
-      });
-    }
-
-    return days;
-  };
-
-  const days = getDaysInMonth(selectedYear, selectedMonth);
-
-  // Get bookings for a specific room and date
-  const getBookingForRoomAndDate = (roomId: string, date: Date) => {
-    return bookings.find((booking) => {
-      if (booking.roomId !== roomId) return false;
-
-      const bookingStart = new Date(booking.startDate);
-      bookingStart.setHours(0, 0, 0, 0);
-      const bookingEnd = new Date(booking.endDate);
-      bookingEnd.setHours(0, 0, 0, 0);
-      const checkDate = new Date(date);
-      checkDate.setHours(0, 0, 0, 0);
-
-      const isInRange = checkDate >= bookingStart && checkDate < bookingEnd;
-      
-      // If a date is selected, only show bookings that include that date
-      if (selectedDate) {
-        const selectedDateNormalized = new Date(selectedDate);
-        selectedDateNormalized.setHours(0, 0, 0, 0);
-        const bookingIncludesSelectedDate = 
-          selectedDateNormalized >= bookingStart && selectedDateNormalized < bookingEnd;
-        return isInRange && bookingIncludesSelectedDate;
-      }
-
-      return isInRange;
-    });
-  };
-
-  // Handle date header click
-  const handleDateClick = (date: Date) => {
-    // If clicking the same date, deselect it (show all)
-    if (selectedDate && 
-        selectedDate.getDate() === date.getDate() &&
-        selectedDate.getMonth() === date.getMonth() &&
-        selectedDate.getFullYear() === date.getFullYear()) {
-      setSelectedDate(null);
-    } else {
-      setSelectedDate(date);
-    }
-  };
-
-  // Check if a date is selected
-  const isDateSelected = (date: Date) => {
-    if (!selectedDate) return false;
-    return (
-      selectedDate.getDate() === date.getDate() &&
-      selectedDate.getMonth() === date.getMonth() &&
-      selectedDate.getFullYear() === date.getFullYear()
-    );
-  };
-
-  // Check if a date is the start of a booking
-  const isBookingStart = (booking: Booking | undefined, date: Date) => {
-    if (!booking) return false;
-    const bookingStart = new Date(booking.startDate);
-    const checkDate = new Date(date);
-    return (
-      bookingStart.getDate() === checkDate.getDate() &&
-      bookingStart.getMonth() === checkDate.getMonth() &&
-      bookingStart.getFullYear() === checkDate.getFullYear()
-    );
-  };
-
-  // Calculate the span width for a booking
-  const getBookingSpan = (booking: Booking, startDate: Date) => {
-    const start = new Date(booking.startDate);
-    const end = new Date(booking.endDate);
-    const monthStart = new Date(selectedYear, selectedMonth, 1);
-    const monthEnd = new Date(selectedYear, selectedMonth + 1, 0);
-
-    const actualStart = start < monthStart ? monthStart : start;
-    const actualEnd = end > monthEnd ? monthEnd : end;
-
-    const diffTime = actualEnd.getTime() - actualStart.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-    return Math.max(1, diffDays);
-  };
-
-  const toggleCategory = (categoryName: string) => {
-    setExpandedCategories((prev) =>
-      prev.includes(categoryName)
-        ? prev.filter((c) => c !== categoryName)
-        : [...prev, categoryName]
-    );
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "confirmed":
-        return toneSurface("success");
-      case "checked-in":
-        return toneSurface("info");
-      case "checked-out":
-        return toneSurface("neutral");
-      case "reserved":
-        return toneSurface("warning");
-      default:
-        return toneSurface("neutral");
-    }
-  };
-
-  const handlePreviousMonth = () => {
-    if (selectedMonth === 0) {
-      setSelectedMonth(11);
-      setSelectedYear(selectedYear - 1);
-    } else {
-      setSelectedMonth(selectedMonth - 1);
-    }
-  };
-
-  const handleNextMonth = () => {
-    if (selectedMonth === 11) {
-      setSelectedMonth(0);
-      setSelectedYear(selectedYear + 1);
-    } else {
-      setSelectedMonth(selectedMonth + 1);
-    }
-  };
+  const channels = [...new Set(calendar.stays.map((s) => s.channel))].sort();
+  const stays = calendar.stays.filter((s) => channel === "all" || s.channel === channel);
+  const wanted = search.trim().toLowerCase();
+  // A search keeps a room by its own name, or by the name of a guest staying in it.
+  const found = (room) => !wanted || room.name.toLowerCase().includes(wanted) || stays.some((s) => s.roomId === room.id && s.guest.toLowerCase().includes(wanted));
+  const categories = calendar.types
+    .filter((t) => type === "all" || t.name === type)
+    .map((t) => ({ name: t.name, rooms: t.rooms.filter(found) }))
+    .filter((t) => t.rooms.length > 0);
 
   return (
-    <div className="p-6 space-y-6">
-      <div>
+    <div className="bg-surface-subtle min-h-full p-8">
+      <div className="mb-6">
         <MonthPicker
-          year={selectedYear}
-          month={selectedMonth}
-          onYear={(step) => setSelectedYear(selectedYear + step)}
-          onMonth={(m, y) => (setSelectedMonth(m), setSelectedYear(y))}
+          year={year}
+          month={month}
+          onYear={(step) => setYear(year + step)}
+          onMonth={(m, y) => (setMonth(m), setYear(y))}
           yearClassName="border-brand bg-teal-700 text-white hover:bg-teal-800"
           monthClassName="border-green-200 bg-green-50 text-brand"
           arrowClassName="text-brand"
         />
       </div>
-{/* Search and Filters */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <Input
-            placeholder="Search..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 border-gray-200"
-          />
+
+      <div className="mb-6 flex flex-wrap items-center gap-4">
+        <div className="relative max-w-sm flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <Input aria-label="Search guests and rooms" placeholder="Search guests or rooms..." value={search} onChange={(e) => setSearch(e.target.value)} className="bg-white pl-9" />
         </div>
-        <Select>
-          <SelectTrigger className="w-full sm:w-[180px] border-gray-200 sm:ml-auto">
-            <SelectValue placeholder="Room Types" />
-          </SelectTrigger>
+        <Select value={type} onValueChange={setType}>
+          <SelectTrigger aria-label="Room type" className="w-48 bg-white"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Room Types</SelectItem>
-            <SelectItem value="delux">Delux Suites</SelectItem>
-            <SelectItem value="standard">Standard Room</SelectItem>
-            <SelectItem value="presidential">Presidential Suite</SelectItem>
+            {calendar.types.map((t) => <SelectItem key={t.name} value={t.name}>{t.name}</SelectItem>)}
           </SelectContent>
         </Select>
-        <Select>
-          <SelectTrigger className="w-full sm:w-[180px] border-gray-200">
-            <SelectValue placeholder="Booking Channels" />
-          </SelectTrigger>
+        <Select value={channel} onValueChange={setChannel}>
+          <SelectTrigger aria-label="Booking channel" className="w-48 bg-white"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Channels</SelectItem>
-            <SelectItem value="direct">Direct</SelectItem>
-            <SelectItem value="booking">Booking.com</SelectItem>
-            <SelectItem value="airbnb">Airbnb</SelectItem>
+            {channels.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
           </SelectContent>
         </Select>
       </div>
 
-      <RoomTimeline
-        year={selectedYear}
-        month={selectedMonth}
-        categories={roomCategories}
-        expanded={expandedCategories}
-        onToggle={toggleCategory}
-        selectedDate={selectedDate}
-        onSelectDate={setSelectedDate}
-        selectedDayClassName="bg-teal-800 text-white"
-        hoverDayClassName="hover:bg-teal-700 hover:text-white"
-        stays={bookings.map((booking) => ({
-          id: booking.id,
-          roomId: booking.roomId,
-          start: booking.startDate,
-          end: booking.endDate,
-          className: getStatusColor(booking.status),
-          children: (
-            <>
-              <div className="text-gray-900 mb-1">{booking.guestName}</div>
-              <div className="flex items-center gap-3 text-gray-600">
-                <div className="flex items-center gap-1"><Users className="w-3 h-3" /><span>{booking.adults}</span></div>
-                <div className="flex items-center gap-1"><Baby className="w-3 h-3" /><span>{booking.children}</span></div>
-              </div>
-            </>
-          ),
-        }))}
-      />
+      {categories.length === 0 ? (
+        <p className="rounded-lg border border-gray-200 bg-white p-8 text-center text-sm text-gray-600">{calendar.types.length ? "No rooms match." : "This property has no rooms yet."}</p>
+      ) : (
+        <RoomTimeline
+          year={year}
+          month={month}
+          categories={categories}
+          expanded={categories.map((c) => c.name).filter((n) => !collapsed.includes(n))}
+          onToggle={(n) => setCollapsed(collapsed.includes(n) ? collapsed.filter((c) => c !== n) : [...collapsed, n])}
+          selectedDate={selectedDate}
+          onSelectDate={setSelectedDate}
+          selectedDayClassName="bg-teal-800 text-white"
+          hoverDayClassName="hover:bg-teal-700 hover:text-white"
+          canAdd={(date) => isoOf(date) >= isoOf(new Date())}
+          onAdd={channel === "all" ? (roomId, date) => navigate("/add-new-booking?room=" + roomId + "&checkIn=" + isoOf(date)) : undefined}
+          stays={stays.map((stay) => ({
+            id: stay.id,
+            roomId: stay.roomId,
+            start: dateOf(stay.from),
+            end: dateOf(stay.to),
+            className: toneSurface(TONES[stay.status]),
+            onClick: () => navigate("/booking/" + stay.bookingId),
+            children: (
+              <>
+                <div className="mb-1 truncate text-gray-900">{stay.guest}</div>
+                <div className="flex items-center gap-3 text-gray-600">
+                  <div className="flex items-center gap-1"><Users className="h-3 w-3" /><span>{stay.adults}</span></div>
+                  <div className="flex items-center gap-1"><Baby className="h-3 w-3" /><span>{stay.children}</span></div>
+                </div>
+              </>
+            ),
+          }))}
+        />
+      )}
     </div>
   );
 }

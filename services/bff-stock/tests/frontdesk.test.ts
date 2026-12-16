@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
+import { calendarOf, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
 const unit = (over: object = {}) => ({ id: "u1", name: "Suite 101", code: "101", unitType: "ROOM", floorNumber: 1, status: "AVAILABLE", active: true, ...over });
 const booking = (over: object = {}) => ({ id: "b1", bookingNumber: "12270", guestName: "John Smith", checkInDate: "2025-06-10", checkOutDate: "2025-06-12", currency: "GHS", totalAmount: 1234.5, source: "WEBSITE", status: "CONFIRMED", units: [{ unitId: "u1", unitName: "Luxury suite", unitCode: "101" }], ...over });
@@ -582,4 +582,30 @@ test("adding a room files it once under a type of the property, and refuses a na
     await expect(at(no.routes, "POST /api/bff/frontdesk/room-new")).rejects.toMatchObject({ status });
     expect(no.calls.some((c) => c.send !== undefined)).toBe(false);
   }
+});
+
+test("the calendar has each room under its type, and the stays that still count", () => {
+  const units = [
+    { id: "k", unitType: "ROOM_TYPE", name: "Studio Suites" },
+    { id: "a", unitType: "STUDIO", name: "Chara II", parentUnitId: "k", status: "AVAILABLE" },
+    { id: "b", unitType: "STUDIO", name: "Chara I", parentUnitId: "k", status: "AVAILABLE" },
+    { id: "c", unitType: "STUDIO", name: "Annex", status: "MAINTENANCE" },
+  ];
+  const stay = (id: string, unitId: string, from: string, to: string, status = "CONFIRMED") => ({ id, unitId, checkInDate: from, checkOutDate: to, status, adults: 2, children: 0 });
+  const bookings = [
+    { id: "b1", status: "CONFIRMED", guestName: "Ama Mensah", source: "WEBSITE", units: [stay("s1", "a", "2027-03-11", "2027-03-13")] },
+    { id: "b2", status: "CHECKED_IN", guestName: "Kofi Boateng", source: "DIRECT", units: [stay("s2", "b", "2027-03-12", "2027-03-14", "CHECKED_IN")] },
+    { id: "b3", status: "CANCELLED", guestName: "Gone", units: [stay("s3", "a", "2027-03-20", "2027-03-22")] },
+  ];
+  const calendar = calendarOf(units, bookings);
+  expect(calendar.types).toEqual([
+    { name: "Other rooms", rooms: [{ id: "c", name: "Annex" }] },
+    { name: "Studio Suites", rooms: [{ id: "b", name: "Chara I" }, { id: "a", name: "Chara II" }] },
+  ]);
+  // A room out of service and one taken in those dates are not offered; a stay that has started stays put.
+  expect(calendar.stays).toEqual([
+    { id: "s1", bookingId: "b1", roomId: "a", guest: "Ama Mensah", adults: 2, children: 0, from: "2027-03-11", to: "2027-03-13", status: "confirmed", channel: "Website", moveTo: [] },
+    { id: "s2", bookingId: "b2", roomId: "b", guest: "Kofi Boateng", adults: 2, children: 0, from: "2027-03-12", to: "2027-03-14", status: "checked-in", channel: "Walk-in", moveTo: [] },
+  ]);
+  expect(calendarOf(units, [bookings[0]]).stays[0].moveTo).toEqual([{ id: "b", name: "Chara I" }]);
 });
