@@ -491,3 +491,17 @@ test("More Actions sends the guest a reminder or a receipt, and re-assigns a sta
   await tab.getByRole("button", { name: "Move", exact: true }).click();
   await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/booking-move", body: { stay: "00000000-0000-4000-8000-0000000000c1", unit: "00000000-0000-4000-8000-000000000e01" } });
 });
+
+test("a moved stay shows its new room at once, without waiting for the booking to be read again", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent });
+  await tab.goto("/#/frontdesk/booking/00000000-0000-4000-8000-000000000001");
+  await expect(tab.getByRole("cell", { name: "Chara II", exact: true })).toBeVisible();
+  // From here the booking is never answered again, so what shows can only come from the move itself.
+  await tab.route("**/frontdesk/booking-detail**", () => {});
+  await tab.getByRole("button", { name: "More Actions" }).click();
+  await tab.getByRole("menuitem", { name: "Re-assign room" }).click();
+  await tab.getByLabel("Move to").selectOption({ label: "Chara I (Studio Suites)" });
+  await tab.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(tab.getByRole("cell", { name: "Chara I", exact: true })).toBeVisible();
+});

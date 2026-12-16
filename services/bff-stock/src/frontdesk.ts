@@ -710,14 +710,14 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (!UUID.test(id)) throw bad();
       // The booking with its stays and guests read fresh (the plain read can be a stored copy), and the stays and the guests as lists: the core API's
       // `/bookings/{id}/units` and `/guests` return the booking again, not lists.
-      const booking = await asUser(req, res, `/api/v1/bookings/${id}/details`);
-      if (!booking) throw refuse(404, "NOT_FOUND", "That booking doesn't exist.");
-      const [guests, stays, units, bookings] = await Promise.all([
+      // The guests and stays need only the booking's id, so they are read alongside it; the property's rooms and bookings need the booking first.
+      const [booking, guests, stays] = await Promise.all([
+        asUser(req, res, `/api/v1/bookings/${id}/details`),
         asUser(req, res, `/api/v1/booking-guests/booking/${id}`),
         asUser(req, res, `/api/v1/booking-units/booking/${id}`),
-        asUser(req, res, `/api/v1/property-units/by-property/${booking.propertyId}`),
-        bookingsOf(req, res, String(booking.propertyId)),
       ]);
+      if (!booking) throw refuse(404, "NOT_FOUND", "That booking doesn't exist.");
+      const [units, bookings] = await Promise.all([asUser(req, res, `/api/v1/property-units/by-property/${booking.propertyId}`), bookingsOf(req, res, String(booking.propertyId))]);
       return bookingDetail(booking, guests ?? [], stays ?? [], units ?? [], bookings);
     },
     /** Moves a stay that has not started to another free room of the property; the core API checks it again and refuses a clash. */

@@ -873,7 +873,10 @@ export default function BookingDetails() {
   );
 }
 
-function BookingDetailsView({ booking, reload }) {
+function BookingDetailsView({ booking: loaded, reload }) {
+  // A room move just made, shown over what was loaded until the fresh booking arrives.
+  const [moved, setMoved] = useState(null);
+  const booking = moved && moved.from === loaded ? { ...loaded, stays: loaded.stays.map((st) => (st.id === moved.id ? { ...st, room: moved.room, roomType: moved.roomType, moveTo: [] } : st)) } : loaded;
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -908,6 +911,9 @@ function BookingDetailsView({ booking, reload }) {
   const moveRoom = (stay) =>
     run(async () => {
       await moveStay(stay.id, moves[stay.id]);
+      // Show the new room now: reading the whole booking again takes a few seconds.
+      const room = stay.moveTo.find((r) => r.id === moves[stay.id]);
+      setMoved({ from: loaded, id: stay.id, room: room.name, roomType: room.roomType });
       setMoves({ ...moves, [stay.id]: "" });
       setNotice("Moved to the new room.");
       setPanel(null);
