@@ -9,6 +9,15 @@ const BASE = (process.env.BACKEND_URL ?? "http://127.0.0.1:8083").replace(/[/]+$
 const { TENANT, EMAIL, PASSWORD } = process.env;
 const DRY = process.argv.includes("--dry");
 const ROOM_TYPES = JSON.parse(readFileSync(new URL("./elysium-rooms.json", import.meta.url), "utf8"));
+const AMENITIES = JSON.parse(readFileSync(new URL("./elysium-amenities.json", import.meta.url), "utf8"));
+
+/** The catalog amenities a room type has, from the wording on the site: every rule that matches adds its amenity; a few phrases are not amenities. */
+const amenityCodes = (type) => {
+  const codes = new Set();
+  for (const item of type.amenities.flatMap((g) => g.items))
+    for (const rule of AMENITIES.rules) if (new RegExp(rule.match, "i").test(item)) codes.add(rule.code);
+  return [...codes];
+};
 
 const PROPERTY = {
   code: "ELYSIUM",
@@ -53,7 +62,11 @@ if (DRY) {
   for (const t of ROOM_TYPES) {
     console.log(`  room type ${t.code}: ${t.name}, GHS ${t.price}/night, ${t.bed} x1, up to ${t.maxGuests} (${KIND[t.code].unitType})`);
     for (const r of roomsOf(t)) console.log(`    room ${slug(r)}: ${r}`);
+    console.log(`    amenities: ${amenityCodes(t).join(", ")}`);
   }
+  for (const t of ROOM_TYPES)
+    for (const item of t.amenities.flatMap((g) => g.items))
+      if (!AMENITIES.rules.some((r) => new RegExp(r.match, "i").test(item)) && !AMENITIES.skip.some((x) => new RegExp(x, "i").test(item))) console.log("  not an amenity of any rule:", item);
   process.exit(0);
 }
 if (!TENANT || !EMAIL || !PASSWORD) {
@@ -121,6 +134,25 @@ for (const type of ROOM_TYPES) {
       await call("PUT", "/api/v1/property-units/" + room.id, { token, body: { maxGuests: type.maxGuests } });
       console.log("updated guests for", room.code, "->", type.maxGuests);
     }
+  }
+}
+// Amenities: the tenant's catalog (shared by every property) gets what Elysium's rooms have, and each room type is linked to its own.
+const catalog = new Map();
+for (const a of AMENITIES.catalog) {
+  const found = (await call("GET", "/api/v1/amenities/by-code/" + a.code, { token, allow: [400, 404] })).data;
+  if (found?.id) catalog.set(a.code, found);
+  else {
+    catalog.set(a.code, (await call("POST", "/api/v1/amenities", { token, body: { ...a, active: true } })).data);
+    console.log("created amenity", a.code);
+  }
+}
+for (const type of ROOM_TYPES) {
+  const parent = have.get(type.code);
+  const linked = new Set(((await call("GET", "/api/v1/property-units/" + parent.id, { token })).data.amenities ?? []).map((a) => a.id));
+  const missing = amenityCodes(type).map((c) => catalog.get(c).id).filter((id) => !linked.has(id));
+  if (missing.length) {
+    await call("POST", `/api/v1/property-units/${parent.id}/amenities`, { token, body: missing });
+    console.log("linked", missing.length, "amenities to", type.code);
   }
 }
 console.log("done");

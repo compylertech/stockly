@@ -27,6 +27,25 @@ export interface BookingRow {
   selfCheckOut: boolean;
 }
 
+export interface Photo {
+  id: string;
+  url: string;
+}
+
+/** The room type a room sits under: what its rooms share, and what the page edits. */
+export interface RoomKind {
+  id: string;
+  name: string;
+  description: string;
+  slogan: string;
+  highlights: string[];
+  basePrice: number;
+  currency: string;
+  maxGuests: number;
+  amenityIds: string[];
+  photos: Photo[];
+}
+
 export interface RoomDetail extends Room {
   code: string;
   description: string;
@@ -35,10 +54,18 @@ export interface RoomDetail extends Room {
   maxGuests: number;
   bed: string;
   housekeeping?: "CLEAN" | "DIRTY" | "CLEANING" | "INSPECTED";
-  images: string[];
+  images: Photo[];
   amenities: { category: string; items: string[] }[];
   highlights: string[];
+  kind?: RoomKind;
   stay?: { booking: string; name: string; email: string; phone: string; checkIn: string; checkOut: string };
+}
+
+export interface Amenity {
+  id: string;
+  name: string;
+  category: string;
+  group: string;
 }
 
 async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
@@ -144,6 +171,22 @@ function useForProperty<T>(path: string): Live<T> {
 /** One room, with what its page shows; `data` holds it as the only row. */
 export const useRoomDetail = (id: string | undefined) => useList<RoomDetail>(id ? `room-detail?id=${encodeURIComponent(id)}` : null, true);
 export const setRoomStatus = (id: string, status: "AVAILABLE" | "MAINTENANCE") => call<{ ok: true }>("POST", "room", { id, status });
+export const loadAmenities = () => call<Amenity[]>("GET", "amenities");
+export const saveRoom = (id: string, change: { name?: string; floor?: number }) => call<{ ok: true }>("POST", "room-edit", { id, ...change });
+export const saveRoomType = (id: string, change: { description?: string; slogan?: string; highlights?: string[]; basePrice?: number; maxGuests?: number; amenityIds?: string[] }) =>
+  call<{ ok: true }>("POST", "room-type", { id, ...change });
+export const removeRoomTypePhoto = (id: string, photo: string) => call<{ ok: true }>("POST", "room-type-photo-remove", { id, photo });
+/** A photo goes up as the file itself, its type in the content-type. */
+export async function addRoomTypePhoto(id: string, file: File): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch("/api/bff/frontdesk/room-type-photo?id=" + encodeURIComponent(id), { method: "POST", headers: { "content-type": file.type }, body: file });
+  } catch {
+    throw new Error("The server can't be reached. Check your connection and try again.");
+  }
+  if (response.status === 401) window.dispatchEvent(new Event(SIGNED_OUT));
+  if (!response.ok) throw new Error((await response.json().catch(() => null))?.message ?? "That photo couldn't be added.");
+}
 export const setHousekeeping = (id: string, status: "CLEANING" | "CLEAN" | "INSPECTED") => call<{ ok: true }>("POST", "housekeeping", { id, status });
 
 export const useRooms = () => useForProperty<Room>("rooms");

@@ -231,13 +231,14 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       response = await fetcher(config.backendUrl + path, {
         method,
         headers: {
-          "content-type": "application/json",
+          // A file goes up as a form, and fetch sets that content type itself, with its boundary.
+          ...(!(options.body instanceof FormData) && { "content-type": "application/json" }),
           // The directory lookup is the one call that belongs to no organisation.
           ...(options.tenant && { "x-tenant-id": options.tenant }),
           ...(options.token && { authorization: "Bearer " + options.token }),
         },
-        body: options.body === undefined ? undefined : JSON.stringify(options.body),
-        signal: AbortSignal.timeout(15_000),
+        body: options.body === undefined ? undefined : options.body instanceof FormData ? options.body : JSON.stringify(options.body),
+        signal: AbortSignal.timeout(options.body instanceof FormData ? 60_000 : 15_000),
       });
     } catch {
       throw unavailable();
@@ -424,6 +425,18 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
 
   /** Slows guessing across many accounts from one place; the core API locks the single account. */
   const recentFailures = (key: string) => (failures.get(key) ?? []).filter((at) => now() - at < FAILURE_WINDOW_MS);
+
+  /** What was sent, as it came (a photo), up to a limit. */
+  async function raw(req: IncomingMessage, limit: number): Promise<Buffer> {
+    const parts: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > limit) throw new Refusal(413, "TOO_LARGE", "That file is too large.");
+      parts.push(chunk);
+    }
+    return Buffer.concat(parts);
+  }
 
   async function body(req: IncomingMessage, limit = 4096): Promise<any> {
     let text = "";
@@ -1776,7 +1789,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     "POST /api/bff/staff/suspend": suspend,
     "POST /api/bff/staff/change": changeStaff,
     "POST /api/bff/password": setPassword,
-    ...frontdeskRoutes({ asUser, body, requireOwnPage, refuse: (status, code, message) => new Refusal(status, code, message) }),
+    ...frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse: (status, code, message) => new Refusal(status, code, message) }),
     "POST /api/bff/tickets/rpc": ticketsRpc,
     "POST /api/bff/tickets/upload": ticketsUpload,
     "GET /api/bff/tickets/report-team": ticketsReport("team"),

@@ -37,7 +37,8 @@ const getPageTitle = (pathname: string): string => {
     "/inventory-management": "Inventory Management",
     "/pos-terminal": "POS Terminal",
   };
-  return routes[pathname] || "Dashboard";
+  const detail = [["/room/", "Room Details"], ["/booking/", "Booking Details"], ["/guest/", "Guest Details"], ["/loyalty-program/", "Loyalty Program"], ["/add-new-room", "Add New Room"], ["/add-new-program", "Add New Program"]].find(([prefix]) => pathname.startsWith(prefix));
+  return routes[pathname] || (detail && detail[1]) || "Dashboard";
 };
 
 export default function AppLayout() {

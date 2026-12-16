@@ -1,0 +1,433 @@
+{
+  "catalog": [
+    {
+      "code": "PREMIUM_LINEN",
+      "name": "Premium linen",
+      "category": "BEDROOM",
+      "sortOrder": 300
+    },
+    {
+      "code": "BLACKOUT_CURTAINS",
+      "name": "Blackout curtains",
+      "category": "BEDROOM",
+      "sortOrder": 301
+    },
+    {
+      "code": "BEDSIDE_LAMPS",
+      "name": "Bedside reading lamps",
+      "category": "BEDROOM",
+      "sortOrder": 302
+    },
+    {
+      "code": "WARDROBE",
+      "name": "Wardrobe",
+      "category": "BEDROOM",
+      "sortOrder": 303
+    },
+    {
+      "code": "AIR_CONDITIONING",
+      "name": "Air Conditioning",
+      "category": "UTILITIES",
+      "sortOrder": 304
+    },
+    {
+      "code": "WIFI",
+      "name": "Wi-Fi / Internet",
+      "category": "UTILITIES",
+      "sortOrder": 305
+    },
+    {
+      "code": "SMART_TV",
+      "name": "Smart TV",
+      "category": "ENTERTAINMENT",
+      "sortOrder": 306
+    },
+    {
+      "code": "BLUETOOTH_SPEAKER",
+      "name": "Bluetooth speaker",
+      "category": "ENTERTAINMENT",
+      "sortOrder": 307
+    },
+    {
+      "code": "SOUND_SYSTEM",
+      "name": "Premium sound system",
+      "category": "ENTERTAINMENT",
+      "sortOrder": 308
+    },
+    {
+      "code": "ROOM_TABLET",
+      "name": "Tablet for room controls",
+      "category": "ENTERTAINMENT",
+      "sortOrder": 309
+    },
+    {
+      "code": "KITCHENETTE",
+      "name": "Kitchenette",
+      "category": "KITCHEN",
+      "sortOrder": 310
+    },
+    {
+      "code": "KETTLE",
+      "name": "Electric kettle",
+      "category": "KITCHEN",
+      "sortOrder": 311
+    },
+    {
+      "code": "MINIBAR",
+      "name": "Minibar",
+      "category": "KITCHEN",
+      "sortOrder": 312
+    },
+    {
+      "code": "MICROWAVE",
+      "name": "Microwave",
+      "category": "KITCHEN",
+      "sortOrder": 313
+    },
+    {
+      "code": "REFRIGERATOR",
+      "name": "Refrigerator",
+      "category": "KITCHEN",
+      "sortOrder": 314
+    },
+    {
+      "code": "ELECTRIC_STOVE",
+      "name": "Electric stove",
+      "category": "KITCHEN",
+      "sortOrder": 315
+    },
+    {
+      "code": "COOKWARE",
+      "name": "Cookware & dining set",
+      "category": "KITCHEN",
+      "sortOrder": 316
+    },
+    {
+      "code": "GLASSWARE",
+      "name": "Glassware & bar tools",
+      "category": "KITCHEN",
+      "sortOrder": 317
+    },
+    {
+      "code": "WALK_IN_SHOWER",
+      "name": "Walk-in shower",
+      "category": "BATHROOM",
+      "sortOrder": 318
+    },
+    {
+      "code": "TOILETRIES",
+      "name": "Premium toiletries",
+      "category": "BATHROOM",
+      "sortOrder": 319
+    },
+    {
+      "code": "HAIRDRYER",
+      "name": "Hairdryer",
+      "category": "BATHROOM",
+      "sortOrder": 320
+    },
+    {
+      "code": "BATHROBES",
+      "name": "Bathrobes & slippers",
+      "category": "BATHROOM",
+      "sortOrder": 321
+    },
+    {
+      "code": "BATHROOM_SCALE",
+      "name": "Bathroom scale",
+      "category": "BATHROOM",
+      "sortOrder": 322
+    },
+    {
+      "code": "BATHTUB",
+      "name": "Separate bathtub",
+      "category": "BATHROOM",
+      "sortOrder": 323
+    },
+    {
+      "code": "HEATED_TOWEL_RAILS",
+      "name": "Heated towel rails",
+      "category": "BATHROOM",
+      "sortOrder": 324
+    },
+    {
+      "code": "DOUBLE_VANITY",
+      "name": "Double vanities",
+      "category": "BATHROOM",
+      "sortOrder": 325
+    },
+    {
+      "code": "GUEST_WASHROOM",
+      "name": "Guest washroom",
+      "category": "BATHROOM",
+      "sortOrder": 326
+    },
+    {
+      "code": "ENSUITE_BATHROOMS",
+      "name": "Ensuite bathrooms",
+      "category": "BATHROOM",
+      "sortOrder": 327
+    },
+    {
+      "code": "IN_ROOM_SAFE",
+      "name": "In-room safe",
+      "category": "SAFETY",
+      "sortOrder": 328
+    },
+    {
+      "code": "DAILY_HOUSEKEEPING",
+      "name": "Daily housekeeping",
+      "category": "SERVICES",
+      "sortOrder": 329
+    },
+    {
+      "code": "BOTTLED_WATER",
+      "name": "Daily bottled water",
+      "category": "SERVICES",
+      "sortOrder": 330
+    },
+    {
+      "code": "IRON",
+      "name": "Iron & ironing board",
+      "category": "SERVICES",
+      "sortOrder": 331
+    },
+    {
+      "code": "CONCIERGE",
+      "name": "Personalised concierge",
+      "category": "SERVICES",
+      "sortOrder": 332
+    },
+    {
+      "code": "LOUNGE_ACCESS",
+      "name": "Executive Lounge access",
+      "category": "SERVICES",
+      "sortOrder": 333
+    },
+    {
+      "code": "PRIORITY_RESERVATIONS",
+      "name": "Priority restaurant reservations",
+      "category": "SERVICES",
+      "sortOrder": 334
+    },
+    {
+      "code": "WELCOME_BASKET",
+      "name": "Welcome champagne & fruit basket",
+      "category": "SERVICES",
+      "sortOrder": 335
+    },
+    {
+      "code": "WORK_DESK",
+      "name": "Work desk",
+      "category": "BUSINESS",
+      "sortOrder": 336
+    },
+    {
+      "code": "READING_CHAIR",
+      "name": "Reading chair",
+      "category": "GENERAL",
+      "sortOrder": 337
+    },
+    {
+      "code": "LOUNGE_SEATING",
+      "name": "Lounge seating",
+      "category": "GENERAL",
+      "sortOrder": 338
+    },
+    {
+      "code": "SEPARATE_LIVING",
+      "name": "Separate living area",
+      "category": "GENERAL",
+      "sortOrder": 339
+    },
+    {
+      "code": "DINING_TABLE",
+      "name": "Dining table",
+      "category": "GENERAL",
+      "sortOrder": 340
+    },
+    {
+      "code": "BALCONY",
+      "name": "Private balcony",
+      "category": "OUTDOOR",
+      "sortOrder": 341
+    }
+  ],
+  "rules": [
+    {
+      "match": "linen|bedding",
+      "code": "PREMIUM_LINEN"
+    },
+    {
+      "match": "blackout",
+      "code": "BLACKOUT_CURTAINS"
+    },
+    {
+      "match": "reading lamps",
+      "code": "BEDSIDE_LAMPS"
+    },
+    {
+      "match": "wardrobe",
+      "code": "WARDROBE"
+    },
+    {
+      "match": "air conditioning",
+      "code": "AIR_CONDITIONING"
+    },
+    {
+      "match": "wi-?fi",
+      "code": "WIFI"
+    },
+    {
+      "match": "smart tvs?\\b",
+      "code": "SMART_TV"
+    },
+    {
+      "match": "bluetooth speaker",
+      "code": "BLUETOOTH_SPEAKER"
+    },
+    {
+      "match": "sound system",
+      "code": "SOUND_SYSTEM"
+    },
+    {
+      "match": "tablet",
+      "code": "ROOM_TABLET"
+    },
+    {
+      "match": "kitchenette\\b",
+      "code": "KITCHENETTE"
+    },
+    {
+      "match": "kettle",
+      "code": "KETTLE"
+    },
+    {
+      "match": "minibar",
+      "code": "MINIBAR"
+    },
+    {
+      "match": "microwave",
+      "code": "MICROWAVE"
+    },
+    {
+      "match": "refrigerator",
+      "code": "REFRIGERATOR"
+    },
+    {
+      "match": "stove",
+      "code": "ELECTRIC_STOVE"
+    },
+    {
+      "match": "cookware|dining set|kitchen essentials|serveware|kitchen sink",
+      "code": "COOKWARE"
+    },
+    {
+      "match": "glassware|wine glasses",
+      "code": "GLASSWARE"
+    },
+    {
+      "match": "rain shower|walk-in shower",
+      "code": "WALK_IN_SHOWER"
+    },
+    {
+      "match": "toiletries|bath amenities|bathroom amenities",
+      "code": "TOILETRIES"
+    },
+    {
+      "match": "hairdryer",
+      "code": "HAIRDRYER"
+    },
+    {
+      "match": "bathrobes",
+      "code": "BATHROBES"
+    },
+    {
+      "match": "^scale$",
+      "code": "BATHROOM_SCALE"
+    },
+    {
+      "match": "tub and shower",
+      "code": "BATHTUB"
+    },
+    {
+      "match": "heated towel",
+      "code": "HEATED_TOWEL_RAILS"
+    },
+    {
+      "match": "double vanities",
+      "code": "DOUBLE_VANITY"
+    },
+    {
+      "match": "guest washroom",
+      "code": "GUEST_WASHROOM"
+    },
+    {
+      "match": "ensuite",
+      "code": "ENSUITE_BATHROOMS"
+    },
+    {
+      "match": "safe\\b",
+      "code": "IN_ROOM_SAFE"
+    },
+    {
+      "match": "housekeeping",
+      "code": "DAILY_HOUSEKEEPING"
+    },
+    {
+      "match": "bottled water",
+      "code": "BOTTLED_WATER"
+    },
+    {
+      "match": "\\biron\\b",
+      "code": "IRON"
+    },
+    {
+      "match": "concierge",
+      "code": "CONCIERGE"
+    },
+    {
+      "match": "executive lounge",
+      "code": "LOUNGE_ACCESS"
+    },
+    {
+      "match": "priority restaurant",
+      "code": "PRIORITY_RESERVATIONS"
+    },
+    {
+      "match": "welcome champagne",
+      "code": "WELCOME_BASKET"
+    },
+    {
+      "match": "work desk",
+      "code": "WORK_DESK"
+    },
+    {
+      "match": "reading chair",
+      "code": "READING_CHAIR"
+    },
+    {
+      "match": "comfortable (lounge )?seating",
+      "code": "LOUNGE_SEATING"
+    },
+    {
+      "match": "separate living",
+      "code": "SEPARATE_LIVING"
+    },
+    {
+      "match": "dining table",
+      "code": "DINING_TABLE"
+    },
+    {
+      "match": "balcony",
+      "code": "BALCONY"
+    }
+  ],
+  "skip": [
+    "-size bed in master",
+    "^bedroom \\d:",
+    "^no television",
+    "^bright, art-filled",
+    "^additional seating area"
+  ]
+}

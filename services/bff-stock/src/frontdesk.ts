@@ -97,6 +97,63 @@ export function roomsOf(units: Json[], bookings: Json[]): FrontdeskRoom[] {
     .sort((a, b) => a.floor - b.floor || a.number.localeCompare(b.number, undefined, { numeric: true }));
 }
 
+/** How the amenity catalog's categories read on a room's page, in the order they are shown. */
+const AMENITY_GROUPS: [string, string][] = [
+  ["BEDROOM", "Bedroom"], ["BATHROOM", "Bathroom"], ["KITCHEN", "Kitchen & dining"], ["ENTERTAINMENT", "Entertainment"], ["UTILITIES", "Comfort & connectivity"],
+  ["GENERAL", "Living"], ["BUSINESS", "Work"], ["OUTDOOR", "Outdoors"], ["SAFETY", "Safety"], ["SERVICES", "Services"],
+];
+const AMENITY_ORDER = new Map(AMENITY_GROUPS.map(([key], i) => [key, i]));
+const amenityGroupName = (category: string) => AMENITY_GROUPS.find(([key]) => key === category)?.[1] ?? words(category);
+
+export interface FrontdeskAmenity {
+  id: string;
+  name: string;
+  /** The catalog's category, e.g. BEDROOM. */
+  category: string;
+  /** What the category is called on screen. */
+  group: string;
+}
+
+/** The tenant's amenity catalog, as the pickers show it. */
+export function amenityCatalog(list: Json[] | null): FrontdeskAmenity[] {
+  return (list ?? [])
+    .filter((a) => a.active !== false)
+    .map((a) => ({ id: String(a.id), name: String(a.name), category: String(a.category ?? "GENERAL"), group: amenityGroupName(String(a.category ?? "GENERAL")) }))
+    .sort((a, b) => (AMENITY_ORDER.get(a.category) ?? 99) - (AMENITY_ORDER.get(b.category) ?? 99) || a.name.localeCompare(b.name));
+}
+
+/** A unit's amenities (ids and names, as the core API links them) grouped by the catalog's categories. */
+export function amenityGroups(linked: Json[] | undefined, catalog: Json[] | null): { category: string; items: string[] }[] {
+  const byId = new Map(amenityCatalog(catalog).map((a) => [a.id, a]));
+  const groups = new Map<string, { order: number; category: string; items: string[] }>();
+  for (const link of linked ?? []) {
+    const a = byId.get(String(link.id)) ?? { name: String(link.name ?? ""), category: "GENERAL", group: "Living" };
+    const group = groups.get(a.group) ?? { order: AMENITY_ORDER.get(a.category) ?? 99, category: a.group, items: [] };
+    group.items.push(a.name);
+    groups.set(a.group, group);
+  }
+  return [...groups.values()].sort((x, y) => x.order - y.order).map(({ category, items }) => ({ category, items: items.sort((m, n) => m.localeCompare(n)) }));
+}
+
+export interface FrontdeskPhoto {
+  id: string;
+  url: string;
+}
+
+/** The room type a room sits under: what is shared by every room of that kind, and what its page edits. */
+export interface FrontdeskRoomKind {
+  id: string;
+  name: string;
+  description: string;
+  slogan: string;
+  highlights: string[];
+  basePrice: number;
+  currency: string;
+  maxGuests: number;
+  amenityIds: string[];
+  photos: FrontdeskPhoto[];
+}
+
 export interface FrontdeskRoomDetail extends FrontdeskRoom {
   code: string;
   description: string;
@@ -107,37 +164,58 @@ export interface FrontdeskRoomDetail extends FrontdeskRoom {
   /** "Twin-size bed", "King-size bed x 2". */
   bed: string;
   /** Photos: the room's own, else its room type's. */
-  images: string[];
+  images: FrontdeskPhoto[];
   amenities: { category: string; items: string[] }[];
   highlights: string[];
+  /** The room type, when the room sits under one. */
+  kind?: FrontdeskRoomKind;
   /** Who is in the room now, if anyone. */
   stay?: { booking: string; name: string; email: string; phone: string; checkIn: string; checkOut: string };
 }
 
 const asList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
+const photosOf = (unit: Json | undefined): FrontdeskPhoto[] => (unit?.images ?? []).filter((i: Json) => i.url).map((i: Json) => ({ id: String(i.id), url: String(i.url) }));
 
 /** One room, as its page shows it: the room itself, with the photos, amenities and rate of the room type it sits under. */
-export function roomDetail(unit: Json, type: Json | undefined, bookings: Json[]): FrontdeskRoomDetail {
+export function roomDetail(unit: Json, type: Json | undefined, bookings: Json[], catalog: Json[] | null = null): FrontdeskRoomDetail {
   const room = roomsOf([unit, ...(type ? [type] : [])], bookings).find((r) => r.id === String(unit.id));
   if (!room) throw new Error("that is not a room");
   const kind = type?.unitType === "ROOM_TYPE" ? type : undefined;
   const attributes: Json = { ...(kind?.attributes ?? {}), ...(unit.attributes ?? {}) };
-  const own = (unit.images ?? []).map((i: Json) => i.url).filter(Boolean);
-  const shared = (kind?.images ?? []).map((i: Json) => i.url).filter(Boolean);
+  const own = photosOf(unit);
+  const shared = photosOf(kind);
   const beds = Object.entries({ ...(kind?.bedConfiguration ?? {}), ...(unit.bedConfiguration ?? {}) }).map(([name, n]) => (Number(n) > 1 ? `${name} bed x ${n}` : `${name} bed`));
   const stayed = bookings.find((b) => b.status === "CHECKED_IN" && (b.units ?? []).some((u: Json) => String(u.unitId) === String(unit.id)));
   const primary = (stayed?.guests ?? []).find((g: Json) => g.primaryGuest) ?? (stayed?.guests ?? [])[0];
+  // What every room of the kind shares is kept on the kind, so that is what the page reads.
+  const price = kind?.basePrice ?? unit.basePrice;
+  const currency = kind?.currency ?? unit.currency;
+  const guests = kind?.maxGuests ?? unit.maxGuests ?? 0;
   return {
     ...room,
     code: unit.code ?? "",
-    description: unit.description ?? kind?.description ?? "",
+    description: kind?.description ?? unit.description ?? "",
     ...(attributes.slogan && { slogan: String(attributes.slogan) }),
-    rate: `${money(unit.currency ?? kind?.currency, unit.basePrice ?? kind?.basePrice)} a night`,
-    maxGuests: unit.maxGuests ?? kind?.maxGuests ?? 0,
+    rate: `${money(currency, price)} a night`,
+    maxGuests: guests,
     bed: beds.join(", "),
     images: own.length ? own : shared,
-    amenities: (Array.isArray(attributes.amenities) ? attributes.amenities : []).map((g: Json) => ({ category: String(g.category ?? ""), items: asList(g.items) })).filter((g: Json) => g.items.length),
+    amenities: amenityGroups([...(kind?.amenities ?? []), ...(unit.amenities ?? [])], catalog),
     highlights: asList(attributes.highlights),
+    ...(kind && {
+      kind: {
+        id: String(kind.id),
+        name: String(kind.name ?? ""),
+        description: kind.description ?? "",
+        slogan: String(kind.attributes?.slogan ?? ""),
+        highlights: asList(kind.attributes?.highlights),
+        basePrice: Number(kind.basePrice ?? 0),
+        currency: kind.currency ?? "",
+        maxGuests: Number(kind.maxGuests ?? 0),
+        amenityIds: (kind.amenities ?? []).map((a: Json) => String(a.id)),
+        photos: shared,
+      },
+    }),
     ...(stayed && {
       stay: {
         booking: stayed.bookingNumber ?? String(stayed.id),
@@ -149,6 +227,36 @@ export function roomDetail(unit: Json, type: Json | undefined, bookings: Json[])
       },
     }),
   };
+}
+
+/** What may be changed on a room type, checked; undefined if anything is out of range. Fields left out are left alone. */
+export interface RoomTypeEdit {
+  description?: string;
+  slogan?: string;
+  highlights?: string[];
+  basePrice?: number;
+  maxGuests?: number;
+  amenityIds?: string[];
+}
+export function roomTypeEdit(input: Json | null): RoomTypeEdit | undefined {
+  if (!input || typeof input !== "object") return undefined;
+  const out: RoomTypeEdit = {};
+  const text = (value: unknown, max: number) => (typeof value === "string" && value.trim().length <= max ? value.trim() : undefined);
+  if ("description" in input) { const v = text(input.description, 2000); if (v === undefined) return undefined; out.description = v; }
+  if ("slogan" in input) { const v = text(input.slogan, 200); if (v === undefined) return undefined; out.slogan = v; }
+  if ("highlights" in input) {
+    if (!Array.isArray(input.highlights) || input.highlights.length > 10) return undefined;
+    const lines = input.highlights.map((h: unknown) => text(h, 200));
+    if (lines.some((l: string | undefined) => l === undefined)) return undefined;
+    out.highlights = (lines as string[]).filter(Boolean);
+  }
+  if ("basePrice" in input) { const v = input.basePrice; if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 10_000_000) return undefined; out.basePrice = Math.round(v * 100) / 100; }
+  if ("maxGuests" in input) { const v = input.maxGuests; if (!Number.isInteger(v) || v < 1 || v > 50) return undefined; out.maxGuests = v; }
+  if ("amenityIds" in input) {
+    if (!Array.isArray(input.amenityIds) || input.amenityIds.length > 200 || input.amenityIds.some((id: unknown) => typeof id !== "string" || !UUID.test(id))) return undefined;
+    out.amenityIds = [...new Set<string>(input.amenityIds)];
+  }
+  return out;
 }
 
 export function bookingRows(bookings: Json[], today = day(new Date())): FrontdeskBooking[] {
@@ -182,16 +290,19 @@ export const BOOKING_ACTIONS: Record<string, string> = { confirm: "confirm", "ch
 const ROOM_STATUSES = new Set(["AVAILABLE", "MAINTENANCE", "BLOCKED", "INACTIVE"]);
 /** What housekeeping sets: check-out makes a room DIRTY by itself, so the desk never does. */
 const HOUSEKEEPING = new Set(["CLEANING", "CLEAN", "INSPECTED"]);
+const PHOTO_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export interface FrontdeskDeps {
   asUser: (req: IncomingMessage, res: ServerResponse, path: string, send?: unknown, method?: string) => Promise<any>;
   body: (req: IncomingMessage, limit?: number) => Promise<any>;
+  /** What was sent, as it came (a photo), up to a limit. */
+  raw: (req: IncomingMessage, limit: number) => Promise<Buffer>;
   requireOwnPage: (req: IncomingMessage) => void;
   refuse: (status: number, code: string, message: string) => Error;
 }
 
-export function frontdeskRoutes({ asUser, body, requireOwnPage, refuse }: FrontdeskDeps) {
+export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: FrontdeskDeps) {
   const bad = () => refuse(400, "BAD_REQUEST", "That couldn't be read.");
   /** The property asked for (`?property=`), else the hotel the organisation has. */
   const property = async (req: IncomingMessage, res: ServerResponse) => {
@@ -218,8 +329,93 @@ export function frontdeskRoutes({ asUser, body, requireOwnPage, refuse }: Frontd
       if (!UUID.test(id)) throw bad();
       const unit = await asUser(req, res, `/api/v1/property-units/${id}`);
       if (!unit || GROUPS.has(unit.unitType)) throw refuse(404, "NOT_FOUND", "That room doesn't exist.");
-      const [type, bookings] = await Promise.all([unit.parentUnitId ? asUser(req, res, `/api/v1/property-units/${unit.parentUnitId}`) : undefined, bookingsOf(req, res, String(unit.propertyId))]);
-      return roomDetail(unit, type, bookings);
+      const [type, bookings, catalog] = await Promise.all([
+        unit.parentUnitId ? asUser(req, res, `/api/v1/property-units/${unit.parentUnitId}`) : undefined,
+        bookingsOf(req, res, String(unit.propertyId)),
+        asUser(req, res, "/api/v1/amenities/ordered"),
+      ]);
+      return roomDetail(unit, type, bookings, catalog);
+    },
+    "GET /api/bff/frontdesk/amenities": async (req: IncomingMessage, res: ServerResponse) => amenityCatalog(await asUser(req, res, "/api/v1/amenities/ordered")),
+    /** The room's own details: its name and floor. What rooms of a kind share is changed on the kind (room-type). */
+    "POST /api/bff/frontdesk/room-edit": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const { id, name, floor } = (await body(req)) ?? {};
+      if (typeof id !== "string" || !UUID.test(id)) throw bad();
+      const change: Json = {};
+      if (name !== undefined) {
+        if (typeof name !== "string" || !name.trim() || name.trim().length > 150) throw bad();
+        change.name = name.trim();
+      }
+      if (floor !== undefined && floor !== null) {
+        if (!Number.isInteger(floor) || floor < -5 || floor > 200) throw bad();
+        change.floorNumber = floor;
+      }
+      const unit = await asUser(req, res, `/api/v1/property-units/${id}`);
+      if (!unit || GROUPS.has(unit.unitType)) throw refuse(404, "NOT_FOUND", "That room doesn't exist.");
+      await asUser(req, res, `/api/v1/property-units/${id}`, change, "PUT");
+      return { ok: true };
+    },
+    /** What every room of a kind shares: its description, rate, guests, highlights and amenities. Rooms under it follow. */
+    "POST /api/bff/frontdesk/room-type": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const input = (await body(req, 32_768)) ?? {};
+      const edit = roomTypeEdit(input);
+      if (typeof input.id !== "string" || !UUID.test(input.id) || !edit) throw bad();
+      const kind = await asUser(req, res, `/api/v1/property-units/${input.id}`);
+      if (!kind || kind.unitType !== "ROOM_TYPE") throw refuse(404, "NOT_FOUND", "That room type doesn't exist.");
+      const { amenityIds, slogan, highlights, ...fields } = edit;
+      const attributes = { ...(kind.attributes ?? {}), ...(slogan !== undefined && { slogan }), ...(highlights !== undefined && { highlights }) };
+      await asUser(req, res, `/api/v1/property-units/${input.id}`, { ...fields, attributes }, "PUT");
+      // The rooms under it keep their own copy of the rate and guests, which bookings read: they follow the kind.
+      if (fields.basePrice !== undefined || fields.maxGuests !== undefined) {
+        const rooms: Json[] = (await asUser(req, res, `/api/v1/property-units/by-parent/${input.id}`)) ?? [];
+        for (const room of rooms)
+          await asUser(req, res, `/api/v1/property-units/${room.id}`, { ...(fields.basePrice !== undefined && { basePrice: fields.basePrice }), ...(fields.maxGuests !== undefined && { maxGuests: fields.maxGuests }) }, "PUT");
+      }
+      if (amenityIds) {
+        const have = new Set<string>((kind.amenities ?? []).map((a: Json) => String(a.id)));
+        const want = new Set(amenityIds);
+        const add = amenityIds.filter((a) => !have.has(a));
+        const drop = [...have].filter((a) => !want.has(a));
+        if (add.length) await asUser(req, res, `/api/v1/property-units/${input.id}/amenities`, add, "POST");
+        if (drop.length) await asUser(req, res, `/api/v1/property-units/${input.id}/amenities`, drop, "DELETE");
+      }
+      return { ok: true };
+    },
+    /** A photo for a room type: the file as it is sent, with its type in the content-type. The first one becomes the type's main photo. */
+    "POST /api/bff/frontdesk/room-type-photo": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const id = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("id") ?? "";
+      const mime = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+      if (!UUID.test(id) || !PHOTO_TYPES[mime]) throw bad();
+      const kind = await asUser(req, res, `/api/v1/property-units/${id}`);
+      if (!kind || kind.unitType !== "ROOM_TYPE") throw refuse(404, "NOT_FOUND", "That room type doesn't exist.");
+      const bytes = await raw(req, 8 * 1024 * 1024);
+      if (!bytes.length) throw bad();
+      const form = new FormData();
+      form.set("file", new Blob([new Uint8Array(bytes)], { type: mime }), `${String(kind.name ?? "room").replace(/[^\w-]+/g, "_")}.${PHOTO_TYPES[mime]}`);
+      form.set("displayName", `${kind.name} photo`);
+      form.set("referenceType", "PROPERTY_UNIT");
+      form.set("referenceId", id);
+      const up = await asUser(req, res, "/api/v1/media/upload", form);
+      if (!kind.primaryImageId && up?.id) await asUser(req, res, `/api/v1/property-units/${id}`, { primaryImageId: up.id }, "PUT");
+      return { ok: true };
+    },
+    "POST /api/bff/frontdesk/room-type-photo-remove": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const { id, photo } = (await body(req)) ?? {};
+      if (typeof id !== "string" || !UUID.test(id) || typeof photo !== "string" || !UUID.test(photo)) throw bad();
+      const kind = await asUser(req, res, `/api/v1/property-units/${id}`);
+      if (!kind || kind.unitType !== "ROOM_TYPE") throw refuse(404, "NOT_FOUND", "That room type doesn't exist.");
+      const photos = photosOf(kind);
+      if (!photos.some((p) => p.id === photo)) throw refuse(404, "NOT_FOUND", "That photo isn't on this room type.");
+      const rest = photos.filter((p) => p.id !== photo);
+      // The main photo cannot be left pointing at nothing, so another takes its place first; the last one stays.
+      if (!rest.length) throw refuse(409, "LAST_PHOTO", "A room type keeps at least one photo. Add another before removing this one.");
+      if (kind.primaryImageId === photo) await asUser(req, res, `/api/v1/property-units/${id}`, { primaryImageId: rest[0].id }, "PUT");
+      await asUser(req, res, `/api/v1/media/${photo}`, {}, "DELETE");
+      return { ok: true };
     },
     "GET /api/bff/frontdesk/bookings": async (req: IncomingMessage, res: ServerResponse) => bookingRows(await bookingsOf(req, res, await property(req, res))),
     "POST /api/bff/frontdesk/booking": async (req: IncomingMessage, res: ServerResponse) => {

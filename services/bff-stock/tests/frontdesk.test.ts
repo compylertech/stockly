@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { bookingRows, chooseProperty, propertiesOf, roomDetail, roomsOf } from "../src/frontdesk.ts";
+import { amenityCatalog, amenityGroups, bookingRows, chooseProperty, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
 const unit = (over: object = {}) => ({ id: "u1", name: "Suite 101", code: "101", unitType: "ROOM", floorNumber: 1, status: "AVAILABLE", active: true, ...over });
 const booking = (over: object = {}) => ({ id: "b1", bookingNumber: "12270", guestName: "John Smith", checkInDate: "2025-06-10", checkOutDate: "2025-06-12", currency: "GHS", totalAmount: 1234.5, source: "WEBSITE", status: "CONFIRMED", units: [{ unitId: "u1", unitName: "Luxury suite", unitCode: "101" }], ...over });
@@ -68,6 +68,7 @@ function desk(replies: Record<string, unknown>, said: unknown = {}) {
   const routes = frontdeskRoutes({
     asUser: async (_req, _res, path, send, method) => (calls.push({ path, send, method }), replies[path]),
     body: async () => said,
+    raw: async () => Buffer.from("x"),
     requireOwnPage: () => {},
     refuse: (status, code, message) => Object.assign(new Error(message), { status, code }),
   });
@@ -133,15 +134,108 @@ test("rooms and bookings are read from the property asked for, and a property th
   await expect(desk({}).routes["GET /api/bff/frontdesk/rooms"]({ url: "/api/bff/frontdesk/rooms?property=../x" } as never, {} as never)).rejects.toMatchObject({ status: 400 });
 });
 
+const catalog = [
+  { id: "a1", name: "Walk-in shower", category: "BATHROOM", active: true },
+  { id: "a2", name: "Blackout curtains", category: "BEDROOM", active: true },
+  { id: "a3", name: "Premium linen", category: "BEDROOM", active: true },
+  { id: "a4", name: "Retired thing", category: "BEDROOM", active: false },
+];
+
+test("amenities are grouped by the catalog's categories, in a fixed order, and sorted by name", () => {
+  expect(amenityGroups([{ id: "a1" }, { id: "a2" }, { id: "a3" }], catalog)).toEqual([
+    { category: "Bedroom", items: ["Blackout curtains", "Premium linen"] },
+    { category: "Bathroom", items: ["Walk-in shower"] },
+  ]);
+  expect(amenityGroups([{ id: "x", name: "Something new" }], catalog)).toEqual([{ category: "Living", items: ["Something new"] }]);
+  expect(amenityGroups(undefined, null)).toEqual([]);
+  expect(amenityCatalog(catalog).map((a) => a.name)).toEqual(["Blackout curtains", "Premium linen", "Walk-in shower"]);
+});
+
 test("a room's page takes its photos, amenities and rate from its room type, and names who is in it", () => {
-  const type = unit({ id: "t", unitType: "ROOM_TYPE", name: "Studio Suites", basePrice: 1200, currency: "GHS", bedConfiguration: { "Twin-size": 1 }, images: [{ url: "https://x/1.jpg" }, { url: "https://x/2.jpg" }], attributes: { slogan: "Smart", amenities: [{ category: "Bathroom", items: ["Walk-in shower"] }, { category: "Empty", items: [] }], highlights: ["Full-glass wall"] } });
-  const room = unit({ id: "r", name: "Chara I", parentUnitId: "t", maxGuests: 2 });
+  const type = unit({
+    id: "t", unitType: "ROOM_TYPE", name: "Studio Suites", description: "The type's words", basePrice: 1200, currency: "GHS", maxGuests: 2, bedConfiguration: { "Twin-size": 1 },
+    images: [{ id: "p1", url: "https://x/1.jpg" }, { id: "p2", url: "https://x/2.jpg" }], amenities: [{ id: "a1" }, { id: "a2" }],
+    attributes: { slogan: "Smart", highlights: ["Full-glass wall"] },
+  });
+  const room = unit({ id: "r", name: "Chara I", parentUnitId: "t", basePrice: 999, maxGuests: 1, description: "stale copy" });
   const stay = booking({ id: "b", status: "CHECKED_IN", units: [{ unitId: "r" }], guests: [{ primaryGuest: true, fullName: "Ama Mensah", email: "ama@x.com", phone: "024" }], guestName: undefined });
-  const detail = roomDetail(room, type, [stay]);
-  expect(detail).toMatchObject({ number: "Chara I", type: "Studio Suites", status: "occupied", rate: "GH₵1,200.00 a night", bed: "Twin-size bed", maxGuests: 2, slogan: "Smart", highlights: ["Full-glass wall"] });
-  expect(detail.images).toEqual(["https://x/1.jpg", "https://x/2.jpg"]);
-  expect(detail.amenities).toEqual([{ category: "Bathroom", items: ["Walk-in shower"] }]);
+  const detail = roomDetail(room, type, [stay], catalog);
+  // What the kind shares is read from the kind, not from the room's own copy.
+  expect(detail).toMatchObject({ number: "Chara I", type: "Studio Suites", status: "occupied", rate: "GH₵1,200.00 a night", bed: "Twin-size bed", maxGuests: 2, slogan: "Smart", highlights: ["Full-glass wall"], description: "The type's words" });
+  expect(detail.images).toEqual([{ id: "p1", url: "https://x/1.jpg" }, { id: "p2", url: "https://x/2.jpg" }]);
+  expect(detail.amenities).toEqual([{ category: "Bedroom", items: ["Blackout curtains"] }, { category: "Bathroom", items: ["Walk-in shower"] }]);
+  expect(detail.kind).toMatchObject({ id: "t", name: "Studio Suites", amenityIds: ["a1", "a2"], basePrice: 1200, maxGuests: 2, slogan: "Smart" });
   expect(detail.stay).toMatchObject({ name: "Ama Mensah", email: "ama@x.com", phone: "024" });
-  expect(roomDetail(room, type, []).stay).toBeUndefined();
-  expect(roomDetail(unit({ id: "r2", images: [{ url: "own.jpg" }] }), undefined, []).images).toEqual(["own.jpg"]);
+  expect(roomDetail(room, type, [], catalog).stay).toBeUndefined();
+  const alone = roomDetail(unit({ id: "r2", images: [{ id: "o", url: "own.jpg" }] }), undefined, []);
+  expect(alone.images).toEqual([{ id: "o", url: "own.jpg" }]);
+  expect(alone.kind).toBeUndefined();
+});
+
+test("a room type's edit is checked: text lengths, price, guests and amenity ids; fields left out stay out", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  expect(roomTypeEdit({ description: "  Nice  ", basePrice: 1500.456, maxGuests: 3, highlights: ["a", " ", "b"], amenityIds: [id, id] })).toEqual({ description: "Nice", basePrice: 1500.46, maxGuests: 3, highlights: ["a", "b"], amenityIds: [id] });
+  expect(roomTypeEdit({})).toEqual({});
+  for (const bad of [{ basePrice: -1 }, { basePrice: "5" }, { maxGuests: 0 }, { maxGuests: 1.5 }, { maxGuests: 51 }, { description: "x".repeat(2001) }, { slogan: 5 }, { highlights: "a" }, { highlights: new Array(11).fill("a") }, { amenityIds: ["nope"] }, { amenityIds: "x" }, null])
+    expect(roomTypeEdit(bad as any)).toBeUndefined();
+});
+
+const KIND = "00000000-0000-4000-8000-0000000000aa";
+const A1 = "00000000-0000-4000-8000-0000000000b1";
+const A2 = "00000000-0000-4000-8000-0000000000b2";
+const A3 = "00000000-0000-4000-8000-0000000000b3";
+const kindUnit = (over: object = {}) => ({ id: KIND, unitType: "ROOM_TYPE", name: "Studio Suites", attributes: { source: "site", slogan: "old" }, amenities: [{ id: A1 }, { id: A2 }], images: [], ...over });
+
+test("editing a room type saves its fields (keeping the other attributes), moves its rooms with it, and changes only the amenities that differ", async () => {
+  const { calls, routes } = desk(
+    { [`/api/v1/property-units/${KIND}`]: kindUnit(), [`/api/v1/property-units/by-parent/${KIND}`]: [{ id: "r1" }, { id: "r2" }] },
+    { id: KIND, description: "New words", slogan: "new", highlights: ["One"], basePrice: 1500, maxGuests: 3, amenityIds: [A2, A3] },
+  );
+  await at(routes, "POST /api/bff/frontdesk/room-type");
+  expect(calls.map((c) => [c.method ?? "GET", c.path, c.send])).toEqual([
+    ["GET", `/api/v1/property-units/${KIND}`, undefined],
+    ["PUT", `/api/v1/property-units/${KIND}`, { description: "New words", basePrice: 1500, maxGuests: 3, attributes: { source: "site", slogan: "new", highlights: ["One"] } }],
+    ["GET", `/api/v1/property-units/by-parent/${KIND}`, undefined],
+    ["PUT", "/api/v1/property-units/r1", { basePrice: 1500, maxGuests: 3 }],
+    ["PUT", "/api/v1/property-units/r2", { basePrice: 1500, maxGuests: 3 }],
+    ["POST", `/api/v1/property-units/${KIND}/amenities`, [A3]],
+    ["DELETE", `/api/v1/property-units/${KIND}/amenities`, [A1]],
+  ]);
+});
+
+test("only a room type is edited as one, and nothing out of range is sent on", async () => {
+  const room = desk({ [`/api/v1/property-units/${KIND}`]: kindUnit({ unitType: "STUDIO" }) }, { id: KIND, description: "x" });
+  await expect(at(room.routes, "POST /api/bff/frontdesk/room-type")).rejects.toMatchObject({ status: 404 });
+  expect(room.calls.some((c) => c.method === "PUT")).toBe(false);
+  const bad = desk({}, { id: KIND, basePrice: -5 });
+  await expect(at(bad.routes, "POST /api/bff/frontdesk/room-type")).rejects.toMatchObject({ status: 400 });
+  expect(bad.calls).toEqual([]);
+});
+
+test("a room's name and floor are changed on the room; a group is not a room", async () => {
+  const ok = desk({ [`/api/v1/property-units/${ID}`]: unit() }, { id: ID, name: " Chara I ", floor: 2 });
+  await at(ok.routes, "POST /api/bff/frontdesk/room-edit");
+  expect(ok.calls.at(-1)).toEqual({ path: `/api/v1/property-units/${ID}`, send: { name: "Chara I", floorNumber: 2 }, method: "PUT" });
+  for (const said of [{ id: ID, name: "" }, { id: ID, floor: 1.5 }, { id: ID, floor: 999 }]) {
+    const bad = desk({ [`/api/v1/property-units/${ID}`]: unit() }, said);
+    await expect(at(bad.routes, "POST /api/bff/frontdesk/room-edit")).rejects.toMatchObject({ status: 400 });
+  }
+  const group = desk({ [`/api/v1/property-units/${ID}`]: unit({ unitType: "FLOOR" }) }, { id: ID, name: "x" });
+  await expect(at(group.routes, "POST /api/bff/frontdesk/room-edit")).rejects.toMatchObject({ status: 404 });
+});
+
+test("a photo is removed after another takes its place as the main one, and the last photo stays", async () => {
+  const P1 = "00000000-0000-4000-8000-0000000000c1";
+  const P2 = "00000000-0000-4000-8000-0000000000c2";
+  const two = kindUnit({ primaryImageId: P1, images: [{ id: P1, url: "a" }, { id: P2, url: "b" }] });
+  const ok = desk({ [`/api/v1/property-units/${KIND}`]: two }, { id: KIND, photo: P1 });
+  await at(ok.routes, "POST /api/bff/frontdesk/room-type-photo-remove");
+  expect(ok.calls.map((c) => [c.method ?? "GET", c.path, c.send])).toEqual([
+    ["GET", `/api/v1/property-units/${KIND}`, undefined],
+    ["PUT", `/api/v1/property-units/${KIND}`, { primaryImageId: P2 }],
+    ["DELETE", `/api/v1/media/${P1}`, {}],
+  ]);
+  const last = desk({ [`/api/v1/property-units/${KIND}`]: kindUnit({ primaryImageId: P1, images: [{ id: P1, url: "a" }] }) }, { id: KIND, photo: P1 });
+  await expect(at(last.routes, "POST /api/bff/frontdesk/room-type-photo-remove")).rejects.toMatchObject({ status: 409 });
+  expect(last.calls.some((c) => c.method === "DELETE")).toBe(false);
 });
