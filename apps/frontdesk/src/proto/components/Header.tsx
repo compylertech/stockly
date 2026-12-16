@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { hidden } from "../../compat/unfinished";
 import { AppSwitcher } from "@stockly/ui";
 import { useIdentity } from "../../compat/identity";
 import { Search, Settings, Bell, ChevronDown, Menu, User, LogOut, HelpCircle, Shield, Globe, Check } from "lucide-react";
@@ -125,14 +126,18 @@ export function Header({ title, onToggleSidebar }: HeaderProps) {
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
+              {!hidden("/account-settings") && (
               <DropdownMenuItem className="cursor-pointer" onClick={() => navigate('/account-settings')}>
                 <User className="w-4 h-4 mr-2" />
                 My Profile
               </DropdownMenuItem>
+              )}
+              {!hidden("/organisation-settings") && (
               <DropdownMenuItem className="cursor-pointer" onClick={() => navigate('/organisation-settings')}>
                 <Settings className="w-4 h-4 mr-2" />
                 Settings
               </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem className="cursor-pointer text-red-600" onClick={() => who.signOut()}>
                 <LogOut className="w-4 h-4 mr-2" />

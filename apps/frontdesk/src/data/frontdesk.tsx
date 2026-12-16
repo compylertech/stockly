@@ -25,6 +25,8 @@ export interface BookingRow {
   status: "Awaiting confirmation" | "Confirmed" | "Due in" | "Due out" | "Checked out" | "Cancelled" | "Check in";
   selfCheckIn: boolean;
   selfCheckOut: boolean;
+  guestId: string;
+  roomId: string;
   roomTypes: string[];
 }
 
@@ -169,6 +171,26 @@ export const useProperty = () => useContext(PropertyContext);
 function useForProperty<T>(path: string): Live<T> {
   const { current, ready } = useProperty();
   return useList<T>(ready ? `${path}${current ? `${path.includes("?") ? "&" : "?"}property=${current.id}` : ""}` : null);
+}
+
+export interface GuestPage {
+  id: string;
+  name: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  address: string;
+  comment: string;
+  stay: { bookingId: string; number: string; status: BookingRow["status"]; checkIn: string; checkOut: string; nights: number; source: string; room: string; roomType: string };
+  payment: { status: string; lines: { label: string; amount: string }[]; total: string; paid: string; balance: string; owing: boolean };
+  bookings: (BookingRow & { bookedOn: string; guests: number })[];
+}
+
+/** One guest of the property the desk is working in, with their stays there; `data` holds it as the only row. */
+export function useGuestDetail(id: string | undefined) {
+  const { current, ready } = useProperty();
+  return useList<GuestPage>(id && ready ? `guest-detail?id=${encodeURIComponent(id)}${current ? `&property=${current.id}` : ""}` : null, true);
 }
 
 /** One room, with what its page shows; `data` holds it as the only row. */

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { hidden } from "../compat/unfinished";
 import { useIdentity } from "../compat/identity";
 import { useState } from "react";
 import { Outlet, useLocation, useNavigate } from "./../compat/router";
@@ -169,7 +170,7 @@ export default function AppLayout() {
         return {
           title: "Room Status and Availability",
           subtitle: "Monitor and update room availability, occupancy, and maintenance status seamlessly.",
-          actions: (
+          actions: hidden("/add-new-room") ? null : (
             <Button 
               className="bg-teal-700 hover:bg-teal-800 text-white cursor-pointer h-9"
               onClick={() => navigate('/add-new-room')}

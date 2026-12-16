@@ -12,13 +12,14 @@ const ROOMS = [
   { id: "r3", number: "Room 103", type: "Standard room", floor: 1, status: "maintenance" },
   { id: "r4", number: "Room 104", type: "Standard room", floor: 1, status: "cleaning" },
 ];
-const row = (over: object) => ({ id: "12270", bookingId: "00000000-0000-4000-8000-000000000001", name: "Ama Mensah", room: "Luxury suite", roomNumber: "101", checkIn: "2025-06-10", checkOut: "2025-06-12", amount: "GH₵1,234.50", source: "Website", status: "Confirmed", selfCheckIn: false, selfCheckOut: false, roomTypes: ["Luxury suite"], ...over });
+const row = (over: object) => ({ id: "12270", bookingId: "00000000-0000-4000-8000-000000000001", name: "Ama Mensah", room: "Luxury suite", roomNumber: "101", checkIn: "2025-06-10", checkOut: "2025-06-12", amount: "GH₵1,234.50", source: "Website", status: "Confirmed", selfCheckIn: false, selfCheckOut: false, guestId: "00000000-0000-4000-8000-0000000000e1", roomId: "r1", roomTypes: ["Luxury suite"], ...over });
 const BOOKINGS = [row({}), row({ id: "12271", bookingId: "00000000-0000-4000-8000-000000000002", name: "Kofi Boateng", status: "Check in" }), row({ id: "12272", bookingId: "00000000-0000-4000-8000-000000000003", name: "Esi Quaye", status: "Awaiting confirmation" })];
 
 /** The BFF stood in for: who is signed in, and what the desk reads and does. `sent` collects what the screens ask it to do. */
 const ELYSIUM = { id: "p1", name: "Elysium Suites & Apartments", code: "ELYSIUM", kind: "Hotel" };
 
-async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string } = {}) {
+async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string; asStaff?: boolean } = {}) {
+  if (!desk.asStaff) await tab.addInitScript(() => window.localStorage.setItem("frontdesk:unfinished", "show"));
   await tab.route("**/api/bff/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -180,7 +181,7 @@ test("Add New Booking opens the booking form", async ({ page: tab }) => {
   await expect(tab).toHaveURL(/#\/frontdesk\/add-new-booking$/);
 });
 
-test("Frontdesk has its own sign-in: signing in opens the dashboard, a wrong password is said, and Keep me signed in is only asked for when ticked", async ({ page: tab }) => {
+test("Frontdesk has its own sign-in: signing in opens the desk, a wrong password is said, and Keep me signed in is only asked for when ticked", async ({ page: tab }) => {
   const sent: Record<string, any>[] = [];
   let signedIn = false;
   await tab.route("**/api/bff/**", (route) => {
@@ -208,7 +209,7 @@ test("Frontdesk has its own sign-in: signing in opens the dashboard, a wrong pas
   await tab.getByLabel("Password").fill("right");
   await tab.getByLabel("Keep me signed in on this device").check();
   await tab.getByRole("button", { name: "Sign in" }).click();
-  await expect(tab.getByRole("heading", { name: "ESP Hotel Dashboard" })).toBeVisible();
+  await expect(tab).toHaveURL(/#\/frontdesk\/bookings$/);
   expect(sent[0]).not.toHaveProperty("remember");
   expect(sent[1]).toMatchObject({ remember: true });
   // Signing out returns to Frontdesk's own sign-in.
@@ -626,3 +627,37 @@ for (const screen of ["bookings", "guests"]) {
     await expect(body).toContainText("Ama Mensah");
   });
 }
+
+test("staff are not offered the screens that still show sample figures, and land on the bookings", async ({ page: tab }) => {
+  await serve(tab, ME, { asStaff: true });
+  await tab.goto("/#/frontdesk");
+  await expect(tab).toHaveURL(/#\/frontdesk\/bookings$/);
+  const menu = tab.locator("aside nav a");
+  await expect(menu).toHaveText(["Bookings", "Guests", "Room Status and Availability"]);
+  await tab.goto("/#/frontdesk/room-status");
+  await expect(tab.getByRole("heading", { name: "Room Status and Availability" }).first()).toBeVisible();
+  await expect(tab.getByRole("button", { name: "Add New Room" })).toHaveCount(0);
+});
+
+test("a guest opens from the list with their own details, stay, payment and bookings", async ({ page: tab }) => {
+  await serve(tab, ME, { asStaff: true });
+  const stay = { bookingId: "00000000-0000-4000-8000-000000000001", number: "12270", status: "Confirmed", checkIn: "Mar 11, 2027", checkOut: "Mar 13, 2027", nights: 2, source: "Walk-in", room: "Chara I", roomType: "Studio Suites" };
+  await tab.route("**/frontdesk/guest-detail**", (route) =>
+    route.fulfill({
+      json: {
+        id: "00000000-0000-4000-8000-0000000000e1", name: "Ama Mensah", firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "024 000 0000", address: "", comment: "Quiet room", stay,
+        payment: { status: "Not paid", lines: [{ label: "Rooms (2 nights)", amount: "GH₵2,400.00" }], total: "GH₵2,400.00", paid: "GH₵0.00", balance: "GH₵2,400.00", owing: true },
+        bookings: [{ ...row({ id: "12270", room: "Chara I" }), bookedOn: "2027-01-02", guests: 2 }],
+      },
+    }),
+  );
+  await tab.goto("/#/frontdesk/guests");
+  await tab.getByRole("cell", { name: "12270" }).click();
+  await expect(tab).toHaveURL(/#\/frontdesk\/guest\/00000000-0000-4000-8000-0000000000e1$/);
+  await expect(tab.getByRole("heading", { name: "Ama Mensah" })).toBeVisible();
+  await expect(tab.getByRole("region", { name: "Guest details" })).toContainText("ama@example.com");
+  await expect(tab.getByRole("region", { name: "Recent stay" })).toContainText("Studio Suites");
+  await expect(tab.getByRole("region", { name: "Payment summary" })).toContainText("GH₵2,400.00");
+  await tab.getByRole("region", { name: "Bookings" }).getByRole("cell", { name: "12270" }).click();
+  await expect(tab).toHaveURL(/#\/frontdesk\/booking\/00000000-0000-4000-8000-000000000001$/);
+});

@@ -13,8 +13,8 @@ As of 2026-12-16, STOCKLY `main` at `fc096e5`. Taken from reading the code (`app
 | Room Details | Live | — |
 | Room Status | Live | — |
 | Bookings | Live | Lists only each booking's first room |
-| Guests | Partial | Built from bookings, not guest records; "Room details" does nothing |
-| Guest Details | Sample | **Opened from the real Guests list, but shows a made-up person** |
+| Guests | Live | Built from bookings, so it lists a booking per row, not a guest per row |
+| Guest Details | Live | Their stays at this property only; no way to record a payment |
 | Add New Room | Sample | **Looks like it saves and discards what was typed** |
 | Dashboard | Sample | All figures, charts, tasks and reviews |
 | Front Desk (calendar) | Sample | All rooms and bookings |
@@ -37,7 +37,7 @@ Each step is small enough to build, test and ship on its own. The first ones fix
 | Step | Work | Backend |
 |---|---|---|
 | 1 | ~~Fix the filters on Room Status, Bookings and Guests~~ **Done 2026-12-16** | None needed |
-| 2 | Guest Details shows the real guest and their stays | `booking-guests`, `bookings`, `users` exist |
+| 2 | ~~Guest Details shows the real guest and their stays~~ **Done 2026-12-16** | None needed |
 | 3 | Add New Room creates a room | `property-units` exists |
 | 4 | Front Desk calendar and Room Assignments | `booking-units` exists; data is already read for other screens |
 | 5 | Record payments on a booking, then Payments & Invoices | `billing/payments`, `billing/invoices` exist; **check how they tie to a booking** |
@@ -51,6 +51,6 @@ Each step is small enough to build, test and ship on its own. The first ones fix
 
 ## Decisions needed
 
-1. **Unfinished screens:** hide them, or mark them "Sample data", until each is connected? Staff could otherwise take made-up figures as real.
+1. ~~Unfinished screens~~ **Hidden 2026-12-16** (`apps/frontdesk/src/compat/unfinished.ts`): out of the menus, and Frontdesk opens on Bookings. Each comes back as it is connected. To show them: `localStorage.setItem("frontdesk:unfinished", "show")`.
 2. **Payments:** recorded by hand at the desk, taken online through Paystack, or both?
 3. **Housekeeping and maintenance:** use project-x work orders (`work-orders`), or build a module?

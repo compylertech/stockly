@@ -31,6 +31,9 @@ export interface FrontdeskBooking {
   status: "Awaiting confirmation" | "Confirmed" | "Due in" | "Due out" | "Checked out" | "Cancelled" | "Check in";
   selfCheckIn: boolean;
   selfCheckOut: boolean;
+  /** The core API's id of the guest, and of the first room booked, for their pages; empty if the booking has none. */
+  guestId: string;
+  roomId: string;
   /** The room types booked, for filtering; empty when the property's rooms weren't read. */
   roomTypes: string[];
 }
@@ -540,6 +543,57 @@ export function bookingDetail(booking: Json, guests: Json[], stays: Json[], prop
   };
 }
 
+export interface FrontdeskGuest {
+  id: string;
+  name: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  address: string;
+  /** What was asked for on the stay shown. */
+  comment: string;
+  /** The stay that matters now: the one in house, else the next one to come, else the last one. */
+  stay: { bookingId: string; number: string; status: FrontdeskBooking["status"]; checkIn: string; checkOut: string; nights: number; source: string; room: string; roomType: string };
+  payment: FrontdeskBookingDetail["payment"];
+  bookings: (FrontdeskBooking & { bookedOn: string; guests: number })[];
+}
+
+/** One guest of the property, from their bookings (`bookings` are theirs only) and their account, if it could be read. */
+export function guestDetail(id: string, bookings: Json[], propertyUnits: Json[], account: Json | undefined, today = day(new Date())): FrontdeskGuest {
+  const latestFirst = [...bookings].sort((a, b) => String(b.checkInDate).localeCompare(String(a.checkInDate)));
+  const coming = latestFirst.filter((b) => ["PENDING", "CONFIRMED", "DRAFT"].includes(String(b.status)) && String(b.checkOutDate) >= today);
+  const booking = latestFirst.find((b) => b.status === "CHECKED_IN") ?? coming[coming.length - 1] ?? latestFirst[0];
+  const stays: Json[] = booking.units ?? [];
+  const detail = bookingDetail(booking, booking.guests ?? [], stays, propertyUnits);
+  const [row] = bookingRows([booking], today, propertyUnits);
+  const rows = bookingRows(latestFirst, today, propertyUnits);
+  const { firstName, lastName, email, phone } = detail.guest;
+  return {
+    id,
+    name: `${firstName} ${lastName}`.trim() || row.name,
+    firstName,
+    lastName,
+    email: email || String(account?.email ?? ""),
+    phone: phone || String(account?.phoneNumber ?? ""),
+    address: String(account?.addressSummary ?? ""),
+    comment: detail.specialRequests,
+    stay: {
+      bookingId: row.bookingId,
+      number: row.id,
+      status: row.status,
+      checkIn: detail.checkIn,
+      checkOut: detail.checkOut,
+      nights: detail.nights,
+      source: row.source,
+      room: stays.map((u) => u.unitName ?? u.unitCode).filter(Boolean).join(", "),
+      roomType: row.roomTypes.join(", "),
+    },
+    payment: detail.payment,
+    bookings: rows.map((r, i) => ({ ...r, bookedOn: String(latestFirst[i].createdAt ?? "").slice(0, 10), guests: Number(latestFirst[i].adults ?? 0) + Number(latestFirst[i].children ?? 0) })),
+  };
+}
+
 export function bookingRows(bookings: Json[], today = day(new Date()), propertyUnits: Json[] = []): FrontdeskBooking[] {
   const byId = new Map(propertyUnits.map((u) => [String(u.id), u]));
   const typeName = (unitId: unknown) => {
@@ -567,6 +621,8 @@ export function bookingRows(bookings: Json[], today = day(new Date()), propertyU
       status,
       selfCheckIn: !!b.metadata?.selfCheckIn,
       selfCheckOut: !!b.metadata?.selfCheckOut,
+      guestId: String(b.guestId ?? ""),
+      roomId: String(unit?.unitId ?? ""),
       roomTypes: [...new Set<string>((b.units ?? []).map((u: Json) => typeName(u.unitId)))].filter(Boolean),
     };
   });
@@ -821,6 +877,17 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       // A booking the desk takes is confirmed; if the core API kept it pending, confirm it.
       if (made?.status !== "CONFIRMED") await asUser(req, res, `/api/v1/bookings/${made.id}/confirm`, {}, "POST");
       return { id: String(made.id), number: String(made.bookingNumber ?? ""), guest: `${booking.guest.firstName} ${booking.guest.lastName}`, newGuest: guest.created === true };
+    },
+    "GET /api/bff/frontdesk/guest-detail": async (req: IncomingMessage, res: ServerResponse) => {
+      const id = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("id") ?? "";
+      if (!UUID.test(id)) throw bad();
+      const propertyId = await property(req, res);
+      const theirs = (await bookingsOf(req, res, propertyId)).filter((b: Json) => String(b.guestId) === id);
+      // Only someone with a booking here is a guest of this desk; anyone else's account is not looked up.
+      if (!theirs.length) throw refuse(404, "NOT_FOUND", "This guest has no booking at this property.");
+      // The account adds an address; a desk that may not read accounts still gets the rest.
+      const [units, account] = await Promise.all([asUser(req, res, `/api/v1/property-units/by-property/${propertyId}`), asUser(req, res, `/api/v1/users/${id}`).catch(() => undefined)]);
+      return guestDetail(id, theirs, units ?? [], account);
     },
     "GET /api/bff/frontdesk/bookings": async (req: IncomingMessage, res: ServerResponse) => {
       const propertyId = await property(req, res);

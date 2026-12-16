@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { hidden } from "../../compat/unfinished";
 import { PropertySwitcher } from "../../data/PropertySwitcher";
 import { useIdentity } from "../../compat/identity";
 import {
@@ -213,7 +214,7 @@ export function Sidebar({
   ];
 
   const ported = new Set(["/","/front-desk","/bookings","/guests","/loyalty-programs","/room-status","/room-assignments","/revenue-overview","/payments-invoices","/reports"]);
-  const menuSections = allSections.map((s) => ({ ...s, items: s.items.filter((i) => ported.has(i.path)) })).filter((s) => s.items.length);
+  const menuSections = allSections.map((s) => ({ ...s, items: s.items.filter((i) => ported.has(i.path) && !hidden(i.path)) })).filter((s) => s.items.length);
 
   return (
     <TooltipProvider>

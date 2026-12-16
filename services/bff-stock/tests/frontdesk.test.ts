@@ -60,7 +60,7 @@ test("arrivals and departures today are called due in and due out; the rest foll
   expect(rows.map((r) => r.status)).toEqual(["Due in", "Check in", "Due out", "Cancelled", "Awaiting confirmation", "Checked out"]);
 });
 
-import { frontdeskRoutes } from "../src/frontdesk.ts";
+import { guestDetail, frontdeskRoutes } from "../src/frontdesk.ts";
 
 const ID = "00000000-0000-4000-8000-000000000001";
 function desk(replies: Record<string, unknown>, said: unknown = {}) {
@@ -528,4 +528,33 @@ test("a booking row names every room type it holds, once, for the list's filter"
   const [held, unknown] = bookingRows([{ id: "x", units: [{ unitId: "a" }, { unitId: "b" }, { unitId: "c" }] }, { id: "y" }], "2027-01-01", units);
   expect(held.roomTypes).toEqual(["Studio Suites"]);
   expect(unknown.roomTypes).toEqual([]);
+});
+
+test("a guest's page shows the stay in house, else the next to come, else the last, with all their bookings newest first", () => {
+  const units = [{ id: "t1", unitType: "ROOM_TYPE", name: "Studio Suites" }, { id: "a", parentUnitId: "t1", name: "Chara I" }];
+  const b = (id: string, status: string, checkInDate: string, checkOutDate: string) => ({
+    id, bookingNumber: id, status, checkInDate, checkOutDate, currency: "GHS", totalAmount: 100, adults: 2, createdAt: "2027-01-01T10:00:00Z",
+    guests: [{ primaryGuest: true, firstName: "Ama", lastName: "Mensah", email: "ama@example.com" }], units: [{ unitId: "a", unitName: "Chara I" }],
+  });
+  const past = b("old", "CHECKED_OUT", "2027-01-05", "2027-01-06");
+  const soon = b("soon", "CONFIRMED", "2027-03-01", "2027-03-02");
+  const later = b("later", "CONFIRMED", "2027-05-01", "2027-05-02");
+  const shown = (list: object[]) => guestDetail("g", list, units, { phoneNumber: "024", addressSummary: "Accra" }, "2027-02-01");
+  const all = shown([past, later, soon]);
+  expect(all.stay).toMatchObject({ number: "soon", room: "Chara I", roomType: "Studio Suites" });
+  expect(all.bookings.map((x) => x.id)).toEqual(["later", "soon", "old"]);
+  expect(all).toMatchObject({ name: "Ama Mensah", email: "ama@example.com", phone: "024", address: "Accra" });
+  expect(all.bookings[0]).toMatchObject({ bookedOn: "2027-01-01", guests: 2 });
+  expect(shown([soon, b("here", "CHECKED_IN", "2027-01-30", "2027-02-03")]).stay.number).toBe("here");
+  expect(shown([past]).stay.number).toBe("old");
+});
+
+test("only someone with a booking at the property is looked up as its guest", async () => {
+  const G = "00000000-0000-4000-8000-0000000000e1";
+  const asked = { url: `/api/bff/frontdesk/guest-detail?id=${G}&property=${ID}` } as never;
+  const none = desk({ [`/api/v1/bookings/property/${ID}`]: [] });
+  await expect(none.routes["GET /api/bff/frontdesk/guest-detail"](asked, {} as never)).rejects.toMatchObject({ status: 404 });
+  expect(none.calls.some((c) => c.path.startsWith("/api/v1/users/"))).toBe(false);
+  const bad = desk({});
+  await expect(bad.routes["GET /api/bff/frontdesk/guest-detail"]({ url: "/api/bff/frontdesk/guest-detail?id=12270" } as never, {} as never)).rejects.toMatchObject({ status: 400 });
 });

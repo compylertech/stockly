@@ -224,7 +224,7 @@ function GuestsView({ mockGuests, reload }) {
                     </TableCell>
                     <TableCell 
                       className="py-4 text-brand cursor-pointer hover:underline"
-                      onClick={() => navigate(`/guest/${guest.id}`)}
+                      onClick={() => navigate(guest.guestId ? `/guest/${guest.guestId}` : `/booking/${guest.bookingId}`)}
                     >
                       {guest.id}
                     </TableCell>
@@ -265,11 +265,11 @@ function GuestsView({ mockGuests, reload }) {
                         <DropdownMenuContent align="end" className="w-48">
                           <DropdownMenuItem 
                             className="cursor-pointer"
-                            onClick={() => navigate(`/guest/${guest.id}`)}
+                            onClick={() => navigate(guest.guestId ? `/guest/${guest.guestId}` : `/booking/${guest.bookingId}`)}
                           >
                             View details
                           </DropdownMenuItem>
-                          <DropdownMenuItem className="cursor-pointer">
+                          <DropdownMenuItem className="cursor-pointer" disabled={!guest.roomId} onClick={() => navigate(`/room/${guest.roomId}`)}>
                             Room details
                           </DropdownMenuItem>
                           {actionsFor(guest.status).map(({ action, label }) => (
