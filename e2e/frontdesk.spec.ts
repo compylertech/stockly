@@ -505,3 +505,42 @@ test("a moved stay shows its new room at once, without waiting for the booking t
   await tab.getByRole("button", { name: "Move", exact: true }).click();
   await expect(tab.getByRole("cell", { name: "Chara I", exact: true })).toBeVisible();
 });
+
+test("Edit room also changes the rate, guests and bed of the room's type, sending only what changed", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab);
+  const kind = { id: "k1", name: "Studio Suites", currency: "GHS", basePrice: 1200, maxGuests: 2, bed: { name: "Twin-size", count: 1 }, slogan: "", description: "", highlights: [], amenityIds: [] };
+  await tab.route("**/frontdesk/room-detail**", (route) =>
+    route.fulfill({ json: { id: "r1", number: "Chara I", type: "Studio Suites", floor: 0, status: "available", housekeeping: "CLEAN", code: "CHARA-I", description: "", rate: "GH₵1,200.00 a night", maxGuests: 2, bed: "Twin-size bed", images: [], amenities: [], highlights: [], slogan: "", kind, kinds: [{ id: "k1", name: "Studio Suites" }, { id: "k2", name: "Penthouse" }] } }),
+  );
+  await tab.route(/frontdesk\/(room-edit|room-type)$/, (route) => {
+    sent.push({ path: new URL(route.request().url()).pathname.replace("/api/bff/frontdesk/", ""), body: route.request().postDataJSON() });
+    return route.fulfill({ json: { ok: true } });
+  });
+  await tab.goto("/#/frontdesk/room/00000000-0000-4000-8000-0000000000aa");
+  await tab.getByRole("button", { name: "Edit room", exact: true }).click();
+  await expect(tab.getByText("Changing these changes every Studio Suites room, not only this one.")).toBeVisible();
+
+  // Another room type has its own rate, so these are locked until the move is saved.
+  await tab.getByLabel("Room type").selectOption("k2");
+  await expect(tab.getByLabel("Rate a night (GHS)")).toBeDisabled();
+  await tab.getByLabel("Room type").selectOption("k1");
+
+  // An emptied rate is refused, and nothing is saved (it must not become 0).
+  await tab.getByLabel("Rate a night (GHS)").fill("");
+  await tab.getByRole("button", { name: "Save" }).click();
+  await expect(tab.getByRole("alert")).toContainText("Enter the rate a night.");
+  expect(sent).toEqual([]);
+
+  await tab.getByLabel("Rate a night (GHS)").fill("1350");
+  await tab.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => sent.map((c) => c.path)).toEqual(["room-edit", "room-type"]);
+  expect(sent[1].body).toEqual({ id: "k1", basePrice: 1350 });
+
+  // With nothing shared changed, only the room is saved.
+  sent.length = 0;
+  await tab.getByRole("button", { name: "Edit room", exact: true }).click();
+  await tab.getByRole("button", { name: "Save" }).click();
+  await expect(tab.getByRole("button", { name: "Edit room", exact: true })).toBeEnabled();
+  expect(sent.map((c) => c.path)).toEqual(["room-edit"]);
+});

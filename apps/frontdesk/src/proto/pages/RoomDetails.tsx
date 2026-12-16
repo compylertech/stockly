@@ -103,6 +103,7 @@ function RoomDetailsView({ room, reload }) {
         kind: kind ? kind.id : "",
         availability: room.status === "maintenance" ? "MAINTENANCE" : "AVAILABLE",
         housekeeping: room.housekeeping ?? "CLEAN",
+        ...(kind && { basePrice: String(kind.basePrice), maxGuests: String(kind.maxGuests), bedName: kind.bed.name, bedCount: String(kind.bed.count) }),
       });
     if (part === "type")
       setForm({ slogan: kind.slogan, description: kind.description, highlights: kind.highlights.join("\n"), basePrice: String(kind.basePrice), maxGuests: String(kind.maxGuests), bedName: kind.bed.name, bedCount: String(kind.bed.count) });
@@ -118,9 +119,29 @@ function RoomDetailsView({ room, reload }) {
   const saveRoomForm = () =>
     finish(async () => {
       const moved = kind && form.kind !== kind.id;
+      // Rate, guests and bed belong to the room type: only what was changed is sent there, and never while the room is changing type.
+      const shared = {};
+      if (kind && !moved) {
+        const rate = Number(form.basePrice);
+        const sleeps = Number(form.maxGuests);
+        const beds = Number(form.bedCount);
+        if (rate !== Number(kind.basePrice)) {
+          if (form.basePrice.trim() === "" || !(rate >= 0)) throw new Error("Enter the rate a night.");
+          shared.basePrice = rate;
+        }
+        if (sleeps !== Number(kind.maxGuests)) {
+          if (!Number.isInteger(sleeps) || sleeps < 1 || sleeps > 50) throw new Error("Sleeps must be a whole number from 1 to 50.");
+          shared.maxGuests = sleeps;
+        }
+        if (form.bedName !== kind.bed.name || beds !== Number(kind.bed.count)) {
+          if (form.bedName.trim() === "" || !Number.isInteger(beds) || beds < 1 || beds > 10) throw new Error("Enter the bed and how many there are (1 to 10).");
+          shared.bed = { name: form.bedName.trim(), count: beds };
+        }
+      }
       await saveRoom(room.id, { name: form.name, ...(form.floor.trim() !== "" && { floor: Number(form.floor) }), ...(moved && { kind: form.kind }) });
       if (!occupied && form.availability !== (room.status === "maintenance" ? "MAINTENANCE" : "AVAILABLE")) await setRoomStatus(room.id, form.availability);
       if (form.housekeeping !== (room.housekeeping ?? "CLEAN") && form.housekeeping !== "DIRTY") await setHousekeeping(room.id, form.housekeeping);
+      if (Object.keys(shared).length) await saveRoomType(kind.id, shared);
     });
   const saveTypeForm = () =>
     finish(() =>
@@ -227,7 +248,7 @@ function RoomDetailsView({ room, reload }) {
           </Card>
         )}
 
-        <Card title="Room Details" note={kind ? "Sleeps, bed and rate belong to the room type: change them under Edit room type." : undefined} action={editing === null && editButton("room", "Edit room")}>
+        <Card title="Room Details" note={kind ? "Sleeps, bed and rate are shared by every " + kind.name + " room." : undefined} action={editing === null && editButton("room", "Edit room")}>
           {editing === "room" ? (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-xl">
@@ -266,6 +287,31 @@ function RoomDetailsView({ room, reload }) {
                   </select>
                 </div>
               </div>
+              {kind && (
+                <fieldset disabled={form.kind !== kind.id} className="mt-6 max-w-xl border-t border-gray-200 pt-4 disabled:opacity-60">
+                  <p className="mb-4 text-sm text-gray-600">
+                    {form.kind !== kind.id ? "Save the new room type first to change its rate, guests or bed." : "Changing these changes every " + kind.name + " room, not only this one."}
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                      <label className="block text-sm text-gray-900 mb-1" htmlFor="room-price">{"Rate a night (" + kind.currency + ")"}</label>
+                      <Input id="room-price" type="number" min="0" step="0.01" value={form.basePrice} onChange={change("basePrice")} className="bg-white border-gray-200" />
+                    </div>
+                    <div>
+                      <label className="block text-sm text-gray-900 mb-1" htmlFor="room-guests">Sleeps (guests)</label>
+                      <Input id="room-guests" type="number" min="1" max="50" step="1" value={form.maxGuests} onChange={change("maxGuests")} className="bg-white border-gray-200" />
+                    </div>
+                    <div>
+                      <label className="block text-sm text-gray-900 mb-1" htmlFor="room-bed">Bed</label>
+                      <Input id="room-bed" value={form.bedName} onChange={change("bedName")} maxLength={50} className="bg-white border-gray-200" />
+                    </div>
+                    <div>
+                      <label className="block text-sm text-gray-900 mb-1" htmlFor="room-beds">Number of beds</label>
+                      <Input id="room-beds" type="number" min="1" max="10" step="1" value={form.bedCount} onChange={change("bedCount")} className="bg-white border-gray-200" />
+                    </div>
+                  </div>
+                </fieldset>
+              )}
               <Buttons busy={busy} onSave={saveRoomForm} onCancel={() => setEditing(null)} />
             </>
           ) : (
