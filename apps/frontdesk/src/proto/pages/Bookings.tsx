@@ -72,6 +72,8 @@ function BookingsView({ mockBookings, reload }) {
   const [statusFilter, setStatusFilter] = useState("all");
   const [channel, setChannel] = useState("all");
   const [dateFilter, setDateFilter] = useState("");
+  const typeOptions = [...new Set(mockBookings.flatMap((r) => r.roomTypes))].sort();
+  const channelOptions = [...new Set(mockBookings.map((r) => r.source))].sort();
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(7);
 
@@ -89,16 +91,15 @@ function BookingsView({ mockBookings, reload }) {
 
       // Room type filter
       const matchesRoomType = !roomType || roomType === "all" || 
-        booking.room.toLowerCase().includes(roomType.toLowerCase());
+        booking.roomTypes.includes(roomType);
 
       // Status filter
       const matchesStatus = !statusFilter || statusFilter === "all" ||
-        booking.status.toLowerCase().replace(" ", "") === statusFilter.toLowerCase();
+        booking.status === statusFilter;
 
       // Channel/Source filter
       const matchesChannel = !channel || channel === "all" ||
-        booking.source.toLowerCase() === channel.toLowerCase() ||
-        (channel === "booking" && booking.source.toLowerCase() === "booking");
+        booking.source === channel;
 
       // Date filter - matches check-in or check-out date
       const matchesDate = !dateFilter ||
@@ -107,7 +108,7 @@ function BookingsView({ mockBookings, reload }) {
 
       return matchesSearch && matchesRoomType && matchesStatus && matchesChannel && matchesDate;
     });
-  }, [searchQuery, roomType, statusFilter, channel, dateFilter]);
+  }, [mockBookings, searchQuery, roomType, statusFilter, channel, dateFilter]);
 
   // Paginated bookings
   const paginatedBookings = useMemo(() => {
@@ -148,11 +149,7 @@ function BookingsView({ mockBookings, reload }) {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Rooms</SelectItem>
-              <SelectItem value="honeymoon">Honeymoon Suite</SelectItem>
-              <SelectItem value="ocean">Ocean View Villa</SelectItem>
-              <SelectItem value="cityscape">Cityscape Studio</SelectItem>
-              <SelectItem value="adjoining">Adjoining Rooms</SelectItem>
-              <SelectItem value="spa">Romantic Spa Villa</SelectItem>
+              {typeOptions.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
             </SelectContent>
           </Select>
 
@@ -162,12 +159,7 @@ function BookingsView({ mockBookings, reload }) {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Status</SelectItem>
-              <SelectItem value="awaiting">Awaiting confirmation</SelectItem>
-              <SelectItem value="confirmed">Confirmed</SelectItem>
-              <SelectItem value="due">Due out</SelectItem>
-              <SelectItem value="checked">Checked out</SelectItem>
-              <SelectItem value="cancelled">Cancelled</SelectItem>
-              <SelectItem value="checkin">Check in</SelectItem>
+              {["Awaiting confirmation","Confirmed","Due in","Check in","Due out","Checked out","Cancelled"].map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
             </SelectContent>
           </Select>
 
@@ -177,18 +169,15 @@ function BookingsView({ mockBookings, reload }) {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Channels</SelectItem>
-              <SelectItem value="website">Website</SelectItem>
-              <SelectItem value="booking">Booking.com</SelectItem>
-              <SelectItem value="airbnb">Airbnb</SelectItem>
-              <SelectItem value="expedia">Expedia</SelectItem>
+              {channelOptions.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
             </SelectContent>
           </Select>
 
           <div className="relative w-full sm:w-40">
             <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
             <Input
-              type="text"
-              placeholder="DD / MM / YYYY"
+              type="date"
+              aria-label="Arriving or leaving on"
               value={dateFilter}
               onChange={(e) => setDateFilter(e.target.value)}
               className="pl-10 bg-white border border-gray-200"

@@ -31,6 +31,8 @@ export interface FrontdeskBooking {
   status: "Awaiting confirmation" | "Confirmed" | "Due in" | "Due out" | "Checked out" | "Cancelled" | "Check in";
   selfCheckIn: boolean;
   selfCheckOut: boolean;
+  /** The room types booked, for filtering; empty when the property's rooms weren't read. */
+  roomTypes: string[];
 }
 
 /** Floors, wings, buildings and room types group rooms; they are not rooms. */
@@ -538,7 +540,12 @@ export function bookingDetail(booking: Json, guests: Json[], stays: Json[], prop
   };
 }
 
-export function bookingRows(bookings: Json[], today = day(new Date())): FrontdeskBooking[] {
+export function bookingRows(bookings: Json[], today = day(new Date()), propertyUnits: Json[] = []): FrontdeskBooking[] {
+  const byId = new Map(propertyUnits.map((u) => [String(u.id), u]));
+  const typeName = (unitId: unknown) => {
+    const kind = byId.get(String(byId.get(String(unitId))?.parentUnitId));
+    return kind?.unitType === "ROOM_TYPE" ? String(kind.name) : "";
+  };
   return bookings.map((b): FrontdeskBooking => {
     const unit = (b.units ?? [])[0];
     const status: FrontdeskBooking["status"] =
@@ -560,6 +567,7 @@ export function bookingRows(bookings: Json[], today = day(new Date())): Frontdes
       status,
       selfCheckIn: !!b.metadata?.selfCheckIn,
       selfCheckOut: !!b.metadata?.selfCheckOut,
+      roomTypes: [...new Set<string>((b.units ?? []).map((u: Json) => typeName(u.unitId)))].filter(Boolean),
     };
   });
 }
@@ -814,7 +822,11 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (made?.status !== "CONFIRMED") await asUser(req, res, `/api/v1/bookings/${made.id}/confirm`, {}, "POST");
       return { id: String(made.id), number: String(made.bookingNumber ?? ""), guest: `${booking.guest.firstName} ${booking.guest.lastName}`, newGuest: guest.created === true };
     },
-    "GET /api/bff/frontdesk/bookings": async (req: IncomingMessage, res: ServerResponse) => bookingRows(await bookingsOf(req, res, await property(req, res))),
+    "GET /api/bff/frontdesk/bookings": async (req: IncomingMessage, res: ServerResponse) => {
+      const propertyId = await property(req, res);
+      const [bookings, units] = await Promise.all([bookingsOf(req, res, propertyId), asUser(req, res, `/api/v1/property-units/by-property/${propertyId}`)]);
+      return bookingRows(bookings, undefined, units ?? []);
+    },
     "POST /api/bff/frontdesk/booking": async (req: IncomingMessage, res: ServerResponse) => {
       requireOwnPage(req);
       const { id, action } = (await body(req)) ?? {};

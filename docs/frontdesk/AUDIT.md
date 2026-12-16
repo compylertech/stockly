@@ -1,0 +1,56 @@
+# Frontdesk integration audit
+
+As of 2026-12-16, STOCKLY `main` at `fc096e5`. Taken from reading the code (`apps/frontdesk`, `services/bff-stock`) and project-x's controllers, not from clicking through every screen.
+
+**Live** = reads and writes real data. **Partial** = real data, with parts that are sample or do nothing. **Sample** = the prototype's made-up data; nothing is read or saved.
+
+## Where each screen stands
+
+| Screen | State | What is wrong or missing |
+|---|---|---|
+| Add New Booking | Live | — |
+| Booking Details | Live | No way to record a payment |
+| Room Details | Live | — |
+| Room Status | Live | — |
+| Bookings | Live | Lists only each booking's first room |
+| Guests | Partial | Built from bookings, not guest records; "Room details" does nothing |
+| Guest Details | Sample | **Opened from the real Guests list, but shows a made-up person** |
+| Add New Room | Sample | **Looks like it saves and discards what was typed** |
+| Dashboard | Sample | All figures, charts, tasks and reviews |
+| Front Desk (calendar) | Sample | All rooms and bookings |
+| Room Assignments | Sample | All assignments |
+| Payments & Invoices | Sample | Both lists; the add-payment and add-invoice forms save nothing |
+| Revenue Overview | Sample | All figures; Export does nothing |
+| Reports | Sample | All reports; date pickers and Export do nothing |
+| Loyalty Programs (list, details, new) | Sample | Saves nothing; edit and delete do nothing |
+| Account Settings | Sample | Shows "Sophia Williams", not the signed-in person; password change does nothing |
+| Organisation Settings | Sample | Users, roles, room types and rates, policies and meals; saves nothing |
+
+Across all screens: the header's search, notifications and language menu are sample, and "Add Task" saves nothing.
+
+Housekeeping, Tasks & Maintenance, Staff, Attendance, Shift Scheduling, Inventory and POS are in the prototype's menu but not brought over, so they are hidden.
+
+## Suggested order
+
+Each step is small enough to build, test and ship on its own. The first ones fix things that mislead today.
+
+| Step | Work | Backend |
+|---|---|---|
+| 1 | ~~Fix the filters on Room Status, Bookings and Guests~~ **Done 2026-12-16** | None needed |
+| 2 | Guest Details shows the real guest and their stays | `booking-guests`, `bookings`, `users` exist |
+| 3 | Add New Room creates a room | `property-units` exists |
+| 4 | Front Desk calendar and Room Assignments | `booking-units` exists; data is already read for other screens |
+| 5 | Record payments on a booking, then Payments & Invoices | `billing/payments`, `billing/invoices` exist; **check how they tie to a booking** |
+| 6 | Dashboard | New statistics workflow in project-x, `modules/workflows/statistics` (owner, 2026-12-16): counts from rooms and bookings, reviews from `property-reviews`; tasks need a decision. Not researched yet |
+| 7 | Revenue Overview and Reports | `property-expenses` exists; **no hotel reporting endpoint found**; depends on step 5 |
+| 8 | Organisation and Account Settings | `users`, `roles`, `properties`, `property-rates` exist |
+| 9 | Loyalty Programs | `loyalty/*` exists; **check it matches the screens' tiers and rewards** |
+| 10 | Screens not brought over | Staff and attendance have `hr/*`; housekeeping and maintenance have no dedicated module |
+
+"Exists" means a controller is there, not that it has been tried against these screens.
+
+## Decisions needed
+
+1. **Unfinished screens:** hide them, or mark them "Sample data", until each is connected? Staff could otherwise take made-up figures as real.
+2. **Payments:** recorded by hand at the desk, taken online through Paystack, or both?
+3. **Housekeeping and maintenance:** use project-x work orders (`work-orders`), or build a module?

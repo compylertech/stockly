@@ -517,3 +517,15 @@ test("a stay is moved and a guest is emailed through the core API, and nothing e
     expect(bad.calls).toEqual([]);
   }
 });
+
+test("a booking row names every room type it holds, once, for the list's filter", () => {
+  const units = [
+    { id: "t1", unitType: "ROOM_TYPE", name: "Studio Suites" },
+    { id: "a", parentUnitId: "t1" },
+    { id: "b", parentUnitId: "t1" },
+    { id: "c" },
+  ];
+  const [held, unknown] = bookingRows([{ id: "x", units: [{ unitId: "a" }, { unitId: "b" }, { unitId: "c" }] }, { id: "y" }], "2027-01-01", units);
+  expect(held.roomTypes).toEqual(["Studio Suites"]);
+  expect(unknown.roomTypes).toEqual([]);
+});

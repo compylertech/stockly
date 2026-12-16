@@ -1394,5 +1394,61 @@ edit("pages/FrontDesk.tsx", (t) => {
 });
 
 console.log(`${files.size} source files, ${assets.size} images -> ${relative(process.cwd(), OUT)}`);
+// The filters work on what was really loaded: room types and channels that exist, the statuses the desk's rows carry, and a date picker.
+const DESK_STATUSES = ["Awaiting confirmation", "Confirmed", "Due in", "Check in", "Due out", "Checked out", "Cancelled"];
+const filters = (rows, row) => (t) => {
+  const options = (all, list) => {
+    const block = new RegExp(`<SelectItem value="all">${all}</SelectItem>[\\s\\S]*?(\\n\\s*</SelectContent>)`);
+    if (!block.test(t)) throw new Error(`the ${all} options were not found`);
+    t = t.replace(block, (_, end) => `<SelectItem value="all">${all}</SelectItem>\n              {${list}.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}${end}`);
+  };
+  options("All Rooms", "typeOptions");
+  options("All Status", JSON.stringify(DESK_STATUSES));
+  options("All Channels", "channelOptions");
+  t = swap(t, '  const [dateFilter, setDateFilter] = useState("");\n', `  const [dateFilter, setDateFilter] = useState("");\n  const typeOptions = [...new Set(${rows}.flatMap((r) => r.roomTypes))].sort();\n  const channelOptions = [...new Set(${rows}.map((r) => r.source))].sort();\n`);
+  const type = new RegExp(`${row}\\.room\\.toLowerCase\\(\\)\\.includes\\(roomType\\.toLowerCase\\(\\)\\);`);
+  if (!type.test(t)) throw new Error("the room type filter was not found");
+  t = t.replace(type, `${row}.roomTypes.includes(roomType);`);
+  t = swap(t, `${row}.status.toLowerCase().replace(" ", "") === statusFilter.toLowerCase();`, `${row}.status === statusFilter;`);
+  const channel = new RegExp(`${row}\\.source\\.toLowerCase\\(\\) === channel\\.toLowerCase\\(\\)[^;]*;`);
+  if (!channel.test(t)) throw new Error("the channel filter was not found");
+  t = t.replace(channel, `${row}.source === channel;`);
+  const deps = "[searchQuery, roomType, statusFilter, channel, dateFilter]";
+  t = swap(t, `});\n  }, ${deps});`, `});\n  }, [${rows}, searchQuery, roomType, statusFilter, channel, dateFilter]);`);
+  const date = /type="text"(\s*)placeholder="DD \/ MM \/ YYYY"/;
+  if (!date.test(t)) throw new Error("the date filter was not found");
+  return t.replace(date, (_, gap) => `type="date"${gap}aria-label="Arriving or leaving on"`);
+};
+edit("pages/Bookings.tsx", filters("mockBookings", "booking"));
+edit("pages/Guests.tsx", filters("mockGuests", "guest"));
+
+edit("pages/RoomStatus.tsx", (t) => {
+  t = swap(t, "  const [page, setPage] = useState({ grid: 1, list: 1 });\n", `  const [page, setPage] = useState({ grid: 1, list: 1 });
+  const wanted = searchQuery.trim().toLowerCase();
+  const shownRooms = mockRooms.filter((r) =>
+    (!wanted || [r.number, r.type, r.guest].some((v) => String(v ?? "").toLowerCase().includes(wanted))) &&
+    (roomTypeFilter === "all" || r.type === roomTypeFilter) &&
+    (statusFilter === "all" || r.status === statusFilter));
+  // A new search or filter starts from the first page.
+  const filtering = (set) => (value) => {
+    set(value);
+    setPage({ grid: 1, list: 1 });
+  };
+`);
+  t = swap(t, "Math.ceil(mockRooms.length / size)", "Math.ceil(shownRooms.length / size)");
+  t = swap(t, "{mockRooms.slice(grid.from, grid.to)", "{shownRooms.slice(grid.from, grid.to)");
+  t = swap(t, "const transformedRooms = mockRooms.map(", "const transformedRooms = shownRooms.map(");
+  t = swap(t, "onChange={(e) => setSearchQuery(e.target.value)}", "onChange={(e) => filtering(setSearchQuery)(e.target.value)}");
+  t = swap(t, "onValueChange={setRoomTypeFilter}", "onValueChange={filtering(setRoomTypeFilter)}");
+  t = swap(t, "onValueChange={setStatusFilter}", "onValueChange={filtering(setStatusFilter)}");
+  const types = /<SelectItem value="luxury">Luxury Suite<\/SelectItem>\s*<SelectItem value="standard">Standard Room<\/SelectItem>/;
+  if (!types.test(t)) throw new Error("the sample room types were not found");
+  t = t.replace(types, `{[...new Set(mockRooms.map((r) => r.type))].sort().map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}`);
+  return swap(t, "      {viewMode === 'grid' && (\n", `      {shownRooms.length === 0 && mockRooms.length > 0 && <p className="py-8 text-center text-sm text-muted-foreground">No rooms match these filters.</p>}
+
+      {viewMode === 'grid' && (
+`);
+});
+
 console.log("packages:", [...new Set([...files].flatMap((f) => [...readFileSync(f, "utf8").matchAll(/from\s+["']((?:@[\w-]+\/)?[\w.-]+)(?:@[\d.]+)?["']/g)].map((m) => m[1])))].sort().join(" "));
 void readdirSync;

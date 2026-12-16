@@ -12,7 +12,7 @@ const ROOMS = [
   { id: "r3", number: "Room 103", type: "Standard room", floor: 1, status: "maintenance" },
   { id: "r4", number: "Room 104", type: "Standard room", floor: 1, status: "cleaning" },
 ];
-const row = (over: object) => ({ id: "12270", bookingId: "00000000-0000-4000-8000-000000000001", name: "Ama Mensah", room: "Luxury suite", roomNumber: "101", checkIn: "2025-06-10", checkOut: "2025-06-12", amount: "GH₵1,234.50", source: "Website", status: "Confirmed", selfCheckIn: false, selfCheckOut: false, ...over });
+const row = (over: object) => ({ id: "12270", bookingId: "00000000-0000-4000-8000-000000000001", name: "Ama Mensah", room: "Luxury suite", roomNumber: "101", checkIn: "2025-06-10", checkOut: "2025-06-12", amount: "GH₵1,234.50", source: "Website", status: "Confirmed", selfCheckIn: false, selfCheckOut: false, roomTypes: ["Luxury suite"], ...over });
 const BOOKINGS = [row({}), row({ id: "12271", bookingId: "00000000-0000-4000-8000-000000000002", name: "Kofi Boateng", status: "Check in" }), row({ id: "12272", bookingId: "00000000-0000-4000-8000-000000000003", name: "Esi Quaye", status: "Awaiting confirmation" })];
 
 /** The BFF stood in for: who is signed in, and what the desk reads and does. `sent` collects what the screens ask it to do. */
@@ -572,3 +572,57 @@ test("rooms are paged: 12 in the grid, 10 in the list, 5 in each Kanban column",
   await expect(units).toHaveCount(5);
   await expect(tab.getByRole("button", { name: "Next Available rooms" })).toBeDisabled();
 });
+
+test("the room filters search and narrow by type and status", async ({ page: tab }) => {
+  await serve(tab);
+  await tab.goto("/#/frontdesk/room-status");
+  const cards = tab.getByText(/^(Suite|Room) 10\d$/);
+  await expect(cards).toHaveCount(4);
+  await tab.getByPlaceholder("Search...").last().fill("john");
+  await expect(cards).toHaveText(["Suite 101"]);
+  await tab.getByPlaceholder("Search...").last().fill("");
+  await tab.getByRole("combobox").filter({ hasText: "All Room Types" }).click();
+  await tab.getByRole("option", { name: "Standard room" }).click();
+  await expect(cards).toHaveCount(3);
+  await tab.getByRole("combobox").filter({ hasText: "All Status" }).click();
+  await tab.getByRole("option", { name: "Maintenance" }).click();
+  await expect(cards).toHaveText(["Room 103"]);
+  await tab.getByRole("combobox").filter({ hasText: "Standard room" }).click();
+  await tab.getByRole("option", { name: "Luxury suite" }).click();
+  await expect(tab.getByText("No rooms match these filters.")).toBeVisible();
+});
+
+for (const screen of ["bookings", "guests"]) {
+  test(`the ${screen} filters match every status, the real room types and channels, and a picked date`, async ({ page: tab }) => {
+    const rows = [
+      row({ id: "1", name: "Ama Mensah", status: "Awaiting confirmation", source: "Walk-in", roomTypes: ["Studio Suites"], checkIn: "2027-01-05", checkOut: "2027-01-06" }),
+      row({ id: "2", name: "Kofi Boateng", status: "Checked out", source: "Website", roomTypes: ["Penthouse"] }),
+      row({ id: "3", name: "Esi Quaye", status: "Due out", source: "Website", roomTypes: ["Penthouse"] }),
+    ];
+    await serve(tab, ME, { bookings: rows });
+    await tab.goto(`/#/frontdesk/${screen}`);
+    const body = tab.locator("tbody tr");
+    await expect(body).toHaveCount(3);
+    const pick = async (now: string, choose: string) => {
+      await tab.getByRole("combobox").filter({ hasText: now }).click();
+      await tab.getByRole("option", { name: choose, exact: true }).click();
+    };
+    let shown = "All Status";
+    for (const [status, name] of [["Awaiting confirmation", "Ama Mensah"], ["Checked out", "Kofi Boateng"], ["Due out", "Esi Quaye"]]) {
+      await pick(shown, status);
+      shown = status;
+      await expect(body).toHaveCount(1);
+      await expect(body).toContainText(name);
+    }
+    await pick(shown, "All Status");
+    await pick("All Channels", "Walk-in");
+    await expect(body).toContainText("Ama Mensah");
+    await pick("Walk-in", "All Channels");
+    await pick("All Rooms", "Penthouse");
+    await expect(body).toHaveCount(2);
+    await pick("Penthouse", "All Rooms");
+    await tab.getByLabel("Arriving or leaving on").fill("2027-01-05");
+    await expect(body).toHaveCount(1);
+    await expect(body).toContainText("Ama Mensah");
+  });
+}

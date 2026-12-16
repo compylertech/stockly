@@ -25,6 +25,7 @@ export interface BookingRow {
   status: "Awaiting confirmation" | "Confirmed" | "Due in" | "Due out" | "Checked out" | "Cancelled" | "Check in";
   selfCheckIn: boolean;
   selfCheckOut: boolean;
+  roomTypes: string[];
 }
 
 export interface Photo {

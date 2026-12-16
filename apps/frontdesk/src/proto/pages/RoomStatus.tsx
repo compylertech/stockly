@@ -65,8 +65,18 @@ function RoomStatusView({ mockRooms, reload }) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list' | 'kanban'>('grid');
   const [page, setPage] = useState({ grid: 1, list: 1 });
+  const wanted = searchQuery.trim().toLowerCase();
+  const shownRooms = mockRooms.filter((r) =>
+    (!wanted || [r.number, r.type, r.guest].some((v) => String(v ?? "").toLowerCase().includes(wanted))) &&
+    (roomTypeFilter === "all" || r.type === roomTypeFilter) &&
+    (statusFilter === "all" || r.status === statusFilter));
+  // A new search or filter starts from the first page.
+  const filtering = (set) => (value) => {
+    set(value);
+    setPage({ grid: 1, list: 1 });
+  };
   const pageOf = (view, size) => {
-    const total = Math.max(1, Math.ceil(mockRooms.length / size));
+    const total = Math.max(1, Math.ceil(shownRooms.length / size));
     const current = Math.min(page[view], total);
     return { current, total, size, from: (current - 1) * size, to: current * size, go: (n) => setPage({ ...page, [view]: n }) };
   };
@@ -108,7 +118,7 @@ function RoomStatusView({ mockRooms, reload }) {
   };
 
   // Transform rooms for list and kanban views
-  const transformedRooms = mockRooms.map((room) => ({
+  const transformedRooms = shownRooms.map((room) => ({
     id: room.id,
     roomNumber: room.number,
     type: room.type,
@@ -143,7 +153,7 @@ function RoomStatusView({ mockRooms, reload }) {
           <Input
             placeholder="Search..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => filtering(setSearchQuery)(e.target.value)}
             className="pl-10 bg-white border-gray-300"
           />
         </div>
@@ -152,18 +162,17 @@ function RoomStatusView({ mockRooms, reload }) {
       {/* Filters and View Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div className="flex items-center gap-3">
-          <Select value={roomTypeFilter} onValueChange={setRoomTypeFilter}>
+          <Select value={roomTypeFilter} onValueChange={filtering(setRoomTypeFilter)}>
             <SelectTrigger className="w-[180px] bg-white border-gray-300">
               <SelectValue placeholder="Room Types" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Room Types</SelectItem>
-              <SelectItem value="luxury">Luxury Suite</SelectItem>
-              <SelectItem value="standard">Standard Room</SelectItem>
+              {[...new Set(mockRooms.map((r) => r.type))].sort().map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
             </SelectContent>
           </Select>
 
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <Select value={statusFilter} onValueChange={filtering(setStatusFilter)}>
             <SelectTrigger className="w-[180px] bg-white border-gray-300">
               <SelectValue placeholder="Room Status" />
             </SelectTrigger>
@@ -218,9 +227,11 @@ function RoomStatusView({ mockRooms, reload }) {
       </div>
 
       {/* Rooms Display - Grid/List/Kanban Views */}
+      {shownRooms.length === 0 && mockRooms.length > 0 && <p className="py-8 text-center text-sm text-muted-foreground">No rooms match these filters.</p>}
+
       {viewMode === 'grid' && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {mockRooms.slice(grid.from, grid.to).map((room) => (
+          {shownRooms.slice(grid.from, grid.to).map((room) => (
             <div
               key={room.id}
               onClick={() => navigate(`/room/${room.id}`)}
