@@ -263,3 +263,10 @@
   font-weight: 500;
   letter-spacing: 0;
 }
+
+/* A spinner that turns slowly rather than fast, for people who ask for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  [data-app="frontdesk"] .animate-spin {
+    animation-duration: 3s;
+  }
+}

@@ -96,8 +96,16 @@ function RoomDetailsView({ room, reload }) {
   const change = (field) => (e) => setForm({ ...form, [field]: e.target.value });
   const begin = (part) => {
     setProblem("");
-    if (part === "room") setForm({ name: room.number, floor: room.floor ? String(room.floor) : "" });
-    if (part === "type") setForm({ slogan: kind.slogan, description: kind.description, highlights: kind.highlights.join("\n"), basePrice: String(kind.basePrice), maxGuests: String(kind.maxGuests) });
+    if (part === "room")
+      setForm({
+        name: room.number,
+        floor: room.floor ? String(room.floor) : "",
+        kind: kind ? kind.id : "",
+        availability: room.status === "maintenance" ? "MAINTENANCE" : "AVAILABLE",
+        housekeeping: room.housekeeping ?? "CLEAN",
+      });
+    if (part === "type")
+      setForm({ slogan: kind.slogan, description: kind.description, highlights: kind.highlights.join("\n"), basePrice: String(kind.basePrice), maxGuests: String(kind.maxGuests), bedName: kind.bed.name, bedCount: String(kind.bed.count) });
     if (part === "amenities") {
       setForm({ amenityIds: kind.amenityIds });
       act(async () => setCatalog(await loadAmenities()));
@@ -108,7 +116,12 @@ function RoomDetailsView({ room, reload }) {
     if (await act(run)) setEditing(null);
   };
   const saveRoomForm = () =>
-    finish(() => saveRoom(room.id, { name: form.name, ...(form.floor.trim() !== "" && { floor: Number(form.floor) }) }));
+    finish(async () => {
+      const moved = kind && form.kind !== kind.id;
+      await saveRoom(room.id, { name: form.name, ...(form.floor.trim() !== "" && { floor: Number(form.floor) }), ...(moved && { kind: form.kind }) });
+      if (!occupied && form.availability !== (room.status === "maintenance" ? "MAINTENANCE" : "AVAILABLE")) await setRoomStatus(room.id, form.availability);
+      if (form.housekeeping !== (room.housekeeping ?? "CLEAN") && form.housekeeping !== "DIRTY") await setHousekeeping(room.id, form.housekeeping);
+    });
   const saveTypeForm = () =>
     finish(() =>
       saveRoomType(kind.id, {
@@ -117,6 +130,7 @@ function RoomDetailsView({ room, reload }) {
         highlights: form.highlights.split("\n"),
         basePrice: Number(form.basePrice),
         maxGuests: Number(form.maxGuests),
+        bed: { name: form.bedName, count: Number(form.bedCount) },
       }),
     );
   const saveAmenities = () => finish(() => saveRoomType(kind.id, { amenityIds: form.amenityIds }));
@@ -214,7 +228,7 @@ function RoomDetailsView({ room, reload }) {
           </Card>
         )}
 
-        <Card title="Room Details" action={editing === null && editButton("room", "Edit room")}>
+        <Card title="Room Details" note={kind ? "Sleeps, bed and rate belong to the room type: change them under Edit room type." : undefined} action={editing === null && editButton("room", "Edit room")}>
           {editing === "room" ? (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-xl">
@@ -225,6 +239,32 @@ function RoomDetailsView({ room, reload }) {
                 <div>
                   <label className="block text-sm text-gray-900 mb-1" htmlFor="room-floor">Floor</label>
                   <Input id="room-floor" type="number" min="-5" max="200" step="1" value={form.floor} onChange={change("floor")} className="bg-white border-gray-200" />
+                </div>
+                {kind && (
+                  <div>
+                    <label className="block text-sm text-gray-900 mb-1" htmlFor="room-kind">Room type</label>
+                    <select id="room-kind" value={form.kind} onChange={change("kind")} className="h-9 w-full rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-900">
+                      {room.kinds.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+                    </select>
+                    {form.kind !== kind.id && <p className="mt-1 text-xs text-gray-500">The room takes on the new type's rate, guests and bed.</p>}
+                  </div>
+                )}
+                <div>
+                  <label className="block text-sm text-gray-900 mb-1" htmlFor="room-availability">Availability status</label>
+                  <select id="room-availability" value={form.availability} onChange={change("availability")} disabled={occupied} className="h-9 w-full rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-900 disabled:opacity-60">
+                    <option value="AVAILABLE">Available</option>
+                    <option value="MAINTENANCE">Out of service</option>
+                  </select>
+                  {occupied && <p className="mt-1 text-xs text-gray-500">A guest is in this room. Check them out first.</p>}
+                </div>
+                <div>
+                  <label className="block text-sm text-gray-900 mb-1" htmlFor="room-housekeeping">Housekeeping</label>
+                  <select id="room-housekeeping" value={form.housekeeping} onChange={change("housekeeping")} className="h-9 w-full rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-900">
+                    {room.housekeeping === "DIRTY" && <option value="DIRTY" disabled>Dirty</option>}
+                    <option value="CLEANING">Being cleaned</option>
+                    <option value="CLEAN">Clean</option>
+                    <option value="INSPECTED">Inspected</option>
+                  </select>
                 </div>
               </div>
               <Buttons busy={busy} onSave={saveRoomForm} onCancel={() => setEditing(null)} />
@@ -255,6 +295,14 @@ function RoomDetailsView({ room, reload }) {
                   <div>
                     <label className="block text-sm text-gray-900 mb-1" htmlFor="type-guests">Sleeps (guests)</label>
                     <Input id="type-guests" type="number" min="1" max="50" step="1" value={form.maxGuests} onChange={change("maxGuests")} className="bg-white border-gray-200" />
+                  </div>
+                  <div>
+                    <label className="block text-sm text-gray-900 mb-1" htmlFor="type-bed">Bed</label>
+                    <Input id="type-bed" value={form.bedName} onChange={change("bedName")} maxLength={50} placeholder="King-size" className="bg-white border-gray-200" />
+                  </div>
+                  <div>
+                    <label className="block text-sm text-gray-900 mb-1" htmlFor="type-beds">Number of beds</label>
+                    <Input id="type-beds" type="number" min="1" max="10" step="1" value={form.bedCount} onChange={change("bedCount")} className="bg-white border-gray-200" />
                   </div>
                 </div>
                 <div className="mb-6">

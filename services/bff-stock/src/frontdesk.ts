@@ -152,6 +152,8 @@ export interface FrontdeskRoomKind {
   maxGuests: number;
   amenityIds: string[];
   photos: FrontdeskPhoto[];
+  /** The bed, as one kind and how many: "King-size" x 1. */
+  bed: { name: string; count: number };
 }
 
 export interface FrontdeskRoomDetail extends FrontdeskRoom {
@@ -169,6 +171,8 @@ export interface FrontdeskRoomDetail extends FrontdeskRoom {
   highlights: string[];
   /** The room type, when the room sits under one. */
   kind?: FrontdeskRoomKind;
+  /** Every room type of the property, for moving a room to another. */
+  kinds: { id: string; name: string }[];
   /** Who is in the room now, if anyone. */
   stay?: { booking: string; name: string; email: string; phone: string; checkIn: string; checkOut: string };
 }
@@ -177,7 +181,7 @@ const asList = (value: unknown): string[] => (Array.isArray(value) ? value.filte
 const photosOf = (unit: Json | undefined): FrontdeskPhoto[] => (unit?.images ?? []).filter((i: Json) => i.url).map((i: Json) => ({ id: String(i.id), url: String(i.url) }));
 
 /** One room, as its page shows it: the room itself, with the photos, amenities and rate of the room type it sits under. */
-export function roomDetail(unit: Json, type: Json | undefined, bookings: Json[], catalog: Json[] | null = null): FrontdeskRoomDetail {
+export function roomDetail(unit: Json, type: Json | undefined, bookings: Json[], catalog: Json[] | null = null, kinds: Json[] = []): FrontdeskRoomDetail {
   const room = roomsOf([unit, ...(type ? [type] : [])], bookings).find((r) => r.id === String(unit.id));
   if (!room) throw new Error("that is not a room");
   const kind = type?.unitType === "ROOM_TYPE" ? type : undefined;
@@ -202,6 +206,7 @@ export function roomDetail(unit: Json, type: Json | undefined, bookings: Json[],
     images: own.length ? own : shared,
     amenities: amenityGroups([...(kind?.amenities ?? []), ...(unit.amenities ?? [])], catalog),
     highlights: asList(attributes.highlights),
+    kinds: kinds.map((k) => ({ id: String(k.id), name: String(k.name ?? k.code ?? "") })),
     ...(kind && {
       kind: {
         id: String(kind.id),
@@ -214,6 +219,7 @@ export function roomDetail(unit: Json, type: Json | undefined, bookings: Json[],
         maxGuests: Number(kind.maxGuests ?? 0),
         amenityIds: (kind.amenities ?? []).map((a: Json) => String(a.id)),
         photos: shared,
+        bed: (([name, count]) => ({ name: name ?? "", count: Number(count ?? 1) }))(Object.entries(kind.bedConfiguration ?? {})[0] ?? []),
       },
     }),
     ...(stayed && {
@@ -237,6 +243,7 @@ export interface RoomTypeEdit {
   basePrice?: number;
   maxGuests?: number;
   amenityIds?: string[];
+  bed?: { name: string; count: number };
 }
 export function roomTypeEdit(input: Json | null): RoomTypeEdit | undefined {
   if (!input || typeof input !== "object") return undefined;
@@ -252,6 +259,12 @@ export function roomTypeEdit(input: Json | null): RoomTypeEdit | undefined {
   }
   if ("basePrice" in input) { const v = input.basePrice; if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 10_000_000) return undefined; out.basePrice = Math.round(v * 100) / 100; }
   if ("maxGuests" in input) { const v = input.maxGuests; if (!Number.isInteger(v) || v < 1 || v > 50) return undefined; out.maxGuests = v; }
+  if ("bed" in input) {
+    const b = input.bed;
+    const name = typeof b?.name === "string" ? b.name.trim() : "";
+    if (!name || name.length > 50 || !Number.isInteger(b.count) || b.count < 1 || b.count > 10) return undefined;
+    out.bed = { name, count: b.count };
+  }
   if ("amenityIds" in input) {
     if (!Array.isArray(input.amenityIds) || input.amenityIds.length > 200 || input.amenityIds.some((id: unknown) => typeof id !== "string" || !UUID.test(id))) return undefined;
     out.amenityIds = [...new Set<string>(input.amenityIds)];
@@ -329,19 +342,21 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (!UUID.test(id)) throw bad();
       const unit = await asUser(req, res, `/api/v1/property-units/${id}`);
       if (!unit || GROUPS.has(unit.unitType)) throw refuse(404, "NOT_FOUND", "That room doesn't exist.");
-      const [type, bookings, catalog] = await Promise.all([
+      const [type, bookings, catalog, kinds] = await Promise.all([
         unit.parentUnitId ? asUser(req, res, `/api/v1/property-units/${unit.parentUnitId}`) : undefined,
         bookingsOf(req, res, String(unit.propertyId)),
         asUser(req, res, "/api/v1/amenities/ordered"),
+        asUser(req, res, `/api/v1/property-units/by-property/${unit.propertyId}/type/ROOM_TYPE`),
       ]);
-      return roomDetail(unit, type, bookings, catalog);
+      return roomDetail(unit, type, bookings, catalog, kinds ?? []);
     },
     "GET /api/bff/frontdesk/amenities": async (req: IncomingMessage, res: ServerResponse) => amenityCatalog(await asUser(req, res, "/api/v1/amenities/ordered")),
     /** The room's own details: its name and floor. What rooms of a kind share is changed on the kind (room-type). */
     "POST /api/bff/frontdesk/room-edit": async (req: IncomingMessage, res: ServerResponse) => {
       requireOwnPage(req);
-      const { id, name, floor } = (await body(req)) ?? {};
+      const { id, name, floor, kind } = (await body(req)) ?? {};
       if (typeof id !== "string" || !UUID.test(id)) throw bad();
+      if (kind !== undefined && (typeof kind !== "string" || !UUID.test(kind))) throw bad();
       const change: Json = {};
       if (name !== undefined) {
         if (typeof name !== "string" || !name.trim() || name.trim().length > 150) throw bad();
@@ -353,6 +368,12 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       }
       const unit = await asUser(req, res, `/api/v1/property-units/${id}`);
       if (!unit || GROUPS.has(unit.unitType)) throw refuse(404, "NOT_FOUND", "That room doesn't exist.");
+      // Moving a room to another room type: it must be one of this property's, and the room takes on that type's rate, guests and bed.
+      if (kind !== undefined && kind !== String(unit.parentUnitId)) {
+        const target = await asUser(req, res, `/api/v1/property-units/${kind}`);
+        if (!target || target.unitType !== "ROOM_TYPE" || String(target.propertyId) !== String(unit.propertyId)) throw refuse(404, "NOT_FOUND", "That room type doesn't exist.");
+        Object.assign(change, { parentUnitId: kind, basePrice: target.basePrice, maxGuests: target.maxGuests, bedConfiguration: target.bedConfiguration });
+      }
       await asUser(req, res, `/api/v1/property-units/${id}`, change, "PUT");
       return { ok: true };
     },
@@ -364,14 +385,15 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (typeof input.id !== "string" || !UUID.test(input.id) || !edit) throw bad();
       const kind = await asUser(req, res, `/api/v1/property-units/${input.id}`);
       if (!kind || kind.unitType !== "ROOM_TYPE") throw refuse(404, "NOT_FOUND", "That room type doesn't exist.");
-      const { amenityIds, slogan, highlights, ...fields } = edit;
+      const { amenityIds, slogan, highlights, bed, ...rest } = edit;
+      const fields = { ...rest, ...(bed && { bedConfiguration: { [bed.name]: bed.count } }) };
       const attributes = { ...(kind.attributes ?? {}), ...(slogan !== undefined && { slogan }), ...(highlights !== undefined && { highlights }) };
       await asUser(req, res, `/api/v1/property-units/${input.id}`, { ...fields, attributes }, "PUT");
       // The rooms under it keep their own copy of the rate and guests, which bookings read: they follow the kind.
-      if (fields.basePrice !== undefined || fields.maxGuests !== undefined) {
+      const shared = { ...(fields.basePrice !== undefined && { basePrice: fields.basePrice }), ...(fields.maxGuests !== undefined && { maxGuests: fields.maxGuests }), ...(bed && { bedConfiguration: fields.bedConfiguration }) };
+      if (Object.keys(shared).length) {
         const rooms: Json[] = (await asUser(req, res, `/api/v1/property-units/by-parent/${input.id}`)) ?? [];
-        for (const room of rooms)
-          await asUser(req, res, `/api/v1/property-units/${room.id}`, { ...(fields.basePrice !== undefined && { basePrice: fields.basePrice }), ...(fields.maxGuests !== undefined && { maxGuests: fields.maxGuests }) }, "PUT");
+        for (const room of rooms) await asUser(req, res, `/api/v1/property-units/${room.id}`, shared, "PUT");
       }
       if (amenityIds) {
         const have = new Set<string>((kind.amenities ?? []).map((a: Json) => String(a.id)));

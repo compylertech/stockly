@@ -29,6 +29,10 @@ A main app (own branded sign-in and recovery page) for the hotel's front desk, f
     Booking check-out sets the room DIRTY. Frontdesk shows an empty room that is dirty or being cleaned as "cleaning"; occupied and out-of-service come first. The BFF has `POST frontdesk/housekeeping` for the Housekeeping screen.
   * **Switching property**: the sidebar card is the property switcher. It lists the organisation's hotels / inns / short-term lets (all its properties if it has none), remembers the choice per person, and rooms and bookings are read from the chosen one.
     Stockly's matching idea (switching between workspace templates for one organisation) needs several Stockly workspaces per organisation in the core API, which has one; not built.
+  * **Room page** (live, 2026-12-16): photos, details, amenities and the guest in the room. Edit room (name, floor, room type, availability, housekeeping), Edit room type (rate, guests, bed, tagline,
+    description, highlights; the rooms under it follow), Edit amenities (a picker over the core API's amenity catalog, `/api/v1/amenities`) and photos (upload and remove, on the room type).
+  * **Deferred (owner, 2026-12-16): bringing over more prototype screens** (Housekeeping, Tasks & Maintenance, Staff, Attendance, Shift Scheduling, Channels, Reviews, Inventory Management, POS Terminal).
+    Not started. Connecting the screens already brought over (Add New Booking, Booking and Guest details, Front Desk calendar, Room Assignments, Add Room, dashboard) is the work that stays open.
 * **Module**: `FRONTDESK` (platform `V8` adds it to Elysium's list). An organisation that has it offers Frontdesk to everyone in it.
 
 ## 1. Forgot / reset password  (done)

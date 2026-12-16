@@ -106,7 +106,7 @@ for (const type of ROOM_TYPES) {
     bookable: false,
     sortOrder: ++sort,
     ...shared,
-    attributes: { tier: type.tier, slogan: type.slogan, amenities: type.amenities, highlights: type.highlights, source: "https://elysiumsuites.com/rooms-and-suites" },
+    attributes: { tier: type.tier, slogan: type.slogan, highlights: type.highlights, source: "https://elysiumsuites.com/rooms-and-suites" },
   });
   for (const name of roomsOf(type)) await make({ code: slug(name), name, unitType: kind.unitType, parentUnitId: parent.id, bookable: true, sortOrder: ++sort, ...shared });
 }
@@ -116,7 +116,9 @@ const link = (type) => `https://live.ipms247.com/booking/roomwisedata.php?hid=el
 for (const type of ROOM_TYPES) {
   const parent = have.get(type.code);
   const current = (await call("GET", "/api/v1/property-units/" + parent.id, { token })).data;
-  const attributes = { ...(current.attributes ?? {}), pmsRoomTypeId: type.pmsRoomTypeId, bookingLink: link(type) };
+  // The amenities are the catalog's now (linked below), not a list kept in the unit's attributes.
+  const { amenities: _old, ...kept } = current.attributes ?? {};
+  const attributes = { ...kept, pmsRoomTypeId: type.pmsRoomTypeId, bookingLink: link(type) };
   const photos = current.images ?? [];
   let primaryImageId;
   if (!photos.length && type.images?.length) {

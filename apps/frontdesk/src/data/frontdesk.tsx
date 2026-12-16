@@ -44,6 +44,7 @@ export interface RoomKind {
   maxGuests: number;
   amenityIds: string[];
   photos: Photo[];
+  bed: { name: string; count: number };
 }
 
 export interface RoomDetail extends Room {
@@ -58,6 +59,7 @@ export interface RoomDetail extends Room {
   amenities: { category: string; items: string[] }[];
   highlights: string[];
   kind?: RoomKind;
+  kinds: { id: string; name: string }[];
   stay?: { booking: string; name: string; email: string; phone: string; checkIn: string; checkOut: string };
 }
 
@@ -172,8 +174,8 @@ function useForProperty<T>(path: string): Live<T> {
 export const useRoomDetail = (id: string | undefined) => useList<RoomDetail>(id ? `room-detail?id=${encodeURIComponent(id)}` : null, true);
 export const setRoomStatus = (id: string, status: "AVAILABLE" | "MAINTENANCE") => call<{ ok: true }>("POST", "room", { id, status });
 export const loadAmenities = () => call<Amenity[]>("GET", "amenities");
-export const saveRoom = (id: string, change: { name?: string; floor?: number }) => call<{ ok: true }>("POST", "room-edit", { id, ...change });
-export const saveRoomType = (id: string, change: { description?: string; slogan?: string; highlights?: string[]; basePrice?: number; maxGuests?: number; amenityIds?: string[] }) =>
+export const saveRoom = (id: string, change: { name?: string; floor?: number; kind?: string }) => call<{ ok: true }>("POST", "room-edit", { id, ...change });
+export const saveRoomType = (id: string, change: { description?: string; slogan?: string; highlights?: string[]; basePrice?: number; maxGuests?: number; amenityIds?: string[]; bed?: { name: string; count: number } }) =>
   call<{ ok: true }>("POST", "room-type", { id, ...change });
 export const removeRoomTypePhoto = (id: string, photo: string) => call<{ ok: true }>("POST", "room-type-photo-remove", { id, photo });
 /** A photo goes up as the file itself, its type in the content-type. */
@@ -206,7 +208,16 @@ export const doBooking = (bookingId: string, action: BookingAction) => call<{ ok
 
 /** Stands in for a screen while its data is on the way, or could not be had. Once there is data, the screen is shown even if a later reload fails. */
 export function Pending({ live, what, children }: { live: Live<unknown>; what: string; children: React.ReactNode }) {
-  if (live.loading && live.data.length === 0) return <p role="status" className="p-6 text-sm text-muted-foreground">Loading {what}…</p>;
+  if (live.loading && live.data.length === 0)
+    return (
+      <div role="status" className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+        <svg className="h-8 w-8 animate-spin text-brand" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.2" strokeWidth="3" />
+          <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+        <span className="sr-only">Loading {what}…</span>
+      </div>
+    );
   if (live.error && live.data.length === 0)
     return (
       <div role="alert" className="m-6 flex items-center justify-between gap-4 rounded-lg border border-pill-danger-line bg-pill-danger-bg px-4 py-3 text-sm text-pill-danger-fg">

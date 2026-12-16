@@ -239,3 +239,30 @@ test("a photo is removed after another takes its place as the main one, and the 
   await expect(at(last.routes, "POST /api/bff/frontdesk/room-type-photo-remove")).rejects.toMatchObject({ status: 409 });
   expect(last.calls.some((c) => c.method === "DELETE")).toBe(false);
 });
+
+test("a room type's bed is one kind and a count, checked, and its rooms follow", async () => {
+  expect(roomTypeEdit({ bed: { name: " King-size ", count: 2 } })).toEqual({ bed: { name: "King-size", count: 2 } });
+  for (const bad of [{ bed: { name: "", count: 1 } }, { bed: { name: "x", count: 0 } }, { bed: { name: "x", count: 1.5 } }, { bed: { name: "x", count: 11 } }, { bed: null }]) expect(roomTypeEdit(bad as any)).toBeUndefined();
+  const { calls, routes } = desk({ [`/api/v1/property-units/${KIND}`]: kindUnit(), [`/api/v1/property-units/by-parent/${KIND}`]: [{ id: "r1" }] }, { id: KIND, bed: { name: "Queen-size", count: 1 } });
+  await at(routes, "POST /api/bff/frontdesk/room-type");
+  expect(calls.filter((c) => c.method === "PUT").map((c) => [c.path, c.send])).toEqual([
+    [`/api/v1/property-units/${KIND}`, { bedConfiguration: { "Queen-size": 1 }, attributes: { source: "site", slogan: "old" } }],
+    ["/api/v1/property-units/r1", { bedConfiguration: { "Queen-size": 1 } }],
+  ]);
+});
+
+test("a room moves to another room type of its own property, taking on that type's rate, guests and bed", async () => {
+  const OTHER = "00000000-0000-4000-8000-0000000000dd";
+  const room = unit({ id: ID, propertyId: "p1", parentUnitId: KIND });
+  const other = { id: OTHER, unitType: "ROOM_TYPE", propertyId: "p1", basePrice: 1900, maxGuests: 2, bedConfiguration: { "King-size": 1 } };
+  const ok = desk({ [`/api/v1/property-units/${ID}`]: room, [`/api/v1/property-units/${OTHER}`]: other }, { id: ID, kind: OTHER });
+  await at(ok.routes, "POST /api/bff/frontdesk/room-edit");
+  expect(ok.calls.at(-1)).toEqual({ path: `/api/v1/property-units/${ID}`, send: { parentUnitId: OTHER, basePrice: 1900, maxGuests: 2, bedConfiguration: { "King-size": 1 } }, method: "PUT" });
+  const elsewhere = desk({ [`/api/v1/property-units/${ID}`]: room, [`/api/v1/property-units/${OTHER}`]: { ...other, propertyId: "p2" } }, { id: ID, kind: OTHER });
+  await expect(at(elsewhere.routes, "POST /api/bff/frontdesk/room-edit")).rejects.toMatchObject({ status: 404 });
+  const notAType = desk({ [`/api/v1/property-units/${ID}`]: room, [`/api/v1/property-units/${OTHER}`]: { ...other, unitType: "STUDIO" } }, { id: ID, kind: OTHER });
+  await expect(at(notAType.routes, "POST /api/bff/frontdesk/room-edit")).rejects.toMatchObject({ status: 404 });
+  const same = desk({ [`/api/v1/property-units/${ID}`]: room }, { id: ID, kind: KIND, name: "A" });
+  await at(same.routes, "POST /api/bff/frontdesk/room-edit");
+  expect(same.calls.at(-1)?.send).toEqual({ name: "A" });
+});
