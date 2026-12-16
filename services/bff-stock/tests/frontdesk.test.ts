@@ -395,16 +395,22 @@ test("a booking with no guest rows falls back to the booking's own guest name; o
   expect(detail.payment).toMatchObject({ status: "Paid", owing: false, balance: "GH₵0.00" });
 });
 
-test("a booking's page is read by its id, and nothing else is accepted", async () => {
+test("a booking's page is read by its id, from the lists the core API really has, and nothing else is accepted", async () => {
   const ok = desk(
-    { [`/api/v1/bookings/${ID}`]: full({ propertyId: "p1" }), [`/api/v1/bookings/${ID}/guests`]: [], [`/api/v1/bookings/${ID}/units`]: [], "/api/v1/property-units/by-property/p1": rooms },
+    {
+      [`/api/v1/bookings/${ID}/details`]: full({ propertyId: "p1" }),
+      [`/api/v1/booking-guests/booking/${ID}`]: [{ primaryGuest: true, firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "024" }],
+      [`/api/v1/booking-units/booking/${ID}`]: [],
+      "/api/v1/property-units/by-property/p1": rooms,
+      "/api/v1/bookings/property/p1": [],
+    },
   );
   const asked = { url: `/api/bff/frontdesk/booking-detail?id=${ID}` } as never;
-  expect(await ok.routes["GET /api/bff/frontdesk/booking-detail"](asked, {} as never)).toMatchObject({ number: "12270" });
+  expect(await ok.routes["GET /api/bff/frontdesk/booking-detail"](asked, {} as never)).toMatchObject({ number: "12270", guest: { phone: "024" } });
   const bad = desk({});
   await expect(bad.routes["GET /api/bff/frontdesk/booking-detail"]({ url: "/api/bff/frontdesk/booking-detail?id=12270" } as never, {} as never)).rejects.toMatchObject({ status: 400 });
   expect(bad.calls).toEqual([]);
-  const gone = desk({ [`/api/v1/bookings/${ID}`]: null });
+  const gone = desk({ [`/api/v1/bookings/${ID}/details`]: null });
   await expect(gone.routes["GET /api/bff/frontdesk/booking-detail"](asked, {} as never)).rejects.toMatchObject({ status: 404 });
 });
 
@@ -445,10 +451,11 @@ test("a stay can only move to a room that is free in its dates; this booking's o
 const BK = "00000000-0000-4000-8000-0000000000b0";
 const ST1 = "00000000-0000-4000-8000-0000000000c1";
 const ST2 = "00000000-0000-4000-8000-0000000000c2";
-const cancellable = (over: object = {}) => ({ id: BK, status: "CONFIRMED", currency: "GHS", amountPaid: 1000, cancellationPolicy: "Free until 48 hours before check-in", cancellationDeadline: "2000-01-01T00:00:00.000Z", units: [{ id: ST1, unitName: "Chara I", status: "CONFIRMED" }, { id: ST2, unitName: "Chara II", status: "CANCELLED" }], ...over });
+const cancellable = (over: object = {}) => ({ id: BK, status: "CONFIRMED", currency: "GHS", amountPaid: 1000, cancellationPolicy: "Free until 48 hours before check-in", cancellationDeadline: "2000-01-01T00:00:00.000Z", units: [], ...over });
+const HELD = { [`/api/v1/booking-units/booking/${BK}`]: [{ id: ST1, unitName: "Chara I", status: "CONFIRMED" }, { id: ST2, unitName: "Chara II", status: "CANCELLED" }] };
 
 test("cancelling records what is refunded and kept under the policy, lets go of each room still held, and emails the guest if asked", async () => {
-  const { calls, routes } = desk({ [`/api/v1/bookings/${BK}`]: cancellable(), "/api/v1/workflows/auth/me": { userId: "u1" } }, { id: BK, reason: "GUEST_REQUEST", details: " Flight cancelled ", notify: true });
+  const { calls, routes } = desk({ ...HELD, [`/api/v1/bookings/${BK}`]: cancellable(), "/api/v1/workflows/auth/me": { userId: "u1" } }, { id: BK, reason: "GUEST_REQUEST", details: " Flight cancelled ", notify: true });
   const result = await at(routes, "POST /api/bff/frontdesk/booking-cancel");
   expect(result).toEqual({ cancelled: true, late: true, refundDue: true, refund: "GH₵500.00", kept: "GH₵500.00", emailed: true, warnings: [] });
   expect(calls.filter((c) => c.send !== undefined).map((c) => [c.method ?? "POST", c.path, c.send])).toEqual([
@@ -459,7 +466,7 @@ test("cancelling records what is refunded and kept under the policy, lets go of 
 });
 
 test("a cancellation with the guest not to be told sends no email; one that is not late refunds in full", async () => {
-  const { calls, routes } = desk({ [`/api/v1/bookings/${BK}`]: cancellable({ cancellationDeadline: "2999-01-01T00:00:00.000Z" }), "/api/v1/workflows/auth/me": { userId: "u1" } }, { id: BK, reason: "OTHER", notify: false });
+  const { calls, routes } = desk({ ...HELD, [`/api/v1/bookings/${BK}`]: cancellable({ cancellationDeadline: "2999-01-01T00:00:00.000Z" }), "/api/v1/workflows/auth/me": { userId: "u1" } }, { id: BK, reason: "OTHER", notify: false });
   expect(await at(routes, "POST /api/bff/frontdesk/booking-cancel")).toMatchObject({ late: false, refundDue: true, refund: "GH₵1,000.00", kept: "GH₵0.00", emailed: false, warnings: [] });
   const unpaid = desk({ [`/api/v1/bookings/${BK}`]: cancellable({ amountPaid: 0 }), "/api/v1/workflows/auth/me": { userId: "u1" } }, { id: BK, reason: "OTHER" });
   expect(await at(unpaid.routes, "POST /api/bff/frontdesk/booking-cancel")).toMatchObject({ refundDue: false, refund: "GH₵0.00" });
@@ -472,6 +479,7 @@ test("if the room or the email fails after the cancellation is recorded, the des
     asUser: async (_req, _res, path, _send, method) => {
       calls.push(`${method ?? "GET"} ${path}`);
       if (path === `/api/v1/bookings/${BK}`) return cancellable();
+      if (path === `/api/v1/booking-units/booking/${BK}`) return HELD[path];
       if (path === "/api/v1/workflows/auth/me") return { userId: "u1" };
       if (path.endsWith("/cancel") || path.endsWith("/email")) throw new Error("down");
       return {};

@@ -708,11 +708,13 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
     "GET /api/bff/frontdesk/booking-detail": async (req: IncomingMessage, res: ServerResponse) => {
       const id = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("id") ?? "";
       if (!UUID.test(id)) throw bad();
-      const booking = await asUser(req, res, `/api/v1/bookings/${id}`);
+      // The booking with its stays and guests read fresh (the plain read can be a stored copy), and the stays and the guests as lists: the core API's
+      // `/bookings/{id}/units` and `/guests` return the booking again, not lists.
+      const booking = await asUser(req, res, `/api/v1/bookings/${id}/details`);
       if (!booking) throw refuse(404, "NOT_FOUND", "That booking doesn't exist.");
       const [guests, stays, units, bookings] = await Promise.all([
-        asUser(req, res, `/api/v1/bookings/${id}/guests`),
-        asUser(req, res, `/api/v1/bookings/${id}/units`),
+        asUser(req, res, `/api/v1/booking-guests/booking/${id}`),
+        asUser(req, res, `/api/v1/booking-units/booking/${id}`),
         asUser(req, res, `/api/v1/property-units/by-property/${booking.propertyId}`),
         bookingsOf(req, res, String(booking.propertyId)),
       ]);
@@ -763,7 +765,9 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       });
       // The cancellation is recorded: from here on, what goes wrong is told as a warning, and the booking still reads as cancelled.
       const warnings: string[] = [];
-      for (const stay of booking.units ?? []) {
+      // The stays come from their own list, which is always current (the booking's summary of them can be a stored copy).
+      const held: Json[] = (await asUser(req, res, `/api/v1/booking-units/booking/${id}`)) ?? [];
+      for (const stay of held) {
         if (stay.status === "CANCELLED") continue;
         try {
           await asUser(req, res, `/api/v1/booking-units/${stay.id}/cancel`, {}, "POST");
