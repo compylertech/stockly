@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { amenityCatalog, amenityGroups, bookingDetail, bookingOptions, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
+import { amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
 const unit = (over: object = {}) => ({ id: "u1", name: "Suite 101", code: "101", unitType: "ROOM", floorNumber: 1, status: "AVAILABLE", active: true, ...over });
 const booking = (over: object = {}) => ({ id: "b1", bookingNumber: "12270", guestName: "John Smith", checkInDate: "2025-06-10", checkOutDate: "2025-06-12", currency: "GHS", totalAmount: 1234.5, source: "WEBSITE", status: "CONFIRMED", units: [{ unitId: "u1", unitName: "Luxury suite", unitCode: "101" }], ...over });
@@ -324,6 +324,7 @@ test("the booking sent to the core API: a stay in each room at that room's rate,
   const booking = newBooking({ checkIn: "2027-03-11", checkOut: "2027-03-13", rooms: [{ unitId: U1, adults: 2 }, { unitId: U2, adults: 1 }], guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "024" }, specialRequests: "Quiet" }, "2027-03-01")!;
   expect(bookingPayload(booking, rooms, "p1", "g1")).toEqual({
     propertyId: "p1", guestId: "g1", checkInDate: "2027-03-11", checkOutDate: "2027-03-13", adults: 3, status: "CONFIRMED", source: "DIRECT", currency: "GHS", specialRequests: "Quiet",
+    cancellationPolicy: "Free until 48 hours before check-in", cancellationDeadline: "2027-03-09T14:00:00.000Z",
     units: [
       { unitId: U1, checkInDate: "2027-03-11", checkOutDate: "2027-03-13", adults: 2, ratePerNight: 1200, currency: "GHS" },
       { unitId: U2, checkInDate: "2027-03-11", checkOutDate: "2027-03-13", adults: 1, ratePerNight: 1200, currency: "GHS" },
@@ -373,8 +374,9 @@ test("a booking's page: the guest, the dates, what is owed, and a stay in each r
   const detail = bookingDetail(
     full(),
     [{ primaryGuest: true, firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "+233 0244" }],
-    [{ unitId: U1, unitName: "Chara I", checkInDate: "2027-03-11", checkOutDate: "2027-03-13", nights: 2, adults: 2, children: 0, ratePerNight: 1200, currency: "GHS", status: "CONFIRMED" }],
+    [{ id: "st1", unitId: U1, unitName: "Chara I", checkInDate: "2027-03-11", checkOutDate: "2027-03-13", nights: 2, adults: 2, children: 0, ratePerNight: 1200, currency: "GHS", status: "CONFIRMED" }],
     rooms,
+    [full()],
   );
   expect(detail).toMatchObject({ id: "bk1", number: "12270", confirmationCode: "ABC123", status: "Confirmed", checkIn: "Mar 11, 2027", checkOut: "Mar 13, 2027", nights: 2, source: "Walk-in", cancellationPolicy: "Flexible", specialRequests: "Quiet room" });
   expect(detail.guest).toEqual({ firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "+233 0244" });
@@ -383,7 +385,8 @@ test("a booking's page: the guest, the dates, what is owed, and a stay in each r
     lines: [{ label: "Rooms (2 nights)", amount: "GH₵2,400.00" }, { label: "Service fee", amount: "GH₵50.00" }, { label: "Discount (WELCOME)", amount: "-GH₵100.00" }],
     total: "GH₵2,350.00", paid: "GH₵1,000.00", balance: "GH₵1,350.00", owing: true,
   });
-  expect(detail.stays).toEqual([{ room: "Chara I", roomType: "Studio Suites", dates: "Mar 11, 2027 - Mar 13, 2027", nights: 2, adults: 2, children: 0, rate: "GH₵1,200.00 a night", status: "Confirmed" }]);
+  expect(detail.stays).toEqual([{ id: "st1", room: "Chara I", roomType: "Studio Suites", dates: "Mar 11, 2027 - Mar 13, 2027", nights: 2, adults: 2, children: 0, rate: "GH₵1,200.00 a night", status: "Confirmed", moveTo: [{ id: U2, name: "Chara II", roomType: "Studio Suites" }] }]);
+  expect(detail.canEmail).toBe(true);
 });
 
 test("a booking with no guest rows falls back to the booking's own guest name; one that is paid is not owing", () => {
@@ -403,4 +406,106 @@ test("a booking's page is read by its id, and nothing else is accepted", async (
   expect(bad.calls).toEqual([]);
   const gone = desk({ [`/api/v1/bookings/${ID}`]: null });
   await expect(gone.routes["GET /api/bff/frontdesk/booking-detail"](asked, {} as never)).rejects.toMatchObject({ status: 404 });
+});
+
+test("the cancellation deadline is check-in day 14:00 less 48 hours", () => {
+  expect(cancellationDeadline("2027-03-11")).toBe("2027-03-09T14:00:00.000Z");
+  expect(cancellationDeadline("2027-01-01")).toBe("2026-12-30T14:00:00.000Z");
+});
+
+test("cancelling before the deadline refunds all that was paid; after it, half is kept; with no deadline it is never late", () => {
+  const booking = { amountPaid: 1000, cancellationDeadline: "2027-03-09T14:00:00.000Z" };
+  expect(cancellationOutcome(booking, new Date("2027-03-09T13:59:59Z"))).toEqual({ late: false, paid: 1000, refund: 1000, kept: 0 });
+  expect(cancellationOutcome(booking, new Date("2027-03-09T14:00:01Z"))).toEqual({ late: true, paid: 1000, refund: 500, kept: 500 });
+  expect(cancellationOutcome({ amountPaid: 333.33, cancellationDeadline: "2027-03-09T14:00:00.000Z" }, new Date("2027-03-10"))).toEqual({ late: true, paid: 333.33, refund: 166.67, kept: 166.66 });
+  expect(cancellationOutcome({ amountPaid: 1000 }, new Date("2030-01-01"))).toEqual({ late: false, paid: 1000, refund: 1000, kept: 0 });
+  expect(cancellationOutcome({ amountPaid: null, cancellationDeadline: "2027-03-09T14:00:00.000Z" }, new Date("2027-03-10"))).toEqual({ late: true, paid: 0, refund: 0, kept: 0 });
+});
+
+test("a booking's page offers cancelling while it can be cancelled, with what it would do now; a stay that has started cannot be moved", () => {
+  const early = bookingDetail(full({ cancellationDeadline: "2027-03-09T14:00:00.000Z" }), [], [{ id: "st1", unitId: U1, unitName: "Chara I", checkInDate: "2027-03-11", checkOutDate: "2027-03-13", status: "CONFIRMED" }], rooms, [], new Date("2027-03-01T00:00:00Z"));
+  expect(early.cancellation).toEqual({ policy: "Flexible", deadline: "9 Mar 2027, 14:00", late: false, hasPaid: true, paid: "GH₵1,000.00", refund: "GH₵1,000.00", kept: "GH₵0.00" });
+  const late = bookingDetail(full({ cancellationDeadline: "2027-03-09T14:00:00.000Z" }), [], [], rooms, [], new Date("2027-03-10T00:00:00Z"));
+  expect(late.cancellation).toMatchObject({ late: true, refund: "GH₵500.00", kept: "GH₵500.00" });
+  expect(bookingDetail(full({ amountPaid: 0 }), [], [], rooms).cancellation).toMatchObject({ hasPaid: false, refund: "GH₵0.00" });
+  expect(bookingDetail(full({ status: "CHECKED_IN" }), [], [], rooms).cancellation).toBeUndefined();
+  expect(bookingDetail(full({ status: "CANCELLED" }), [], [], rooms).cancellation).toBeUndefined();
+  const started = bookingDetail(full({ status: "CHECKED_IN" }), [], [{ id: "st1", unitId: U1, unitName: "Chara I", checkInDate: "2027-03-11", checkOutDate: "2027-03-13", status: "CHECKED_IN" }], rooms);
+  expect(started.stays[0].moveTo).toEqual([]);
+});
+
+test("a stay can only move to a room that is free in its dates; this booking's own stay is not a clash, other bookings are", () => {
+  const stay = [{ id: "st1", unitId: U1, unitName: "Chara I", checkInDate: "2027-03-11", checkOutDate: "2027-03-13", status: "CONFIRMED" }];
+  const mine = full({ id: "bk1", units: [{ unitId: U1, checkInDate: "2027-03-11", checkOutDate: "2027-03-13", status: "CONFIRMED" }] });
+  const theirs = stayIn(U2, "2027-03-12", "2027-03-14", { id: "other" });
+  expect(bookingDetail(mine, [], stay, rooms, [mine, theirs]).stays[0].moveTo).toEqual([]);
+  expect(bookingDetail(mine, [], stay, rooms, [mine]).stays[0].moveTo.map((r) => r.name)).toEqual(["Chara II"]);
+});
+
+const BK = "00000000-0000-4000-8000-0000000000b0";
+const ST1 = "00000000-0000-4000-8000-0000000000c1";
+const ST2 = "00000000-0000-4000-8000-0000000000c2";
+const cancellable = (over: object = {}) => ({ id: BK, status: "CONFIRMED", currency: "GHS", amountPaid: 1000, cancellationPolicy: "Free until 48 hours before check-in", cancellationDeadline: "2000-01-01T00:00:00.000Z", units: [{ id: ST1, unitName: "Chara I", status: "CONFIRMED" }, { id: ST2, unitName: "Chara II", status: "CANCELLED" }], ...over });
+
+test("cancelling records what is refunded and kept under the policy, lets go of each room still held, and emails the guest if asked", async () => {
+  const { calls, routes } = desk({ [`/api/v1/bookings/${BK}`]: cancellable(), "/api/v1/workflows/auth/me": { userId: "u1" } }, { id: BK, reason: "GUEST_REQUEST", details: " Flight cancelled ", notify: true });
+  const result = await at(routes, "POST /api/bff/frontdesk/booking-cancel");
+  expect(result).toEqual({ cancelled: true, late: true, refundDue: true, refund: "GH₵500.00", kept: "GH₵500.00", emailed: true, warnings: [] });
+  expect(calls.filter((c) => c.send !== undefined).map((c) => [c.method ?? "POST", c.path, c.send])).toEqual([
+    ["POST", "/api/v1/booking-cancellations", { bookingId: BK, reason: "GUEST_REQUEST", reasonDetails: "Flight cancelled", cancelledById: "u1", initiatedBy: "STAFF", cancellationFee: 0, refundAmount: 500, penaltyAmount: 500, refundPolicy: "Free until 48 hours before check-in", requiresApproval: false, notifyGuest: true }],
+    ["POST", `/api/v1/booking-units/${ST1}/cancel`, {}],
+    ["POST", `/api/v1/bookings/${BK}/email`, { kind: "CANCELLATION" }],
+  ]);
+});
+
+test("a cancellation with the guest not to be told sends no email; one that is not late refunds in full", async () => {
+  const { calls, routes } = desk({ [`/api/v1/bookings/${BK}`]: cancellable({ cancellationDeadline: "2999-01-01T00:00:00.000Z" }), "/api/v1/workflows/auth/me": { userId: "u1" } }, { id: BK, reason: "OTHER", notify: false });
+  expect(await at(routes, "POST /api/bff/frontdesk/booking-cancel")).toMatchObject({ late: false, refundDue: true, refund: "GH₵1,000.00", kept: "GH₵0.00", emailed: false, warnings: [] });
+  const unpaid = desk({ [`/api/v1/bookings/${BK}`]: cancellable({ amountPaid: 0 }), "/api/v1/workflows/auth/me": { userId: "u1" } }, { id: BK, reason: "OTHER" });
+  expect(await at(unpaid.routes, "POST /api/bff/frontdesk/booking-cancel")).toMatchObject({ refundDue: false, refund: "GH₵0.00" });
+  expect(calls.some((c) => c.path.endsWith("/email"))).toBe(false);
+});
+
+test("if the room or the email fails after the cancellation is recorded, the desk is told, and the booking still reads as cancelled", async () => {
+  const calls: string[] = [];
+  const routes = frontdeskRoutes({
+    asUser: async (_req, _res, path, _send, method) => {
+      calls.push(`${method ?? "GET"} ${path}`);
+      if (path === `/api/v1/bookings/${BK}`) return cancellable();
+      if (path === "/api/v1/workflows/auth/me") return { userId: "u1" };
+      if (path.endsWith("/cancel") || path.endsWith("/email")) throw new Error("down");
+      return {};
+    },
+    body: async () => ({ id: BK, reason: "OTHER", notify: true }),
+    raw: async () => Buffer.from("x"),
+    requireOwnPage: () => {},
+    refuse: (status, code, message) => Object.assign(new Error(message), { status, code }),
+  });
+  const result = (await at(routes, "POST /api/bff/frontdesk/booking-cancel")) as { cancelled: boolean; warnings: string[] };
+  expect(result.cancelled).toBe(true);
+  expect(result.warnings).toEqual(["Chara I couldn't be let go: it may still show as booked.", "The guest couldn't be emailed. Check the organisation's email settings, or tell them yourself."]);
+});
+
+test("only a booking that has not started can be cancelled, for a reason the core API knows; nothing is sent otherwise", async () => {
+  const started = desk({ [`/api/v1/bookings/${BK}`]: cancellable({ status: "CHECKED_IN" }) }, { id: BK, reason: "OTHER" });
+  await expect(at(started.routes, "POST /api/bff/frontdesk/booking-cancel")).rejects.toMatchObject({ status: 409 });
+  expect(started.calls.some((c) => c.path === "/api/v1/booking-cancellations")).toBe(false);
+  for (const said of [{ id: BK, reason: "BECAUSE" }, { id: "x", reason: "OTHER" }, { id: BK, reason: "OTHER", details: "x".repeat(501) }, { id: BK, reason: "OTHER", notify: "yes" }]) {
+    const bad = desk({}, said);
+    await expect(at(bad.routes, "POST /api/bff/frontdesk/booking-cancel")).rejects.toMatchObject({ status: 400 });
+    expect(bad.calls).toEqual([]);
+  }
+});
+
+test("a stay is moved and a guest is emailed through the core API, and nothing else is accepted", async () => {
+  const move = desk({}, { stay: ST1, unit: U2 });
+  await at(move.routes, "POST /api/bff/frontdesk/booking-move");
+  expect(move.calls).toEqual([{ path: `/api/v1/booking-units/${ST1}/move?unitId=${U2}`, send: {}, method: "POST" }]);
+  const email = desk({ [`/api/v1/bookings/${BK}/email`]: { to: "ama@example.com" } }, { id: BK, kind: "RECEIPT" });
+  expect(await at(email.routes, "POST /api/bff/frontdesk/booking-email")).toEqual({ ok: true, to: "ama@example.com" });
+  for (const [key, said] of [["booking-move", { stay: "x", unit: U2 }], ["booking-email", { id: BK, kind: "CANCELLATION" }], ["booking-email", { id: BK, kind: "SPAM" }]] as const) {
+    const bad = desk({}, said);
+    await expect((bad.routes as Record<string, (req: never, res: never) => Promise<unknown>>)[`POST /api/bff/frontdesk/${key}`]({} as never, {} as never)).rejects.toMatchObject({ status: 400 });
+    expect(bad.calls).toEqual([]);
+  }
 });

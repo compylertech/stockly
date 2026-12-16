@@ -326,6 +326,36 @@ const isoDay = (value: unknown): value is string => typeof value === "string" &&
 const nightsBetween = (from: string, to: string) => Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86_400_000);
 const MAX_NIGHTS = 60;
 
+/**
+ * Elysium's cancellation policy, as its site states it: free up to 48 hours before check-in, charges afterwards. A booking records its own deadline
+ * (check-in day 14:00 less 48 hours). After it, the core API keeps half of what was paid: its own rule for a late cancellation, used here so the
+ * figure shown to the desk is the one recorded.
+ */
+export const CANCELLATION_POLICY = "Free until 48 hours before check-in";
+const FREE_CANCELLATION_HOURS = 48;
+const CHECK_IN_HOUR = 14;
+const LATE_CANCELLATION_REFUND_SHARE = 0.5;
+export const cancellationDeadline = (checkIn: string): string => new Date(Date.parse(`${checkIn}T00:00:00Z`) + (CHECK_IN_HOUR - FREE_CANCELLATION_HOURS) * 3_600_000).toISOString();
+
+export interface CancellationOutcome {
+  late: boolean;
+  paid: number;
+  refund: number;
+  kept: number;
+}
+/** What cancelling now would do: whether it is late, and of what was paid, how much goes back and how much is kept. */
+export function cancellationOutcome(booking: Json, now = new Date()): CancellationOutcome {
+  const late = !!booking.cancellationDeadline && now.getTime() > Date.parse(String(booking.cancellationDeadline));
+  const paid = Math.max(0, Number(booking.amountPaid ?? 0));
+  const refund = late ? Math.round(paid * LATE_CANCELLATION_REFUND_SHARE * 100) / 100 : paid;
+  return { late, paid, refund, kept: Math.round((paid - refund) * 100) / 100 };
+}
+
+/** Why a stay was cancelled, as the core API names it. */
+export const CANCELLATION_REASONS = new Set(["GUEST_REQUEST", "HOST_CANCELLATION", "PAYMENT_FAILURE", "DOUBLE_BOOKING", "PROPERTY_UNAVAILABLE", "EMERGENCY", "WEATHER", "TRAVEL_RESTRICTIONS", "HEALTH_ISSUES", "POLICY_VIOLATION", "FRAUD", "OTHER"]);
+/** A booking can be cancelled until the guest checks in. */
+const CANCELLABLE = new Set(["DRAFT", "PENDING", "CONFIRMED"]);
+
 export interface NewBooking {
   checkIn: string;
   checkOut: string;
@@ -384,6 +414,8 @@ export function bookingPayload(booking: NewBooking, units: Json[], propertyId: s
     status: "CONFIRMED",
     source: "DIRECT",
     currency: stays[0]?.currency,
+    cancellationPolicy: CANCELLATION_POLICY,
+    cancellationDeadline: cancellationDeadline(booking.checkIn),
     ...(booking.specialRequests && { specialRequests: booking.specialRequests }),
     units: stays,
     guests: [{ userId: guestId, guestType: "PRIMARY", primaryGuest: true, firstName: booking.guest.firstName, lastName: booking.guest.lastName, email: booking.guest.email, ...(booking.guest.phone && { phone: booking.guest.phone }) }],
@@ -410,11 +442,15 @@ export interface FrontdeskBookingDetail {
   internalNotes: string;
   cancellationPolicy: string;
   payment: { status: string; lines: { label: string; amount: string }[]; total: string; paid: string; balance: string; owing: boolean };
-  stays: { room: string; roomType: string; dates: string; nights: number; adults: number; children: number; rate: string; status: string }[];
+  stays: { id: string; room: string; roomType: string; dates: string; nights: number; adults: number; children: number; rate: string; status: string; moveTo: { id: string; name: string; roomType: string }[] }[];
+  /** Whether the guest has an email address, for the emails the desk can send. */
+  canEmail: boolean;
+  /** Set while the booking can still be cancelled: what cancelling now would do under the policy. */
+  cancellation?: { policy: string; deadline: string; late: boolean; hasPaid: boolean; paid: string; refund: string; kept: string };
 }
 
 /** One booking, as its page shows it: the guest, the dates, what is owed and paid, and a stay in each room with the type of room. */
-export function bookingDetail(booking: Json, guests: Json[], stays: Json[], propertyUnits: Json[]): FrontdeskBookingDetail {
+export function bookingDetail(booking: Json, guests: Json[], stays: Json[], propertyUnits: Json[], bookings: Json[] = [], now = new Date()): FrontdeskBookingDetail {
   const currency = booking.currency;
   const amount = (value: unknown) => money(currency, Number(value ?? 0));
   const primary = guests.find((g) => g.primaryGuest) ?? guests[0];
@@ -427,6 +463,14 @@ export function bookingDetail(booking: Json, guests: Json[], stays: Json[], prop
   // Only what applies is listed: a booking with no fees or discount does not show rows of zero.
   const optional = (label: string, value: unknown) => (Number(value ?? 0) > 0 ? [{ label, amount: amount(value) }] : []);
   const [row] = bookingRows([booking]);
+  // A stay that has not started can move to a room of the property that is free in its dates (the other bookings, not this one, are what could clash).
+  const others = bookings.filter((b) => String(b.id) !== String(booking.id));
+  const kindName = (u: Json) => {
+    const kind = propertyUnits.find((k) => String(k.id) === String(u.parentUnitId));
+    return kind?.unitType === "ROOM_TYPE" ? String(kind.name) : "";
+  };
+  const movable = (u: Json) => ["PENDING", "CONFIRMED"].includes(String(u.status));
+  const outcome = CANCELLABLE.has(String(booking.status)) ? cancellationOutcome(booking, now) : undefined;
   return {
     id: String(booking.id),
     number: String(booking.bookingNumber ?? booking.id),
@@ -462,7 +506,26 @@ export function bookingDetail(booking: Json, guests: Json[], stays: Json[], prop
       balance: amount(booking.balanceDue ?? Number(booking.totalAmount ?? 0) - Number(booking.amountPaid ?? 0)),
       owing: Number(booking.balanceDue ?? 0) > 0,
     },
+    canEmail: !!(primary?.email ?? booking.guestEmail),
+    ...(outcome && {
+      cancellation: {
+        policy: booking.cancellationPolicy ?? "",
+        deadline: booking.cancellationDeadline ? new Date(booking.cancellationDeadline).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) : "",
+        late: outcome.late,
+        hasPaid: outcome.paid > 0,
+        paid: amount(outcome.paid),
+        refund: amount(outcome.refund),
+        kept: amount(outcome.kept),
+      },
+    }),
     stays: stays.map((u) => ({
+      id: String(u.id),
+      moveTo: movable(u)
+        ? propertyUnits
+            .filter((r) => takesBookings(r) && String(r.id) !== String(u.unitId) && !isTaken(others, String(r.id), String(u.checkInDate), String(u.checkOutDate)))
+            .map((r) => ({ id: String(r.id), name: String(r.name ?? r.code), roomType: kindName(r) }))
+            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+        : [],
       room: String(u.unitName ?? u.unitCode ?? ""),
       roomType: typeOf(u.unitId),
       dates: dayRange(u.checkInDate, u.checkOutDate),
@@ -647,12 +710,77 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (!UUID.test(id)) throw bad();
       const booking = await asUser(req, res, `/api/v1/bookings/${id}`);
       if (!booking) throw refuse(404, "NOT_FOUND", "That booking doesn't exist.");
-      const [guests, stays, units] = await Promise.all([
+      const [guests, stays, units, bookings] = await Promise.all([
         asUser(req, res, `/api/v1/bookings/${id}/guests`),
         asUser(req, res, `/api/v1/bookings/${id}/units`),
         asUser(req, res, `/api/v1/property-units/by-property/${booking.propertyId}`),
+        bookingsOf(req, res, String(booking.propertyId)),
       ]);
-      return bookingDetail(booking, guests ?? [], stays ?? [], units ?? []);
+      return bookingDetail(booking, guests ?? [], stays ?? [], units ?? [], bookings);
+    },
+    /** Moves a stay that has not started to another free room of the property; the core API checks it again and refuses a clash. */
+    "POST /api/bff/frontdesk/booking-move": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const { stay, unit } = (await body(req)) ?? {};
+      if (typeof stay !== "string" || !UUID.test(stay) || typeof unit !== "string" || !UUID.test(unit)) throw bad();
+      await asUser(req, res, `/api/v1/booking-units/${stay}/move?unitId=${unit}`, {}, "POST");
+      return { ok: true };
+    },
+    /** Emails the booking's guest a reminder or a receipt. */
+    "POST /api/bff/frontdesk/booking-email": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const { id, kind } = (await body(req)) ?? {};
+      if (typeof id !== "string" || !UUID.test(id) || !["REMINDER", "RECEIPT"].includes(kind)) throw bad();
+      const sent = await asUser(req, res, `/api/v1/bookings/${id}/email`, { kind }, "POST");
+      return { ok: true, to: String(sent?.to ?? "") };
+    },
+    /**
+     * Cancels a booking under the policy: the cancellation is recorded with what is refunded and what is kept, the rooms are let go (the core API only
+     * frees a room when its own stay is cancelled), and the guest is emailed if the desk asked. The money itself is not moved: the refund is recorded as due.
+     */
+    "POST /api/bff/frontdesk/booking-cancel": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const { id, reason, details = "", notify = false } = (await body(req, 8192)) ?? {};
+      if (typeof id !== "string" || !UUID.test(id) || !CANCELLATION_REASONS.has(reason) || typeof details !== "string" || details.length > 500 || typeof notify !== "boolean") throw bad();
+      const booking = await asUser(req, res, `/api/v1/bookings/${id}`);
+      if (!booking) throw refuse(404, "NOT_FOUND", "That booking doesn't exist.");
+      if (!CANCELLABLE.has(String(booking.status))) throw refuse(409, "CANNOT_CANCEL", "A booking that has started or ended can't be cancelled here.");
+      const me = await asUser(req, res, "/api/v1/workflows/auth/me");
+      if (!me?.userId) throw refuse(401, "UNAUTHENTICATED", "Sign in again to cancel a booking.");
+      const outcome = cancellationOutcome(booking);
+      await asUser(req, res, "/api/v1/booking-cancellations", {
+        bookingId: id,
+        reason,
+        ...(details.trim() && { reasonDetails: details.trim() }),
+        cancelledById: me.userId,
+        initiatedBy: "STAFF",
+        cancellationFee: 0,
+        refundAmount: outcome.refund,
+        penaltyAmount: outcome.kept,
+        refundPolicy: String(booking.cancellationPolicy ?? CANCELLATION_POLICY).slice(0, 50),
+        requiresApproval: false,
+        notifyGuest: notify,
+      });
+      // The cancellation is recorded: from here on, what goes wrong is told as a warning, and the booking still reads as cancelled.
+      const warnings: string[] = [];
+      for (const stay of booking.units ?? []) {
+        if (stay.status === "CANCELLED") continue;
+        try {
+          await asUser(req, res, `/api/v1/booking-units/${stay.id}/cancel`, {}, "POST");
+        } catch {
+          warnings.push(`${stay.unitName ?? "A room"} couldn't be let go: it may still show as booked.`);
+        }
+      }
+      let emailed = false;
+      if (notify) {
+        try {
+          await asUser(req, res, `/api/v1/bookings/${id}/email`, { kind: "CANCELLATION" }, "POST");
+          emailed = true;
+        } catch {
+          warnings.push("The guest couldn't be emailed. Check the organisation's email settings, or tell them yourself.");
+        }
+      }
+      return { cancelled: true, late: outcome.late, refundDue: outcome.refund > 0, refund: money(booking.currency, outcome.refund), kept: money(booking.currency, outcome.kept), emailed, warnings };
     },
     "GET /api/bff/frontdesk/booking-options": async (req: IncomingMessage, res: ServerResponse) => {
       const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");

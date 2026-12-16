@@ -879,18 +879,53 @@ function BookingDetailsView({ booking, reload }) {
   const [problem, setProblem] = useState("");
   if (!booking) return null;
   const actions = actionsFor(booking.status);
-  const act = async (action) => {
+  // Which panel is open ("cancel" or "move"), what the person has chosen in it, and what the last action said.
+  const [panel, setPanel] = useState(null);
+  const [reason, setReason] = useState("GUEST_REQUEST");
+  const [details, setDetails] = useState("");
+  const [notify, setNotify] = useState(booking.canEmail);
+  const [moves, setMoves] = useState({});
+  const [notice, setNotice] = useState("");
+  const [warnings, setWarnings] = useState([]);
+  const run = async (work) => {
     setBusy(true);
     setProblem("");
+    setNotice("");
+    setWarnings([]);
     try {
-      await doBooking(booking.id, action);
+      await work();
       reload();
+      return true;
     } catch (e) {
       setProblem(e.message);
+      return false;
     } finally {
       setBusy(false);
     }
   };
+  const act = (action) => run(() => doBooking(booking.id, action));
+  const sendEmail = (kind) => run(async () => setNotice((kind === "REMINDER" ? "Reminder" : "Receipt") + " sent to " + (await emailBooking(booking.id, kind)).to + "."));
+  const moveRoom = (stay) =>
+    run(async () => {
+      await moveStay(stay.id, moves[stay.id]);
+      setMoves({ ...moves, [stay.id]: "" });
+      setNotice("Moved to the new room.");
+      setPanel(null);
+    });
+  const doCancel = async () => {
+    const result = await run(async () => {
+      const done = await cancelBooking({ id: booking.id, reason, details, notify });
+      setNotice(
+        "Booking cancelled. " +
+          (done.refundDue ? "A refund of " + done.refund + " is due to the guest" + (done.late ? " (" + done.kept + " is kept under the policy)" : "") + ". The refund is recorded here, not paid out." : "Nothing was paid, so nothing is refunded.") +
+          (done.emailed ? " The guest has been emailed." : ""),
+      );
+      setWarnings(done.warnings);
+    });
+    if (result) setPanel(null);
+  };
+  const upcoming = ["Awaiting confirmation", "Confirmed", "Due in"].includes(booking.status);
+  const movable = booking.stays.some((stay) => stay.moveTo.length > 0);
   const { payment } = booking;
 
   return (
@@ -909,26 +944,110 @@ function BookingDetailsView({ booking, reload }) {
               {booking.confirmationCode && <p className="text-sm text-gray-600">{"Confirmation code " + booking.confirmationCode}</p>}
             </div>
           </div>
-          {actions.length > 0 && (
+          <div className="flex items-center gap-3">
+            {(actions.length > 0 || booking.cancellation) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger disabled={busy} className="inline-flex h-9 items-center gap-1 rounded-md border border-teal-700 bg-white px-4 text-sm text-teal-700 hover:bg-teal-50 cursor-pointer disabled:opacity-50">
+                  Change Status
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 20 20">
+                    <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  {actions.map(({ action, label }) => (
+                    <DropdownMenuItem key={action} className="cursor-pointer" onClick={() => act(action)}>{label}</DropdownMenuItem>
+                  ))}
+                  {booking.cancellation && <DropdownMenuItem className="cursor-pointer text-red-600" onClick={() => { setPanel("cancel"); setNotify(booking.canEmail); }}>Cancel booking</DropdownMenuItem>}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <DropdownMenu>
-              <DropdownMenuTrigger disabled={busy} className="inline-flex h-9 items-center gap-1 rounded-md border border-teal-700 bg-white px-4 text-sm text-teal-700 hover:bg-teal-50 cursor-pointer disabled:opacity-50">
-                Change Status
+              <DropdownMenuTrigger disabled={busy} className="inline-flex h-9 items-center gap-1 rounded-md bg-teal-700 px-4 text-sm text-white hover:bg-teal-800 cursor-pointer disabled:opacity-50">
+                More Actions
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 20 20">
                   <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                {actions.map(({ action, label }) => (
-                  <DropdownMenuItem key={action} className="cursor-pointer" onClick={() => act(action)}>{label}</DropdownMenuItem>
-                ))}
+              <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuItem disabled={!movable} className="cursor-pointer" onClick={() => setPanel("move")}>Re-assign room</DropdownMenuItem>
+                <DropdownMenuItem disabled={!upcoming || !booking.canEmail} className="cursor-pointer" onClick={() => sendEmail("REMINDER")}>Send booking reminder</DropdownMenuItem>
+                <DropdownMenuItem disabled={!booking.canEmail} className="cursor-pointer" onClick={() => sendEmail("RECEIPT")}>Send receipt</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-          )}
+          </div>
         </div>
       </div>
 
       <div className="p-6">
         {problem && <p role="alert" className="mb-4 rounded-lg border border-pill-danger-line bg-pill-danger-bg px-4 py-3 text-sm text-pill-danger-fg">{problem}</p>}
+        {notice && <p role="status" className="mb-4 rounded-lg border border-pill-success-line bg-pill-success-bg px-4 py-3 text-sm text-pill-success-fg">{notice}</p>}
+        {warnings.map((w) => <p key={w} role="alert" className="mb-4 rounded-lg border border-pill-warning-line bg-pill-warning-bg px-4 py-3 text-sm text-pill-warning-fg">{w}</p>)}
+
+        {panel === "cancel" && booking.cancellation && (
+          <div className="mb-6 rounded-lg border border-red-200 bg-white p-6">
+            <h2 className="text-gray-900 mb-1">{"Cancel booking #" + booking.number}</h2>
+            <p className="text-sm text-gray-600 mb-4">
+              {booking.cancellation.policy}
+              {booking.cancellation.deadline ? ". The free cancellation period ends " + booking.cancellation.deadline + "." : "."}
+            </p>
+            <p className={"mb-4 rounded-lg px-4 py-3 text-sm " + (booking.cancellation.late ? "bg-amber-50 text-amber-900" : "bg-green-50 text-green-900")}>
+              {!booking.cancellation.hasPaid
+                ? "Nothing has been paid, so nothing is refunded."
+                : booking.cancellation.late
+                  ? "This is after the free cancellation period. Of " + booking.cancellation.paid + " paid, " + booking.cancellation.refund + " goes back to the guest and " + booking.cancellation.kept + " is kept."
+                  : "This is within the free cancellation period: all of the " + booking.cancellation.paid + " paid goes back to the guest."}
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl">
+              <div>
+                <label className="block text-sm text-gray-900 mb-1" htmlFor="cancel-reason">Reason</label>
+                <select id="cancel-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900">
+                  {CANCEL_REASONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm text-gray-900 mb-1" htmlFor="cancel-details">Notes (optional)</label>
+                <input id="cancel-details" value={details} onChange={(e) => setDetails(e.target.value)} maxLength={500} className="h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900" />
+              </div>
+            </div>
+            <label className="mt-4 flex items-center gap-2 text-sm text-gray-700">
+              <input type="checkbox" checked={notify && booking.canEmail} disabled={!booking.canEmail} onChange={(e) => setNotify(e.target.checked)} />
+              {booking.canEmail ? "Email the guest to tell them" : "The guest has no email address to tell"}
+            </label>
+            <div className="mt-6 flex gap-3">
+              <Button disabled={busy} onClick={doCancel} className="bg-red-600 hover:bg-red-700 text-white cursor-pointer">Cancel booking</Button>
+              <Button disabled={busy} variant="outline" onClick={() => setPanel(null)} className="cursor-pointer">Keep booking</Button>
+            </div>
+          </div>
+        )}
+
+        {panel === "move" && (
+          <div className="mb-6 rounded-lg border border-line bg-white p-6">
+            <h2 className="text-gray-900 mb-1">Re-assign room</h2>
+            <p className="text-sm text-gray-600 mb-4">Move a stay that has not started to a room that is free in its dates. The stay keeps its rate.</p>
+            <div className="space-y-4">
+              {booking.stays.filter((stay) => stay.moveTo.length > 0).map((stay) => (
+                <div key={stay.id} className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] items-end gap-4 max-w-3xl">
+                  <div>
+                    <p className="text-xs text-gray-500 mb-1">{stay.dates}</p>
+                    <p className="text-sm text-gray-900">{stay.room + (stay.roomType ? " (" + stay.roomType + ")" : "")}</p>
+                  </div>
+                  <div>
+                    <label className="block text-sm text-gray-900 mb-1" htmlFor={"move-" + stay.id}>Move to</label>
+                    <select id={"move-" + stay.id} value={moves[stay.id] || ""} onChange={(e) => setMoves({ ...moves, [stay.id]: e.target.value })} className="h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900">
+                      <option value="">Choose a room</option>
+                      {stay.moveTo.map((r) => <option key={r.id} value={r.id}>{r.roomType ? r.name + " (" + r.roomType + ")" : r.name}</option>)}
+                    </select>
+                  </div>
+                  <Button disabled={busy || !moves[stay.id]} onClick={() => moveRoom(stay)} className="bg-teal-700 hover:bg-teal-800 text-white cursor-pointer">Move</Button>
+                </div>
+              ))}
+            </div>
+            <div className="mt-6">
+              <Button variant="outline" onClick={() => setPanel(null)} className="cursor-pointer">Close</Button>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
           <div className="bg-white rounded-lg p-6 border border-line">
             <h2 className="text-gray-900 mb-4">Guest Details</h2>
@@ -1042,7 +1161,7 @@ edit("pages/BookingDetails.tsx", (t) => {
   const head = "export default function BookingDetails() {";
   if (!t.includes(head)) throw new Error("BookingDetails was not found");
   return (
-    `import { Pending, actionsFor, doBooking, useBookingDetail } from "../../data/frontdesk";\nimport { bookingTone } from "../lib/status-tone";\nimport { Button } from "../components/ui/button";\nimport { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";\nimport { ChevronLeft } from "lucide-react";\n` +
+    `import { CANCEL_REASONS, Pending, actionsFor, cancelBooking, doBooking, emailBooking, moveStay, useBookingDetail } from "../../data/frontdesk";\nimport { bookingTone } from "../lib/status-tone";\nimport { Button } from "../components/ui/button";\nimport { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";\nimport { ChevronLeft } from "lucide-react";\n` +
     t.slice(0, t.indexOf(head)) +
     BOOKING_PAGE
   );

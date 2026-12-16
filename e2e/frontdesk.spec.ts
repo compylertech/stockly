@@ -41,12 +41,22 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
         id, number: "12270", confirmationCode: "ABC123", status: "Confirmed", guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "+233 0244" },
         checkIn: "Mar 11, 2027", checkOut: "Mar 13, 2027", nights: 2, adults: 2, children: 0, source: "Walk-in", specialRequests: "Quiet room", internalNotes: "", cancellationPolicy: "Flexible",
         payment: { status: "Part paid", lines: [{ label: "Rooms (2 nights)", amount: "GH₵2,400.00" }, { label: "Discount (WELCOME)", amount: "-GH₵100.00" }], total: "GH₵2,300.00", paid: "GH₵1,000.00", balance: "GH₵1,300.00", owing: true },
-        stays: [{ room: "Chara II", roomType: "Studio Suites", dates: "Mar 11, 2027 - Mar 13, 2027", nights: 2, adults: 2, children: 0, rate: "GH₵1,200.00 a night", status: "Confirmed" }],
+        stays: [{ id: "00000000-0000-4000-8000-0000000000c1", room: "Chara II", roomType: "Studio Suites", dates: "Mar 11, 2027 - Mar 13, 2027", nights: 2, adults: 2, children: 0, rate: "GH₵1,200.00 a night", status: "Confirmed", moveTo: [{ id: "00000000-0000-4000-8000-000000000e01", name: "Chara I", roomType: "Studio Suites" }] }],
+        canEmail: true,
+        cancellation: { policy: "Free until 48 hours before check-in", deadline: "9 Mar 2027, 14:00", late: true, hasPaid: true, paid: "GH₵1,000.00", refund: "GH₵500.00", kept: "GH₵500.00" },
       });
     }
     if (path.startsWith("frontdesk/booking-options")) {
       const dated = new URL(route.request().url()).searchParams.get("checkOut");
       return json(200, [{ id: "k1", name: "Studio Suites", rate: 1200, currency: "GHS", maxGuests: 2, rooms: [{ id: "00000000-0000-4000-8000-000000000e01", name: "Chara I", free: !dated }, { id: "00000000-0000-4000-8000-000000000e02", name: "Chara II", free: true }] }]);
+    }
+    if (path === "frontdesk/booking-cancel") {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      return json(200, { cancelled: true, late: true, refundDue: true, refund: "GH₵500.00", kept: "GH₵500.00", emailed: true, warnings: [] });
+    }
+    if (path === "frontdesk/booking-email") {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      return json(200, { ok: true, to: "ama@example.com" });
     }
     if (path === "frontdesk/booking-new") {
       desk.sent?.push({ path, body: route.request().postDataJSON() });
@@ -429,4 +439,55 @@ test("a room's Change Status menu opens where the button is, and sets the room's
   expect((await item.boundingBox())!.y).toBeGreaterThan(0);
   await item.click();
   await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/housekeeping", body: { id: "00000000-0000-4000-8000-0000000000aa", status: "CLEAN" } });
+});
+
+test("a booking is cancelled from its page: the policy outcome is shown, the reason and notice are sent, and the refund is told", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent });
+  await tab.goto("/#/frontdesk/booking/00000000-0000-4000-8000-000000000001");
+  await tab.getByRole("button", { name: "Change Status" }).click();
+  await tab.getByRole("menuitem", { name: "Cancel booking" }).click();
+  await expect(tab.getByText("Free until 48 hours before check-in. The free cancellation period ends 9 Mar 2027, 14:00.")).toBeVisible();
+  await expect(tab.getByText("This is after the free cancellation period. Of GH₵1,000.00 paid, GH₵500.00 goes back to the guest and GH₵500.00 is kept.")).toBeVisible();
+  await expect(tab.getByLabel("Email the guest to tell them")).toBeChecked();
+  await tab.getByLabel("Reason").selectOption("EMERGENCY");
+  await tab.getByLabel("Notes (optional)").fill("Family emergency");
+  await tab.getByRole("button", { name: "Cancel booking" }).click();
+  await expect(tab.getByRole("status")).toContainText("Booking cancelled. A refund of GH₵500.00 is due to the guest (GH₵500.00 is kept under the policy). The refund is recorded here, not paid out. The guest has been emailed.");
+  expect(sent.at(-1)).toEqual({ path: "frontdesk/booking-cancel", body: { id: "00000000-0000-4000-8000-000000000001", reason: "EMERGENCY", details: "Family emergency", notify: true } });
+});
+
+test("a cancellation can be backed out of, and tells nothing to the guest if the box is cleared", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent });
+  await tab.goto("/#/frontdesk/booking/00000000-0000-4000-8000-000000000001");
+  await tab.getByRole("button", { name: "Change Status" }).click();
+  await tab.getByRole("menuitem", { name: "Cancel booking" }).click();
+  await tab.getByRole("button", { name: "Keep booking" }).click();
+  await expect(tab.getByRole("button", { name: "Cancel booking" })).toHaveCount(0);
+  expect(sent).toEqual([]);
+  await tab.getByRole("button", { name: "Change Status" }).click();
+  await tab.getByRole("menuitem", { name: "Cancel booking" }).click();
+  await tab.getByLabel("Email the guest to tell them").uncheck();
+  await tab.getByRole("button", { name: "Cancel booking" }).click();
+  await expect.poll(() => (sent.at(-1)?.body as { notify: boolean } | undefined)?.notify).toBe(false);
+});
+
+test("More Actions sends the guest a reminder or a receipt, and re-assigns a stay to a free room", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent });
+  await tab.goto("/#/frontdesk/booking/00000000-0000-4000-8000-000000000001");
+  await tab.getByRole("button", { name: "More Actions" }).click();
+  await tab.getByRole("menuitem", { name: "Send booking reminder" }).click();
+  await expect(tab.getByRole("status")).toContainText("Reminder sent to ama@example.com.");
+  expect(sent.at(-1)).toEqual({ path: "frontdesk/booking-email", body: { id: "00000000-0000-4000-8000-000000000001", kind: "REMINDER" } });
+  await tab.getByRole("button", { name: "More Actions" }).click();
+  await tab.getByRole("menuitem", { name: "Send receipt" }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/booking-email", body: { id: "00000000-0000-4000-8000-000000000001", kind: "RECEIPT" } });
+  await tab.getByRole("button", { name: "More Actions" }).click();
+  await tab.getByRole("menuitem", { name: "Re-assign room" }).click();
+  await expect(tab.getByRole("heading", { name: "Re-assign room" })).toBeVisible();
+  await tab.getByLabel("Move to").selectOption({ label: "Chara I (Studio Suites)" });
+  await tab.getByRole("button", { name: "Move", exact: true }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/booking-move", body: { stay: "00000000-0000-4000-8000-0000000000c1", unit: "00000000-0000-4000-8000-000000000e01" } });
 });

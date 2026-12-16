@@ -28,6 +28,17 @@ const UPLOAD_LIMIT = 12 * 1024 * 1024;
 const FAILURE_WINDOW_MS = 15 * 60_000;
 /** Refusals of something sent whose wording is meant for the person. */
 const CHANGE_REFUSALS = [
+  // A booking's changes at the front desk: moving a stay, cancelling, emailing the guest. Their messages are written for the person at the desk.
+  "UNIT_NOT_AVAILABLE",
+  "CANNOT_MOVE",
+  "DIFFERENT_PROPERTY",
+  "UNIT_NOT_BOOKABLE",
+  "ALREADY_CANCELLED",
+  "CANNOT_CANCEL",
+  "NO_EMAIL",
+  "NOT_UPCOMING",
+  "NOT_CANCELLED",
+  "EMAIL_FAILED",
   "INSUFFICIENT_STOCK",
   "OTHER_DEPARTMENT",
   "ACCESS_DENIED",

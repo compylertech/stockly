@@ -207,8 +207,32 @@ export interface BookingDetail {
   internalNotes: string;
   cancellationPolicy: string;
   payment: { status: string; lines: { label: string; amount: string }[]; total: string; paid: string; balance: string; owing: boolean };
-  stays: { room: string; roomType: string; dates: string; nights: number; adults: number; children: number; rate: string; status: string }[];
+  stays: { id: string; room: string; roomType: string; dates: string; nights: number; adults: number; children: number; rate: string; status: string; moveTo: { id: string; name: string; roomType: string }[] }[];
+  canEmail: boolean;
+  /** Present while the booking can still be cancelled: what cancelling now would do under the cancellation policy. */
+  cancellation?: { policy: string; deadline: string; late: boolean; hasPaid: boolean; paid: string; refund: string; kept: string };
 }
+
+/** Why a booking is cancelled, as the core API names it, in words for the desk. */
+export const CANCEL_REASONS: [string, string][] = [
+  ["GUEST_REQUEST", "The guest asked to cancel"],
+  ["EMERGENCY", "Emergency"],
+  ["HEALTH_ISSUES", "Illness"],
+  ["TRAVEL_RESTRICTIONS", "Travel restrictions"],
+  ["WEATHER", "Weather"],
+  ["PAYMENT_FAILURE", "Payment not received"],
+  ["DOUBLE_BOOKING", "Double booking"],
+  ["PROPERTY_UNAVAILABLE", "The room can't be used"],
+  ["HOST_CANCELLATION", "The hotel cancelled"],
+  ["POLICY_VIOLATION", "Breach of the hotel's rules"],
+  ["FRAUD", "Fraudulent booking"],
+  ["OTHER", "Another reason"],
+];
+
+export const moveStay = (stay: string, unit: string) => call<{ ok: true }>("POST", "booking-move", { stay, unit });
+export const emailBooking = (id: string, kind: "REMINDER" | "RECEIPT") => call<{ ok: true; to: string }>("POST", "booking-email", { id, kind });
+export const cancelBooking = (input: { id: string; reason: string; details: string; notify: boolean }) =>
+  call<{ cancelled: true; late: boolean; refundDue: boolean; refund: string; kept: string; emailed: boolean; warnings: string[] }>("POST", "booking-cancel", input);
 
 /** One booking, with what its page shows; `data` holds it as the only row. */
 export const useBookingDetail = (id: string | undefined) => useList<BookingDetail>(id ? `booking-detail?id=${encodeURIComponent(id)}` : null, true);
