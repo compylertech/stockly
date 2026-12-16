@@ -594,6 +594,49 @@ export function guestDetail(id: string, bookings: Json[], propertyUnits: Json[],
   };
 }
 
+export interface FrontdeskRoomType {
+  id: string;
+  name: string;
+  rate: string;
+  maxGuests: number;
+  bed: string;
+}
+
+/** The property's room types, including any with no rooms yet: what a new room can be. */
+export function roomTypes(units: Json[]): FrontdeskRoomType[] {
+  return units
+    .filter((u) => u.unitType === "ROOM_TYPE" && u.active !== false)
+    .map((k) => {
+      const [bed] = Object.entries((k.bedConfiguration ?? {}) as Record<string, number>);
+      return { id: String(k.id), name: String(k.name ?? k.code), rate: `${money(k.currency, Number(k.basePrice ?? 0))} a night`, maxGuests: Number(k.maxGuests ?? 0), bed: bed ? `${bed[1] > 1 ? `${bed[1]} x ` : ""}${bed[0]}` : "" };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+/** A new room of a type, as the core API files it: the type's rate, guests and bed, and a code made from its name that no other unit has. */
+export function newRoom(propertyId: string, kind: Json, units: Json[], name: string, floor: number | undefined, status: "AVAILABLE" | "MAINTENANCE"): Json {
+  const like = units.find((u) => String(u.parentUnitId) === String(kind.id));
+  const taken = new Set(units.map((u) => String(u.code).toUpperCase()));
+  const stem = name.toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 45) || "ROOM";
+  let code = stem;
+  for (let n = 2; taken.has(code); n++) code = `${stem}-${n}`;
+  return {
+    propertyId,
+    parentUnitId: String(kind.id),
+    code,
+    name,
+    unitType: like?.unitType ?? "ROOM",
+    status,
+    ...(floor !== undefined && { floorNumber: floor }),
+    basePrice: kind.basePrice,
+    currency: kind.currency,
+    maxGuests: kind.maxGuests,
+    bedConfiguration: kind.bedConfiguration,
+    ...(like?.bedrooms != null && { bedrooms: like.bedrooms }),
+    ...(like?.bathrooms != null && { bathrooms: like.bathrooms }),
+  };
+}
+
 export function bookingRows(bookings: Json[], today = day(new Date()), propertyUnits: Json[] = []): FrontdeskBooking[] {
   const byId = new Map(propertyUnits.map((u) => [String(u.id), u]));
   const typeName = (unitId: unknown) => {
@@ -888,6 +931,31 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       // The account adds an address; a desk that may not read accounts still gets the rest.
       const [units, account] = await Promise.all([asUser(req, res, `/api/v1/property-units/by-property/${propertyId}`), asUser(req, res, `/api/v1/users/${id}`).catch(() => undefined)]);
       return guestDetail(id, theirs, units ?? [], account);
+    },
+    "GET /api/bff/frontdesk/room-types": async (req: IncomingMessage, res: ServerResponse) => roomTypes((await asUser(req, res, `/api/v1/property-units/by-property/${await property(req, res)}`)) ?? []),
+    /** Adds a room of one of the property's room types. */
+    "POST /api/bff/frontdesk/room-new": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const { property: asked, kind, name, floor, status = "AVAILABLE", housekeeping = "CLEAN" } = (await body(req)) ?? {};
+      const title = typeof name === "string" ? name.trim().replace(/\s+/g, " ") : "";
+      if (typeof asked !== "string" || !UUID.test(asked) || typeof kind !== "string" || !UUID.test(kind) || !title || title.length > 150) throw bad();
+      if (floor !== undefined && (!Number.isInteger(floor) || floor < -5 || floor > 200)) throw bad();
+      if (!["AVAILABLE", "MAINTENANCE"].includes(status) || !HOUSEKEEPING.has(housekeeping)) throw bad();
+      const units: Json[] = (await asUser(req, res, `/api/v1/property-units/by-property/${asked}`)) ?? [];
+      const type = units.find((u) => String(u.id) === kind && u.unitType === "ROOM_TYPE");
+      if (!type) throw refuse(404, "NOT_FOUND", "That room type doesn't exist.");
+      if (units.some((u) => u.unitType !== "ROOM_TYPE" && String(u.name).toLowerCase() === title.toLowerCase())) throw refuse(409, "ROOM_EXISTS", `There is already a room called ${title}.`);
+      const made = await asUser(req, res, "/api/v1/property-units", newRoom(asked, type, units, title, floor, status));
+      // The room exists from here on: a housekeeping state that can't be set is a warning, not a failure that invites adding it twice.
+      let warning = "";
+      if (housekeeping !== "CLEAN") {
+        try {
+          await asUser(req, res, `/api/v1/property-units/${made.id}/housekeeping?status=${housekeeping}`, {}, "PATCH");
+        } catch {
+          warning = "The room was added, but its housekeeping status couldn't be set.";
+        }
+      }
+      return { id: String(made.id), ...(warning && { warning }) };
     },
     "GET /api/bff/frontdesk/bookings": async (req: IncomingMessage, res: ServerResponse) => {
       const propertyId = await property(req, res);

@@ -173,6 +173,19 @@ function useForProperty<T>(path: string): Live<T> {
   return useList<T>(ready ? `${path}${current ? `${path.includes("?") ? "&" : "?"}property=${current.id}` : ""}` : null);
 }
 
+export interface RoomTypeOption {
+  id: string;
+  name: string;
+  rate: string;
+  maxGuests: number;
+  bed: string;
+}
+
+/** The property's room types, for adding a room. */
+export const useRoomTypes = () => useForProperty<RoomTypeOption>("room-types");
+export const createRoom = (input: { property: string; kind: string; name: string; floor?: number; status: "AVAILABLE" | "MAINTENANCE"; housekeeping: "CLEAN" | "CLEANING" | "INSPECTED" }) =>
+  call<{ id: string; warning?: string }>("POST", "room-new", input);
+
 export interface GuestPage {
   id: string;
   name: string;

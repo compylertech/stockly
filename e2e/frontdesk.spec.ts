@@ -636,7 +636,7 @@ test("staff are not offered the screens that still show sample figures, and land
   await expect(menu).toHaveText(["Bookings", "Guests", "Room Status and Availability"]);
   await tab.goto("/#/frontdesk/room-status");
   await expect(tab.getByRole("heading", { name: "Room Status and Availability" }).first()).toBeVisible();
-  await expect(tab.getByRole("button", { name: "Add New Room" })).toHaveCount(0);
+  await expect(tab.getByRole("button", { name: "Add New Room" })).toBeVisible();
 });
 
 test("a guest opens from the list with their own details, stay, payment and bookings", async ({ page: tab }) => {
@@ -660,4 +660,30 @@ test("a guest opens from the list with their own details, stay, payment and book
   await expect(tab.getByRole("region", { name: "Payment summary" })).toContainText("GH₵2,400.00");
   await tab.getByRole("region", { name: "Bookings" }).getByRole("cell", { name: "12270" }).click();
   await expect(tab).toHaveURL(/#\/frontdesk\/booking\/00000000-0000-4000-8000-000000000001$/);
+});
+
+test("Add New Room offers the property's room types and creates the room, opening its page", async ({ page: tab }) => {
+  const sent: unknown[] = [];
+  await serve(tab, ME, { asStaff: true });
+  await tab.route("**/frontdesk/room-types**", (route) => route.fulfill({ json: [{ id: "00000000-0000-4000-8000-00000000000a", name: "Studio Suites", rate: "GH₵1,200.00 a night", maxGuests: 2, bed: "Twin-size" }] }));
+  let refused = true;
+  await tab.route("**/frontdesk/room-new", (route) => {
+    sent.push(route.request().postDataJSON());
+    if (refused) return (refused = false), route.fulfill({ status: 409, json: { code: "ROOM_EXISTS", message: "There is already a room called Chara III." } });
+    return route.fulfill({ json: { id: "00000000-0000-4000-8000-0000000000aa" } });
+  });
+  await tab.goto("/#/frontdesk/room-status");
+  await tab.getByRole("button", { name: "Add New Room" }).click();
+  await tab.getByRole("button", { name: "Add room" }).click();
+  await expect(tab.getByRole("alert")).toContainText("Enter the room's name and choose its type.");
+  expect(sent).toEqual([]);
+  await tab.getByLabel("Room name or number").fill("Chara III");
+  await tab.getByLabel("Room type").selectOption({ label: "Studio Suites" });
+  await expect(tab.getByText("GH₵1,200.00 a night · sleeps 2 · Twin-size bed.")).toBeVisible();
+  await tab.getByLabel("Floor").fill("1");
+  await tab.getByRole("button", { name: "Add room" }).click();
+  await expect(tab.getByRole("alert")).toContainText("There is already a room called Chara III.");
+  await tab.getByRole("button", { name: "Add room" }).click();
+  await expect(tab).toHaveURL(/#\/frontdesk\/room\/00000000-0000-4000-8000-0000000000aa$/);
+  expect(sent.at(-1)).toEqual({ property: "p1", kind: "00000000-0000-4000-8000-00000000000a", name: "Chara III", floor: 1, status: "AVAILABLE", housekeeping: "CLEAN" });
 });

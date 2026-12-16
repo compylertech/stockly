@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
+import { newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
 const unit = (over: object = {}) => ({ id: "u1", name: "Suite 101", code: "101", unitType: "ROOM", floorNumber: 1, status: "AVAILABLE", active: true, ...over });
 const booking = (over: object = {}) => ({ id: "b1", bookingNumber: "12270", guestName: "John Smith", checkInDate: "2025-06-10", checkOutDate: "2025-06-12", currency: "GHS", totalAmount: 1234.5, source: "WEBSITE", status: "CONFIRMED", units: [{ unitId: "u1", unitName: "Luxury suite", unitCode: "101" }], ...over });
@@ -557,4 +557,29 @@ test("only someone with a booking at the property is looked up as its guest", as
   expect(none.calls.some((c) => c.path.startsWith("/api/v1/users/"))).toBe(false);
   const bad = desk({});
   await expect(bad.routes["GET /api/bff/frontdesk/guest-detail"]({ url: "/api/bff/frontdesk/guest-detail?id=12270" } as never, {} as never)).rejects.toMatchObject({ status: 400 });
+});
+
+const HOTEL_TYPE = "00000000-0000-4000-8000-00000000000a";
+const HOTEL = [
+  { id: HOTEL_TYPE, unitType: "ROOM_TYPE", name: "Studio Suites", code: "STUDIO", basePrice: 1200, currency: "GHS", maxGuests: 2, bedConfiguration: { "Twin-size": 1 } },
+  { id: "r1", parentUnitId: HOTEL_TYPE, unitType: "STUDIO", name: "Chara I", code: "CHARA-I", bedrooms: 1, bathrooms: 1 },
+];
+
+test("a new room takes its type's rate, guests and bed, is the same kind of unit as the others, and gets a code of its own", () => {
+  expect(roomTypes(HOTEL)).toEqual([{ id: HOTEL_TYPE, name: "Studio Suites", rate: "GH₵1,200.00 a night", maxGuests: 2, bed: "Twin-size" }]);
+  expect(newRoom("p1", HOTEL[0], HOTEL, "Chara III", 2, "AVAILABLE")).toEqual({ propertyId: "p1", parentUnitId: HOTEL_TYPE, code: "CHARA-III", name: "Chara III", unitType: "STUDIO", status: "AVAILABLE", floorNumber: 2, basePrice: 1200, currency: "GHS", maxGuests: 2, bedConfiguration: { "Twin-size": 1 }, bedrooms: 1, bathrooms: 1 });
+  expect(newRoom("p1", HOTEL[0], HOTEL, "Chara  I!", undefined, "AVAILABLE").code).toBe("CHARA-I-2");
+});
+
+test("adding a room files it once under a type of the property, and refuses a name already taken or a type that isn't one", async () => {
+  const P = ID;
+  const said = { property: P, kind: HOTEL_TYPE, name: " Chara III ", housekeeping: "INSPECTED" };
+  const ok = desk({ [`/api/v1/property-units/by-property/${P}`]: HOTEL, "/api/v1/property-units": { id: "new1" } }, said);
+  expect(await at(ok.routes, "POST /api/bff/frontdesk/room-new")).toEqual({ id: "new1" });
+  expect(ok.calls.map((c) => c.path)).toEqual([`/api/v1/property-units/by-property/${P}`, "/api/v1/property-units", "/api/v1/property-units/new1/housekeeping?status=INSPECTED"]);
+  for (const [change, status] of [[{ name: "chara i" }, 409], [{ kind: "00000000-0000-4000-8000-00000000000b" }, 404], [{ name: " " }, 400], [{ floor: 1.5 }, 400], [{ status: "GONE" }, 400]] as const) {
+    const no = desk({ [`/api/v1/property-units/by-property/${P}`]: HOTEL }, { ...said, ...change });
+    await expect(at(no.routes, "POST /api/bff/frontdesk/room-new")).rejects.toMatchObject({ status });
+    expect(no.calls.some((c) => c.send !== undefined)).toBe(false);
+  }
 });
