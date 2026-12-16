@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { useState, useEffect } from 'react';
+import { createBooking, useBookingOptions, useProperty } from "../../data/frontdesk";
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from '../../compat/router';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -9,616 +10,301 @@ import { Checkbox } from '../components/ui/checkbox';
 import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group';
 import { Calendar, Plus, X } from 'lucide-react';
 
+const todayIso = () => new Date().toISOString().slice(0, 10);
+const addDays = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+const nightsOf = (from, to) => Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86400000);
+const money = (currency, amount) => (currency || "GHS") + " " + amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const SELECT = "h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900 disabled:opacity-60";
+const NO_ROOM = { key: 0, kind: "", unitId: "", adults: "1" };
+
 export default function AddNewBooking() {
   const navigate = useNavigate();
-  const [checkInDate, setCheckInDate] = useState('');
-  const [checkOutDate, setCheckOutDate] = useState('');
-  const [duration, setDuration] = useState(0);
-  const [rooms, setRooms] = useState([{ id: 1, roomType: '', roomNumber: '', numberOfGuests: '' }]);
-  const [extraGuest, setExtraGuest] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [countryCode, setCountryCode] = useState('+233');
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [address, setAddress] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('Pay Now');
-  const [method, setMethod] = useState('');
-  const [accountNumber, setAccountNumber] = useState('');
-  const [bank, setBank] = useState('');
-  const [branch, setBranch] = useState('');
-  const [mobileNumber, setMobileNumber] = useState('');
-  const [network, setNetwork] = useState('');
-  const [couponCode, setCouponCode] = useState('');
+  const { current } = useProperty();
+  const [checkInDate, setCheckInDate] = useState("");
+  const [checkOutDate, setCheckOutDate] = useState("");
+  const [rooms, setRooms] = useState([{ ...NO_ROOM, key: 1 }]);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [email, setEmail] = useState("");
+  const [countryCode, setCountryCode] = useState("+233");
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [requests, setRequests] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [made, setMade] = useState(null);
 
-  const [extras, setExtras] = useState({
-    breakfast: false,
-    hotTub: false,
-    bar: false,
-    selfServiceKitchen: false,
-    patio: false,
-    restaurant: false,
-    dryer: false,
-    gym: false,
-  });
+  const nights = checkInDate && checkOutDate && checkOutDate > checkInDate ? nightsOf(checkInDate, checkOutDate) : 0;
+  // The rooms offered are the property's, and which of them are free once the dates are known.
+  const options = useBookingOptions(nights > 0 ? checkInDate : "", nights > 0 ? checkOutDate : "");
+  const kinds = options.data;
+  const kindOf = (id) => kinds.find((k) => k.id === id);
+  const roomOf = (row) => kindOf(row.kind)?.rooms.find((r) => r.id === row.unitId);
 
-  // Auto-calculate duration when dates change
-  const handleCheckInChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newCheckIn = e.target.value;
-    setCheckInDate(newCheckIn);
-    
-    if (newCheckIn && checkOutDate) {
-      // Both check-in and check-out are set, calculate duration
-      const diff = calculateDuration(newCheckIn, checkOutDate);
-      setDuration(diff);
-    } else if (newCheckIn && duration > 0) {
-      // Check-in and duration are set, calculate check-out
-      const checkIn = new Date(newCheckIn);
-      const checkOut = new Date(checkIn);
-      checkOut.setDate(checkOut.getDate() + duration);
-      setCheckOutDate(checkOut.toISOString().split('T')[0]);
+  const setCheckIn = (value) => {
+    setCheckInDate(value);
+    if (checkOutDate && value && checkOutDate <= value) setCheckOutDate("");
+  };
+  const setDuration = (value) => {
+    const n = parseInt(value, 10);
+    if (checkInDate && n > 0) setCheckOutDate(addDays(checkInDate, n));
+  };
+  const change = (key, field, value) => setRooms((all) => all.map((r) => (r.key === key ? { ...r, [field]: value, ...(field === "kind" && { unitId: "" }) } : r)));
+  const addRoom = () => setRooms((all) => [...all, { ...NO_ROOM, key: Math.max(...all.map((r) => r.key)) + 1 }]);
+  const removeRoom = (key) => setRooms((all) => (all.length > 1 ? all.filter((r) => r.key !== key) : all));
+
+  const reset = () => {
+    setCheckInDate("");
+    setCheckOutDate("");
+    setRooms([{ ...NO_ROOM, key: 1 }]);
+    setFirstName("");
+    setLastName("");
+    setEmail("");
+    setCountryCode("+233");
+    setPhoneNumber("");
+    setRequests("");
+    setProblem("");
+    setMade(null);
+  };
+
+  const subtotal = rooms.reduce((sum, r) => sum + (kindOf(r.kind) && r.unitId ? kindOf(r.kind).rate * nights : 0), 0);
+  const currency = (kinds.find((k) => k.currency) || {}).currency;
+  const guests = rooms.reduce((sum, r) => sum + (parseInt(r.adults, 10) || 0), 0);
+
+  const mistake = () => {
+    if (!checkInDate || !checkOutDate) return "Choose the check-in and check-out dates.";
+    if (checkInDate < todayIso()) return "The check-in date can't be in the past.";
+    if (nights < 1) return "Check-out must be after check-in.";
+    if (nights > 60) return "A stay can be up to 60 nights.";
+    for (const r of rooms) {
+      if (!r.unitId) return "Choose a room for each row.";
+      const adults = parseInt(r.adults, 10);
+      const sleeps = kindOf(r.kind) ? kindOf(r.kind).maxGuests : 0;
+      if (!(adults >= 1)) return "Each room needs at least one guest.";
+      if (sleeps > 0 && adults > sleeps) return roomOf(r).name + " sleeps " + sleeps + ".";
+      if (roomOf(r) && !roomOf(r).free) return roomOf(r).name + " is already booked in those dates.";
+    }
+    if (!firstName.trim() || !lastName.trim()) return "Enter the guest's first and last name.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Enter the guest's email address.";
+    return "";
+  };
+
+  const save = async () => {
+    const message = mistake();
+    setProblem(message);
+    if (message) return;
+    setBusy(true);
+    try {
+      const phone = phoneNumber.trim() ? (countryCode + " " + phoneNumber.trim()).slice(0, 20) : "";
+      setMade(
+        await createBooking({
+          property: current ? current.id : undefined,
+          checkIn: checkInDate,
+          checkOut: checkOutDate,
+          rooms: rooms.map((r) => ({ unitId: r.unitId, adults: parseInt(r.adults, 10) })),
+          guest: { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), phone },
+          specialRequests: requests,
+        }),
+      );
+    } catch (e) {
+      setProblem(e.message);
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleCheckOutChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newCheckOut = e.target.value;
-    setCheckOutDate(newCheckOut);
-    
-    if (checkInDate && newCheckOut) {
-      // Both check-in and check-out are set, calculate duration
-      const diff = calculateDuration(checkInDate, newCheckOut);
-      setDuration(diff);
-    } else if (newCheckOut && duration > 0) {
-      // Check-out and duration are set, calculate check-in
-      const checkOut = new Date(newCheckOut);
-      const checkIn = new Date(checkOut);
-      checkIn.setDate(checkIn.getDate() - duration);
-      setCheckInDate(checkIn.toISOString().split('T')[0]);
-    }
-  };
-
-  const handleDurationChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newDuration = parseInt(e.target.value) || 0;
-    setDuration(newDuration);
-    
-    if (checkInDate && newDuration > 0) {
-      // Check-in and duration are set, calculate check-out
-      const checkIn = new Date(checkInDate);
-      const checkOut = new Date(checkIn);
-      checkOut.setDate(checkOut.getDate() + newDuration);
-      setCheckOutDate(checkOut.toISOString().split('T')[0]);
-    } else if (checkOutDate && newDuration > 0) {
-      // Check-out and duration are set, calculate check-in
-      const checkOut = new Date(checkOutDate);
-      const checkIn = new Date(checkOut);
-      checkIn.setDate(checkIn.getDate() - newDuration);
-      setCheckInDate(checkIn.toISOString().split('T')[0]);
-    }
-  };
-
-  const calculateDuration = (checkIn: string, checkOut: string): number => {
-    const start = new Date(checkIn);
-    const end = new Date(checkOut);
-    const diffTime = Math.abs(end.getTime() - start.getTime());
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    return diffDays;
-  };
-
-  const addRoom = () => {
-    setRooms([...rooms, { id: rooms.length + 1, roomType: '', roomNumber: '', numberOfGuests: '' }]);
-  };
-
-  const removeRoom = (id: number) => {
-    if (rooms.length > 1) {
-      setRooms(rooms.filter(room => room.id !== id));
-    }
-  };
-
-  const updateRoom = (id: number, field: string, value: string) => {
-    setRooms(rooms.map(room => 
-      room.id === id ? { ...room, [field]: value } : room
-    ));
-  };
-
-  const handleExtrasChange = (extraName: string, checked: boolean) => {
-    setExtras({ ...extras, [extraName]: checked });
-  };
-
-  const handleReset = () => {
-    setCheckInDate('');
-    setCheckOutDate('');
-    setDuration(0);
-    setRooms([{ id: 1, roomType: '', roomNumber: '', numberOfGuests: '' }]);
-    setExtraGuest('');
-    setFullName('');
-    setEmail('');
-    setPhoneNumber('');
-    setAddress('');
-    setPaymentMethod('Pay Now');
-    setMethod('');
-    setAccountNumber('');
-    setBank('');
-    setBranch('');
-    setMobileNumber('');
-    setNetwork('');
-    setCouponCode('');
-    setExtras({
-      breakfast: false,
-      hotTub: false,
-      bar: false,
-      selfServiceKitchen: false,
-      patio: false,
-      restaurant: false,
-      dryer: false,
-      gym: false,
-    });
-  };
-
-  const handleSave = () => {
-    // Handle save logic here
-    console.log('Saving booking...');
-    // You can add your save logic here
-  };
-
-  // Listen for events from the page header buttons
+  // The header's Save and Reset buttons tell the page by an event; the latest handlers are used.
+  const latest = useRef({ save, reset });
+  latest.current = { save, reset };
   useEffect(() => {
-    const handleResetEvent = () => handleReset();
-    const handleSaveEvent = () => handleSave();
-
-    window.addEventListener('reset-booking-form', handleResetEvent);
-    window.addEventListener('save-booking-form', handleSaveEvent);
-
+    const onSave = () => latest.current.save();
+    const onReset = () => latest.current.reset();
+    window.addEventListener("save-booking-form", onSave);
+    window.addEventListener("reset-booking-form", onReset);
     return () => {
-      window.removeEventListener('reset-booking-form', handleResetEvent);
-      window.removeEventListener('save-booking-form', handleSaveEvent);
+      window.removeEventListener("save-booking-form", onSave);
+      window.removeEventListener("reset-booking-form", onReset);
     };
   }, []);
 
+  if (made)
+    return (
+      <div className="p-6">
+        <div role="status" className="max-w-xl rounded-lg border border-gray-200 bg-white p-8">
+          <h3 className="text-gray-900 mb-2">Booking made</h3>
+          <p className="text-sm text-gray-600">
+            {"Booking " + made.number + " is confirmed for " + made.guest + "."}
+            {made.newGuest ? " They have been added as a guest; nothing was sent to them." : ""}
+          </p>
+          <div className="mt-6 flex gap-3">
+            <Button className="bg-teal-700 hover:bg-teal-800 text-white cursor-pointer" onClick={() => navigate("/bookings")}>View bookings</Button>
+            <Button variant="outline" className="cursor-pointer" onClick={reset}>Add another booking</Button>
+          </div>
+        </div>
+      </div>
+    );
+
   return (
     <div className="p-6">
+      {problem && <p role="alert" className="mb-4 rounded-lg border border-pill-danger-line bg-pill-danger-bg px-4 py-3 text-sm text-pill-danger-fg">{problem}</p>}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Form */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Check-in/Duration/Check-out */}
           <div className="bg-white rounded-lg p-6 border border-gray-200">
             <div className="grid grid-cols-3 gap-4">
               <div>
-                <Label className="text-gray-700 text-sm mb-2 block">Check in</Label>
-                <div className="relative">
-                  <Input
-                    type="date"
-                    value={checkInDate}
-                    onChange={handleCheckInChange}
-                    className="cursor-pointer border border-gray-300"
-                    placeholder="DD / MM / YYYY"
-                  />
-                  <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-                </div>
+                <Label htmlFor="check-in" className="text-gray-700 text-sm mb-2 block">Check in</Label>
+                <Input id="check-in" type="date" min={todayIso()} value={checkInDate} onChange={(e) => setCheckIn(e.target.value)} className="cursor-pointer border border-gray-300" />
               </div>
               <div>
-                <Label className="text-gray-700 text-sm mb-2 block">Check out</Label>
-                <div className="relative">
-                  <Input
-                    type="date"
-                    value={checkOutDate}
-                    onChange={handleCheckOutChange}
-                    className="cursor-pointer border border-gray-300"
-                    placeholder="DD / MM / YYYY"
-                  />
-                  <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-                </div>
+                <Label htmlFor="check-out" className="text-gray-700 text-sm mb-2 block">Check out</Label>
+                <Input id="check-out" type="date" min={checkInDate ? addDays(checkInDate, 1) : todayIso()} value={checkOutDate} onChange={(e) => setCheckOutDate(e.target.value)} className="cursor-pointer border border-gray-300" />
               </div>
               <div>
-                <Label className="text-gray-700 text-sm mb-2 block">Duration (days)</Label>
-                <Input
-                  type="number"
-                  value={duration > 0 ? duration : ''}
-                  onChange={handleDurationChange}
-                  className="border border-gray-300"
-                  placeholder="0"
-                  min="1"
-                />
+                <Label htmlFor="duration" className="text-gray-700 text-sm mb-2 block">Duration (nights)</Label>
+                <Input id="duration" type="number" min="1" max="60" value={nights > 0 ? nights : ""} onChange={(e) => setDuration(e.target.value)} placeholder="0" className="border border-gray-300" />
               </div>
             </div>
           </div>
 
-          {/* Rooms */}
           <div className="bg-white rounded-lg p-6 border border-gray-200">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-gray-900">Rooms</h3>
-              <Button 
-                onClick={addRoom}
-                className="cursor-pointer bg-[#E5F0EE] hover:bg-[#D0E5E1] text-brand border-0"
-                size="sm"
-              >
+              <Button onClick={addRoom} className="cursor-pointer bg-[#E5F0EE] hover:bg-[#D0E5E1] text-brand border-0" size="sm">
                 <Plus className="w-4 h-4 mr-2" />
                 Add another room
               </Button>
             </div>
+            {nights === 0 && <p className="mb-4 text-sm text-gray-500">Choose the dates first, to see which rooms are free.</p>}
+            {options.error && kinds.length === 0 && <p role="alert" className="mb-4 text-sm text-pill-danger-fg">{options.error}</p>}
             <div className="space-y-4">
-              {rooms.map((room, index) => (
-                <div key={room.id} className="grid grid-cols-4 gap-4 items-end">
-                  <div>
-                    <Label className="text-gray-700 text-sm mb-2 block">Room Type</Label>
-                    <Select value={room.roomType} onValueChange={(value) => updateRoom(room.id, 'roomType', value)}>
-                      <SelectTrigger className="border border-gray-300">
-                        <SelectValue placeholder="Select room type" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="single">Single</SelectItem>
-                        <SelectItem value="double">Double</SelectItem>
-                        <SelectItem value="suite">Suite</SelectItem>
-                        <SelectItem value="deluxe">Deluxe</SelectItem>
-                      </SelectContent>
-                    </Select>
+              {rooms.map((row) => {
+                const kind = kindOf(row.kind);
+                const taken = rooms.filter((r) => r.key !== row.key).map((r) => r.unitId);
+                return (
+                  <div key={row.key} className="grid grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto] gap-4 items-end">
+                    <div>
+                      <Label htmlFor={"kind-" + row.key} className="text-gray-700 text-sm mb-2 block">Room Type</Label>
+                      <select id={"kind-" + row.key} value={row.kind} onChange={(e) => change(row.key, "kind", e.target.value)} className={SELECT}>
+                        <option value="">Select room type</option>
+                        {kinds.map((k) => <option key={k.id} value={k.id}>{k.rate ? k.name + " (" + money(k.currency, k.rate) + ")" : k.name}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <Label htmlFor={"room-" + row.key} className="text-gray-700 text-sm mb-2 block">Room</Label>
+                      <select id={"room-" + row.key} value={row.unitId} onChange={(e) => change(row.key, "unitId", e.target.value)} disabled={!kind} className={SELECT}>
+                        <option value="">Select room</option>
+                        {kind && kind.rooms.map((r) => (
+                          <option key={r.id} value={r.id} disabled={!r.free || taken.includes(r.id)}>{r.free ? r.name : r.name + " (booked)"}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <Label htmlFor={"adults-" + row.key} className="text-gray-700 text-sm mb-2 block">Number of Guests</Label>
+                      <Input id={"adults-" + row.key} type="number" min="1" max={kind && kind.maxGuests ? kind.maxGuests : 20} value={row.adults} onChange={(e) => change(row.key, "adults", e.target.value)} className="border border-gray-300" />
+                    </div>
+                    <div>
+                      {rooms.length > 1 && (
+                        <Button onClick={() => removeRoom(row.key)} variant="ghost" size="sm" className="cursor-pointer text-red-500 hover:text-red-700 hover:bg-red-50">
+                          <X className="w-4 h-4 mr-2" />
+                          Remove
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <Label className="text-gray-700 text-sm mb-2 block">Room Number</Label>
-                    <Select value={room.roomNumber} onValueChange={(value) => updateRoom(room.id, 'roomNumber', value)}>
-                      <SelectTrigger className="border border-gray-300">
-                        <SelectValue placeholder="Select room" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="101">101</SelectItem>
-                        <SelectItem value="102">102</SelectItem>
-                        <SelectItem value="201">201</SelectItem>
-                        <SelectItem value="202">202</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <Label className="text-gray-700 text-sm mb-2 block">Number of Guests</Label>
-                    <Input
-                      type="number"
-                      value={room.numberOfGuests}
-                      onChange={(e) => updateRoom(room.id, 'numberOfGuests', e.target.value)}
-                      className="border border-gray-300"
-                      placeholder="Enter number"
-                      min="1"
-                    />
-                  </div>
-                  <div>
-                    {rooms.length > 1 && (
-                      <Button
-                        onClick={() => removeRoom(room.id)}
-                        variant="ghost"
-                        size="sm"
-                        className="cursor-pointer text-red-500 hover:text-red-700 hover:bg-red-50"
-                      >
-                        <X className="w-4 h-4 mr-2" />
-                        Remove
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-4">
-              <Label className="text-gray-700 text-sm mb-2 block">Extra Guest</Label>
-              <Input
-                type="number"
-                value={extraGuest}
-                onChange={(e) => setExtraGuest(e.target.value)}
-                className="border border-gray-300"
-                placeholder="Enter number of extra guests"
-                min="0"
-              />
+                );
+              })}
             </div>
           </div>
 
-          {/* Guest Information */}
           <div className="bg-white rounded-lg p-6 border border-gray-200">
             <h3 className="text-gray-900 mb-4">Guest Information</h3>
             <div className="space-y-4">
-              <div>
-                <Label className="text-gray-700 text-sm mb-2 block">Full Name</Label>
-                <Input
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="border border-gray-300"
-                  placeholder="Enter full name"
-                />
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="first-name" className="text-gray-700 text-sm mb-2 block">First name</Label>
+                  <Input id="first-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={100} placeholder="Enter first name" className="border border-gray-300" />
+                </div>
+                <div>
+                  <Label htmlFor="last-name" className="text-gray-700 text-sm mb-2 block">Last name</Label>
+                  <Input id="last-name" value={lastName} onChange={(e) => setLastName(e.target.value)} maxLength={100} placeholder="Enter last name" className="border border-gray-300" />
+                </div>
               </div>
-              <div>
-                <Label className="text-gray-700 text-sm mb-2 block">Email</Label>
-                <Input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="border border-gray-300"
-                  placeholder="Enter email address"
-                />
-              </div>
-              <div>
-                <Label className="text-gray-700 text-sm mb-2 block">Phone Number</Label>
-                <div className="grid grid-cols-4 gap-2">
-                  <Select value={countryCode} onValueChange={setCountryCode}>
-                    <SelectTrigger className="border border-gray-300">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="+233">+233</SelectItem>
-                      <SelectItem value="+1">+1</SelectItem>
-                      <SelectItem value="+44">+44</SelectItem>
-                      <SelectItem value="+234">+234</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <div className="col-span-3">
-                    <Input
-                      type="tel"
-                      value={phoneNumber}
-                      onChange={(e) => setPhoneNumber(e.target.value)}
-                      className="border border-gray-300"
-                      placeholder="Enter phone number"
-                    />
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="guest-email" className="text-gray-700 text-sm mb-2 block">Email</Label>
+                  <Input id="guest-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={255} placeholder="Enter email address" className="border border-gray-300" />
+                </div>
+                <div>
+                  <Label htmlFor="guest-phone" className="text-gray-700 text-sm mb-2 block">Phone number</Label>
+                  <div className="flex gap-2">
+                    <select aria-label="Country code" value={countryCode} onChange={(e) => setCountryCode(e.target.value)} className={SELECT + " w-24"}>
+                      <option value="+233">+233</option>
+                      <option value="+1">+1</option>
+                      <option value="+44">+44</option>
+                      <option value="+234">+234</option>
+                    </select>
+                    <Input id="guest-phone" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} maxLength={14} placeholder="Enter phone number" className="border border-gray-300" />
                   </div>
                 </div>
               </div>
               <div>
-                <Label className="text-gray-700 text-sm mb-2 block">Address</Label>
-                <Input
-                  type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  className="border border-gray-300"
-                  placeholder="Enter address"
-                />
+                <Label htmlFor="requests" className="text-gray-700 text-sm mb-2 block">Special requests</Label>
+                <textarea id="requests" rows={3} value={requests} onChange={(e) => setRequests(e.target.value)} maxLength={1000} placeholder="Anything the guest has asked for" className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900" />
               </div>
             </div>
-          </div>
-
-          {/* Extras */}
-          <div className="bg-white rounded-lg p-6 border border-gray-200">
-            <h3 className="text-gray-900 mb-4">Extras</h3>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="breakfast"
-                  checked={extras.breakfast}
-                  onCheckedChange={(checked) => handleExtrasChange('breakfast', checked as boolean)}
-                />
-                <Label htmlFor="breakfast" className="cursor-pointer">Breakfast</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="hotTub"
-                  checked={extras.hotTub}
-                  onCheckedChange={(checked) => handleExtrasChange('hotTub', checked as boolean)}
-                />
-                <Label htmlFor="hotTub" className="cursor-pointer">Hot Tub</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="bar"
-                  checked={extras.bar}
-                  onCheckedChange={(checked) => handleExtrasChange('bar', checked as boolean)}
-                />
-                <Label htmlFor="bar" className="cursor-pointer">Bar</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="selfServiceKitchen"
-                  checked={extras.selfServiceKitchen}
-                  onCheckedChange={(checked) => handleExtrasChange('selfServiceKitchen', checked as boolean)}
-                />
-                <Label htmlFor="selfServiceKitchen" className="cursor-pointer">Self Service Kitchen</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="patio"
-                  checked={extras.patio}
-                  onCheckedChange={(checked) => handleExtrasChange('patio', checked as boolean)}
-                />
-                <Label htmlFor="patio" className="cursor-pointer">Patio</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="restaurant"
-                  checked={extras.restaurant}
-                  onCheckedChange={(checked) => handleExtrasChange('restaurant', checked as boolean)}
-                />
-                <Label htmlFor="restaurant" className="cursor-pointer">Restaurant</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="dryer"
-                  checked={extras.dryer}
-                  onCheckedChange={(checked) => handleExtrasChange('dryer', checked as boolean)}
-                />
-                <Label htmlFor="dryer" className="cursor-pointer">Dryer</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="gym"
-                  checked={extras.gym}
-                  onCheckedChange={(checked) => handleExtrasChange('gym', checked as boolean)}
-                />
-                <Label htmlFor="gym" className="cursor-pointer">Gym</Label>
-              </div>
-            </div>
-          </div>
-
-          {/* Payment Method */}
-          <div className="bg-white rounded-lg p-6 border border-gray-200">
-            <h3 className="text-gray-900 mb-4">Payment Method</h3>
-            <RadioGroup value={paymentMethod} onValueChange={setPaymentMethod}>
-              <div className="flex items-center space-x-4 mb-4">
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="Pay Now" id="pay-now" />
-                  <Label htmlFor="pay-now" className="cursor-pointer">Pay Now</Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="Pay Later" id="pay-later" />
-                  <Label htmlFor="pay-later" className="cursor-pointer">Pay Later</Label>
-                </div>
-              </div>
-            </RadioGroup>
-
-            {paymentMethod === 'Pay Now' && (
-              <div className="space-y-4">
-                <div>
-                  <Label className="text-gray-700 text-sm mb-2 block">Method</Label>
-                  <Select value={method} onValueChange={setMethod}>
-                    <SelectTrigger className="border border-gray-300">
-                      <SelectValue placeholder="Select payment method" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="bank-transfer">Bank Transfer</SelectItem>
-                      <SelectItem value="mobile-money">Mobile Money</SelectItem>
-                      <SelectItem value="credit-card">Credit Card</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {method === 'bank-transfer' && (
-                  <>
-                    <div>
-                      <Label className="text-gray-700 text-sm mb-2 block">Account Number</Label>
-                      <Input
-                        type="text"
-                        value={accountNumber}
-                        onChange={(e) => setAccountNumber(e.target.value)}
-                        className="border border-gray-300"
-                        placeholder="Enter account number"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-gray-700 text-sm mb-2 block">Bank</Label>
-                      <Input
-                        type="text"
-                        value={bank}
-                        onChange={(e) => setBank(e.target.value)}
-                        className="border border-gray-300"
-                        placeholder="Enter bank name"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-gray-700 text-sm mb-2 block">Branch</Label>
-                      <Input
-                        type="text"
-                        value={branch}
-                        onChange={(e) => setBranch(e.target.value)}
-                        className="border border-gray-300"
-                        placeholder="Enter branch"
-                      />
-                    </div>
-                  </>
-                )}
-
-                {method === 'mobile-money' && (
-                  <>
-                    <div>
-                      <Label className="text-gray-700 text-sm mb-2 block">Mobile Number</Label>
-                      <Input
-                        type="tel"
-                        value={mobileNumber}
-                        onChange={(e) => setMobileNumber(e.target.value)}
-                        className="border border-gray-300"
-                        placeholder="Enter mobile number"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-gray-700 text-sm mb-2 block">Network</Label>
-                      <Select value={network} onValueChange={setNetwork}>
-                        <SelectTrigger className="border border-gray-300">
-                          <SelectValue placeholder="Select network" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="mtn">MTN</SelectItem>
-                          <SelectItem value="vodafone">Vodafone</SelectItem>
-                          <SelectItem value="airteltigo">AirtelTigo</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
           </div>
         </div>
 
-        {/* Sidebar */}
         <div className="space-y-6">
-          {/* Booking Summary */}
           <div className="bg-white rounded-lg p-6 border border-gray-200">
             <h3 className="text-gray-900 mb-4">Booking Summary</h3>
             <div className="space-y-3">
               <div>
                 <p className="text-sm text-gray-500 mb-1">Guest Name</p>
-                <p className="text-sm text-gray-900">{fullName || 'Not specified'}</p>
+                <p className="text-sm text-gray-900">{(firstName + " " + lastName).trim() || "Not specified"}</p>
               </div>
               <div className="border-t pt-3">
                 <p className="text-sm text-gray-500 mb-1">Check-in</p>
-                <p className="text-sm text-gray-900">{checkInDate ? new Date(checkInDate).toLocaleDateString() : 'Not selected'}</p>
+                <p className="text-sm text-gray-900">{checkInDate ? new Date(checkInDate + "T00:00:00").toLocaleDateString() : "Not selected"}</p>
               </div>
               <div>
                 <p className="text-sm text-gray-500 mb-1">Check-out</p>
-                <p className="text-sm text-gray-900">{checkOutDate ? new Date(checkOutDate).toLocaleDateString() : 'Not selected'}</p>
+                <p className="text-sm text-gray-900">{checkOutDate ? new Date(checkOutDate + "T00:00:00").toLocaleDateString() : "Not selected"}</p>
               </div>
               <div>
                 <p className="text-sm text-gray-500 mb-1">Duration</p>
-                <p className="text-sm text-gray-900">{duration > 0 ? `${duration} day${duration > 1 ? 's' : ''}` : 'Not calculated'}</p>
+                <p className="text-sm text-gray-900">{nights > 0 ? nights + " night" + (nights > 1 ? "s" : "") : "Not calculated"}</p>
               </div>
               <div className="border-t pt-3">
                 <p className="text-sm text-gray-500 mb-1">Rooms</p>
-                <p className="text-sm text-gray-900">{rooms.length} room{rooms.length > 1 ? 's' : ''}</p>
+                <p className="text-sm text-gray-900">{rooms.map((r) => (roomOf(r) ? roomOf(r).name : "")).filter(Boolean).join(", ") || "None chosen"}</p>
               </div>
               <div>
                 <p className="text-sm text-gray-500 mb-1">Guests</p>
-                <p className="text-sm text-gray-900">
-                  {rooms.reduce((sum, room) => sum + (parseInt(room.numberOfGuests) || 0), 0) + (parseInt(extraGuest) || 0)} guest{(rooms.reduce((sum, room) => sum + (parseInt(room.numberOfGuests) || 0), 0) + (parseInt(extraGuest) || 0)) !== 1 ? 's' : ''}
-                </p>
+                <p className="text-sm text-gray-900">{guests + " guest" + (guests === 1 ? "" : "s")}</p>
               </div>
             </div>
           </div>
 
-          {/* Coupon Code */}
-          <div className="bg-white rounded-lg p-6 border border-gray-200">
-            <h3 className="text-gray-900 mb-4">Coupon Code</h3>
-            <div className="flex gap-2">
-              <Input
-                type="text"
-                value={couponCode}
-                onChange={(e) => setCouponCode(e.target.value)}
-                className="border border-gray-300"
-                placeholder="Enter coupon code"
-              />
-              <Button variant="outline" className="cursor-pointer">Apply</Button>
-            </div>
-          </div>
-
-          {/* Price Summary */}
           <div className="bg-white rounded-lg p-6 border border-gray-200">
             <h3 className="text-gray-900 mb-4">Price Summary</h3>
             <div className="space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Subtotal</span>
-                <span className="text-gray-900">GHS 0.00</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Extras</span>
-                <span className="text-gray-900">GHS 0.00</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Discount</span>
-                <span className="text-gray-900">GHS 0.00</span>
-              </div>
+              {rooms.filter((r) => r.unitId && kindOf(r.kind)).map((r) => (
+                <div key={r.key} className="flex justify-between text-sm">
+                  <span className="text-gray-600">{roomOf(r).name + " x " + nights + " night" + (nights === 1 ? "" : "s")}</span>
+                  <span className="text-gray-900">{money(kindOf(r.kind).currency, kindOf(r.kind).rate * nights)}</span>
+                </div>
+              ))}
               <div className="border-t pt-2 mt-2">
                 <div className="flex justify-between">
                   <span className="text-gray-900">Total</span>
-                  <span className="text-gray-900">GHS 0.00</span>
+                  <span className="text-gray-900">{money(currency, subtotal)}</span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Book Room Button */}
-          <Button 
-            className="w-full bg-teal-700 hover:bg-teal-800 text-white cursor-pointer"
-            onClick={handleSave}
-          >
-            Book Room
+          <Button disabled={busy} className="w-full bg-teal-700 hover:bg-teal-800 text-white cursor-pointer" onClick={save}>
+            {busy ? "Booking…" : "Book Room"}
           </Button>
         </div>
       </div>

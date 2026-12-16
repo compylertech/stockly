@@ -272,6 +272,124 @@ export function roomTypeEdit(input: Json | null): RoomTypeEdit | undefined {
   return out;
 }
 
+/** Rooms a stay can be booked into: not a group, bookable, in use, and not put out of service. */
+const takesBookings = (u: Json) => !GROUPS.has(u.unitType) && u.active !== false && u.bookable !== false && !["MAINTENANCE", "BLOCKED", "INACTIVE"].includes(u.status);
+
+/**
+ * Whether a room has a stay in these dates. The core API's own rule, so the form never offers what it would refuse: a stay that is not
+ * cancelled and starts on or before the check-out day and ends on or after the check-in day clashes (a same-day turnover too).
+ */
+export function isTaken(bookings: Json[], unitId: string, from: string, to: string): boolean {
+  return bookings.some((b) =>
+    (b.units ?? []).some(
+      (u: Json) =>
+        String(u.unitId) === unitId && u.status !== "CANCELLED" && b.status !== "CANCELLED" && String(u.checkInDate ?? b.checkInDate) <= to && String(u.checkOutDate ?? b.checkOutDate) >= from,
+    ),
+  );
+}
+
+export interface BookingOptionRoom {
+  id: string;
+  name: string;
+  /** False when a stay in the dates asked about clashes. Always true when no dates were given. */
+  free: boolean;
+}
+export interface BookingOptionKind {
+  id: string;
+  name: string;
+  rate: number;
+  currency: string;
+  maxGuests: number;
+  rooms: BookingOptionRoom[];
+}
+
+/** What the new-booking form offers: each room type with its rooms, and which of them are free in the dates. */
+export function bookingOptions(units: Json[], bookings: Json[], dates?: { from: string; to: string }): BookingOptionKind[] {
+  const kinds = units.filter((u) => u.unitType === "ROOM_TYPE" && u.active !== false);
+  const byKind = new Map<string, Json[]>();
+  const loose: Json[] = [];
+  for (const u of units.filter(takesBookings)) {
+    const kind = kinds.find((k) => String(k.id) === String(u.parentUnitId));
+    if (kind) byKind.set(String(kind.id), [...(byKind.get(String(kind.id)) ?? []), u]);
+    else loose.push(u);
+  }
+  const room = (u: Json): BookingOptionRoom => ({ id: String(u.id), name: String(u.name ?? u.code), free: !dates || !isTaken(bookings, String(u.id), dates.from, dates.to) });
+  const out: BookingOptionKind[] = kinds
+    .filter((k) => byKind.has(String(k.id)))
+    .map((k) => ({ id: String(k.id), name: String(k.name ?? k.code), rate: Number(k.basePrice ?? 0), currency: String(k.currency ?? ""), maxGuests: Number(k.maxGuests ?? 0), rooms: byKind.get(String(k.id))!.map(room).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })) }));
+  if (loose.length)
+    out.push({ id: "none", name: "Other rooms", rate: 0, currency: String(loose[0].currency ?? ""), maxGuests: 0, rooms: loose.map(room).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })) });
+  return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+const isoDay = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z")) && new Date(value + "T00:00:00Z").toISOString().slice(0, 10) === value;
+const nightsBetween = (from: string, to: string) => Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86_400_000);
+const MAX_NIGHTS = 60;
+
+export interface NewBooking {
+  checkIn: string;
+  checkOut: string;
+  rooms: { unitId: string; adults: number }[];
+  guest: { firstName: string; lastName: string; email: string; phone: string };
+  specialRequests: string;
+}
+
+/** A new booking as sent from the form, checked; undefined if anything is missing or out of range. */
+export function newBooking(input: Json | null, today = day(new Date())): NewBooking | undefined {
+  if (!input || typeof input !== "object") return undefined;
+  const { checkIn, checkOut, rooms, guest, specialRequests = "" } = input;
+  if (!isoDay(checkIn) || !isoDay(checkOut) || checkIn < today) return undefined;
+  const nights = nightsBetween(checkIn, checkOut);
+  if (nights < 1 || nights > MAX_NIGHTS) return undefined;
+  if (!Array.isArray(rooms) || rooms.length < 1 || rooms.length > 10) return undefined;
+  const picked = rooms.map((r: Json) => ({ unitId: r?.unitId, adults: r?.adults }));
+  if (picked.some((r) => typeof r.unitId !== "string" || !UUID.test(r.unitId) || !Number.isInteger(r.adults) || r.adults < 1 || r.adults > 20)) return undefined;
+  if (new Set(picked.map((r) => r.unitId)).size !== picked.length) return undefined;
+  const text = (v: unknown, max: number) => (typeof v === "string" && v.trim().length > 0 && v.trim().length <= max ? v.trim() : undefined);
+  const firstName = text(guest?.firstName, 100);
+  const lastName = text(guest?.lastName, 100);
+  const email = text(guest?.email, 255);
+  const phone = guest?.phone === undefined || guest?.phone === "" ? "" : text(guest.phone, 20);
+  if (!firstName || !lastName || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone === undefined) return undefined;
+  if (typeof specialRequests !== "string" || specialRequests.length > 1000) return undefined;
+  return { checkIn, checkOut, rooms: picked as NewBooking["rooms"], guest: { firstName, lastName, email, phone }, specialRequests: specialRequests.trim() };
+}
+
+/** Why a booking cannot be made as asked, in words for the person at the desk; undefined if it can. */
+export function bookingProblem(booking: NewBooking, units: Json[], bookings: Json[], propertyId: string): string | undefined {
+  for (const pick of booking.rooms) {
+    const unit = units.find((u) => String(u.id) === pick.unitId);
+    if (!unit || String(unit.propertyId) !== propertyId || !takesBookings(unit)) return "One of the rooms can't be booked.";
+    const kind = units.find((k) => String(k.id) === String(unit.parentUnitId));
+    const sleeps = Number(unit.maxGuests ?? kind?.maxGuests ?? 0);
+    if (sleeps > 0 && pick.adults > sleeps) return `${unit.name ?? unit.code} sleeps ${sleeps}.`;
+    if (isTaken(bookings, pick.unitId, booking.checkIn, booking.checkOut)) return `${unit.name ?? unit.code} is already booked in those dates.`;
+  }
+  return undefined;
+}
+
+/** What the core API is sent to make the booking: the booking, a stay in each room at that room's rate, and the guest. */
+export function bookingPayload(booking: NewBooking, units: Json[], propertyId: string, guestId: string): Json {
+  const stays = booking.rooms.map((pick) => {
+    const unit = units.find((u) => String(u.id) === pick.unitId)!;
+    const kind = units.find((k) => String(k.id) === String(unit.parentUnitId));
+    return { unitId: pick.unitId, checkInDate: booking.checkIn, checkOutDate: booking.checkOut, adults: pick.adults, ratePerNight: unit.basePrice ?? kind?.basePrice ?? 0, currency: unit.currency ?? kind?.currency };
+  });
+  return {
+    propertyId,
+    guestId,
+    checkInDate: booking.checkIn,
+    checkOutDate: booking.checkOut,
+    adults: booking.rooms.reduce((sum, r) => sum + r.adults, 0),
+    status: "CONFIRMED",
+    source: "DIRECT",
+    currency: stays[0]?.currency,
+    ...(booking.specialRequests && { specialRequests: booking.specialRequests }),
+    units: stays,
+    guests: [{ userId: guestId, guestType: "PRIMARY", primaryGuest: true, firstName: booking.guest.firstName, lastName: booking.guest.lastName, email: booking.guest.email, ...(booking.guest.phone && { phone: booking.guest.phone }) }],
+  };
+}
+
 export function bookingRows(bookings: Json[], today = day(new Date())): FrontdeskBooking[] {
   return bookings.map((b): FrontdeskBooking => {
     const unit = (b.units ?? [])[0];
@@ -438,6 +556,34 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (kind.primaryImageId === photo) await asUser(req, res, `/api/v1/property-units/${id}`, { primaryImageId: rest[0].id }, "PUT");
       await asUser(req, res, `/api/v1/media/${photo}`, {}, "DELETE");
       return { ok: true };
+    },
+    "GET /api/bff/frontdesk/booking-options": async (req: IncomingMessage, res: ServerResponse) => {
+      const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
+      const from = q.get("checkIn");
+      const to = q.get("checkOut");
+      if ((from || to) && !(isoDay(from) && isoDay(to) && to > from)) throw bad();
+      const id = await property(req, res);
+      const [units, bookings] = await Promise.all([asUser(req, res, `/api/v1/property-units/by-property/${id}`), bookingsOf(req, res, id)]);
+      return bookingOptions(units ?? [], bookings, from && to ? { from, to } : undefined);
+    },
+    /** Takes a booking: finds or adds the guest, then makes the booking with a stay in each room. The core API refuses a clash again if one slipped in. */
+    "POST /api/bff/frontdesk/booking-new": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 16_384)) ?? {};
+      const booking = newBooking(said);
+      if (!booking) throw refuse(400, "BAD_REQUEST", "Check the dates, rooms and the guest's name and email.");
+      if (said.property !== undefined && (typeof said.property !== "string" || !UUID.test(said.property))) throw bad();
+      const chosen = typeof said.property === "string" ? { id: said.property } : chooseProperty(await asUser(req, res, "/api/v1/properties?size=50"));
+      if (!chosen) throw refuse(404, "NOT_FOUND", "No property has been set up for this hotel yet.");
+      const propertyId = String(chosen.id);
+      const [units, bookings] = await Promise.all([asUser(req, res, `/api/v1/property-units/by-property/${propertyId}`), bookingsOf(req, res, propertyId)]);
+      const problem = bookingProblem(booking, units ?? [], bookings, propertyId);
+      if (problem) throw refuse(409, "NOT_AVAILABLE", problem);
+      const guest = await asUser(req, res, "/api/v1/bookings/guests", { ...booking.guest, phoneNumber: booking.guest.phone });
+      const made = await asUser(req, res, "/api/v1/bookings", bookingPayload(booking, units ?? [], propertyId, String(guest.id)));
+      // A booking the desk takes is confirmed; if the core API kept it pending, confirm it.
+      if (made?.status !== "CONFIRMED") await asUser(req, res, `/api/v1/bookings/${made.id}/confirm`, {}, "POST");
+      return { id: String(made.id), number: String(made.bookingNumber ?? ""), guest: `${booking.guest.firstName} ${booking.guest.lastName}`, newGuest: guest.created === true };
     },
     "GET /api/bff/frontdesk/bookings": async (req: IncomingMessage, res: ServerResponse) => bookingRows(await bookingsOf(req, res, await property(req, res))),
     "POST /api/bff/frontdesk/booking": async (req: IncomingMessage, res: ServerResponse) => {

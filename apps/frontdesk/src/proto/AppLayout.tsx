@@ -291,7 +291,7 @@ export default function AppLayout() {
       case "/add-new-booking":
         return {
           title: "Add New Booking",
-          subtitle: "Insert page description here.",
+          subtitle: "Take a reservation: the dates, the rooms that are free in them, and the guest.",
           actions: (
             <>
               <Button 

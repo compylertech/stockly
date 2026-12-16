@@ -18,7 +18,7 @@ const BOOKINGS = [row({}), row({ id: "12271", bookingId: "00000000-0000-4000-800
 /** The BFF stood in for: who is signed in, and what the desk reads and does. `sent` collects what the screens ask it to do. */
 const ELYSIUM = { id: "p1", name: "Elysium Suites & Apartments", code: "ELYSIUM", kind: "Hotel" };
 
-async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[] } = {}) {
+async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string } = {}) {
   await tab.route("**/api/bff/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -28,6 +28,15 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
     const answer = (what: unknown[] | number | undefined, fallback: unknown[]) => (typeof what === "number" ? json(what, { code: "SERVER_UNAVAILABLE", message: "The server couldn't be reached. Try again shortly." }) : json(200, what ?? fallback));
     if (path.startsWith("frontdesk/rooms")) return answer(desk.rooms, ROOMS);
     if (path.startsWith("frontdesk/bookings")) return answer(desk.bookings, BOOKINGS);
+    if (path.startsWith("frontdesk/booking-options")) {
+      const dated = new URL(route.request().url()).searchParams.get("checkOut");
+      return json(200, [{ id: "k1", name: "Studio Suites", rate: 1200, currency: "GHS", maxGuests: 2, rooms: [{ id: "00000000-0000-4000-8000-000000000e01", name: "Chara I", free: !dated }, { id: "00000000-0000-4000-8000-000000000e02", name: "Chara II", free: true }] }]);
+    }
+    if (path === "frontdesk/booking-new") {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      if (desk.refuseBooking) return json(409, { code: "NOT_AVAILABLE", message: desk.refuseBooking });
+      return json(200, { id: "b9", number: "12345", guest: "Ama Mensah", newGuest: true });
+    }
     if (path.startsWith("frontdesk/") && route.request().method() === "POST") {
       desk.sent?.push({ path, body: route.request().postDataJSON() });
       return json(200, { ok: true });
@@ -316,4 +325,55 @@ test("with one property the card only names it", async ({ page: tab }) => {
   await tab.goto("/#/frontdesk/room-status");
   await expect(side(tab)).toContainText("Elysium Suites & Apartments");
   await expect(side(tab).getByRole("button", { name: "Switch property" })).toHaveCount(0);
+});
+
+test("Add New Booking offers only the rooms free in the dates, and takes the booking", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent });
+  await tab.goto("/#/frontdesk/add-new-booking");
+  await tab.getByLabel("Check in").fill("2099-03-11");
+  await tab.getByLabel("Check out").fill("2099-03-13");
+  await expect(tab.getByLabel("Duration (nights)")).toHaveValue("2");
+  await tab.getByLabel("Room Type").selectOption({ label: "Studio Suites (GHS 1,200.00)" });
+  // Chara I has a stay in these dates, so it is shown as booked and cannot be picked.
+  await expect(tab.getByLabel("Room", { exact: true }).locator("option", { hasText: "Chara I (booked)" })).toBeDisabled();
+  await tab.getByLabel("Room", { exact: true }).selectOption({ label: "Chara II" });
+  await tab.getByLabel("First name").fill("Ama");
+  await tab.getByLabel("Last name").fill("Mensah");
+  await tab.getByLabel("Email").fill("ama@example.com");
+  await tab.getByLabel("Phone number").fill("0244123456");
+  await expect(tab.getByText("GHS 2,400.00").first()).toBeVisible();
+  await tab.getByRole("button", { name: "Book Room" }).click();
+  await expect(tab.getByRole("status")).toContainText("Booking 12345 is confirmed for Ama Mensah.");
+  expect(sent.at(-1)).toEqual({
+    path: "frontdesk/booking-new",
+    body: {
+      property: "p1", checkIn: "2099-03-11", checkOut: "2099-03-13",
+      rooms: [{ unitId: "00000000-0000-4000-8000-000000000e02", adults: 1 }],
+      guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "+233 0244123456" },
+      specialRequests: "",
+    },
+  });
+});
+
+test("Add New Booking says what is missing before it asks the server, and says what the server refuses", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent, refuseBooking: "Chara II is already booked in those dates." });
+  await tab.goto("/#/frontdesk/add-new-booking");
+  await tab.getByRole("button", { name: "Book Room" }).click();
+  await expect(tab.getByRole("alert")).toContainText("Choose the check-in and check-out dates.");
+  expect(sent).toEqual([]);
+  await tab.getByLabel("Check in").fill("2099-03-11");
+  await tab.getByLabel("Check out").fill("2099-03-13");
+  await tab.getByLabel("Room Type").selectOption({ index: 1 });
+  await tab.getByLabel("Room", { exact: true }).selectOption({ label: "Chara II" });
+  await tab.getByLabel("First name").fill("Ama");
+  await tab.getByLabel("Last name").fill("Mensah");
+  await tab.getByLabel("Email").fill("not-an-email");
+  await tab.getByRole("button", { name: "Book Room" }).click();
+  await expect(tab.getByRole("alert")).toContainText("Enter the guest's email address.");
+  await tab.getByLabel("Email").fill("ama@example.com");
+  await tab.getByRole("button", { name: "Book Room" }).click();
+  await expect(tab.getByRole("alert")).toContainText("Chara II is already booked in those dates.");
+  await expect(tab.getByRole("status")).toHaveCount(0);
 });

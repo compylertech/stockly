@@ -167,7 +167,7 @@ export const useProperty = () => useContext(PropertyContext);
 /** A list read from the property the desk is working in; it waits until the properties are known, and reads again when the property changes. */
 function useForProperty<T>(path: string): Live<T> {
   const { current, ready } = useProperty();
-  return useList<T>(ready ? `${path}${current ? `?property=${current.id}` : ""}` : null);
+  return useList<T>(ready ? `${path}${current ? `${path.includes("?") ? "&" : "?"}property=${current.id}` : ""}` : null);
 }
 
 /** One room, with what its page shows; `data` holds it as the only row. */
@@ -190,6 +190,29 @@ export async function addRoomTypePhoto(id: string, file: File): Promise<void> {
   if (!response.ok) throw new Error((await response.json().catch(() => null))?.message ?? "That photo couldn't be added.");
 }
 export const setHousekeeping = (id: string, status: "CLEANING" | "CLEAN" | "INSPECTED") => call<{ ok: true }>("POST", "housekeeping", { id, status });
+
+export interface BookingOptionKind {
+  id: string;
+  name: string;
+  rate: number;
+  currency: string;
+  maxGuests: number;
+  rooms: { id: string; name: string; free: boolean }[];
+}
+
+/** The property's room types with their rooms; once both dates are given, which rooms are free in them. */
+export const useBookingOptions = (checkIn: string, checkOut: string) =>
+  useForProperty<BookingOptionKind>(checkIn && checkOut ? `booking-options?checkIn=${checkIn}&checkOut=${checkOut}` : "booking-options");
+
+export interface NewBookingInput {
+  property?: string;
+  checkIn: string;
+  checkOut: string;
+  rooms: { unitId: string; adults: number }[];
+  guest: { firstName: string; lastName: string; email: string; phone: string };
+  specialRequests: string;
+}
+export const createBooking = (input: NewBookingInput) => call<{ id: string; number: string; guest: string; newGuest: boolean }>("POST", "booking-new", input);
 
 export const useRooms = () => useForProperty<Room>("rooms");
 export const useBookings = () => useForProperty<BookingRow>("bookings");

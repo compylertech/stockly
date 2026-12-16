@@ -31,6 +31,11 @@ A main app (own branded sign-in and recovery page) for the hotel's front desk, f
     Stockly's matching idea (switching between workspace templates for one organisation) needs several Stockly workspaces per organisation in the core API, which has one; not built.
   * **Room page** (live, 2026-12-16): photos, details, amenities and the guest in the room. Edit room (name, floor, room type, availability, housekeeping), Edit room type (rate, guests, bed, tagline,
     description, highlights; the rooms under it follow), Edit amenities (a picker over the core API's amenity catalog, `/api/v1/amenities`) and photos (upload and remove, on the room type).
+  * **Add New Booking** (live, 2026-12-16): the dates, the property's room types and rooms (a room already booked in the dates is shown as booked and cannot be picked; the BFF applies the core API's own overlap
+    rule, which counts a same-day turnover as a clash), the guest, and special requests. `POST frontdesk/booking-new` checks it, finds or adds the guest, makes the booking with a stay in each room at that room's rate, and
+    confirms it. A guest who is not in the system is added through project-x `POST /api/v1/bookings/guests` (new; `BOOKING_WRITE`): a user with the client role (`CRM_CLIENT_USER`) and **no credentials**, so nothing is
+    sent and they cannot sign in (the normal users API would email them an invitation). **Left out of the form until something keeps them:** the prototype's extras (booking add-ons exist in the core API), payment method
+    and coupon code. **Not done yet:** the guest's address, children and infants, and a way to take a deposit.
   * **Deferred (owner, 2026-12-16): bringing over more prototype screens** (Housekeeping, Tasks & Maintenance, Staff, Attendance, Shift Scheduling, Channels, Reviews, Inventory Management, POS Terminal).
     Not started. Connecting the screens already brought over (Add New Booking, Booking and Guest details, Front Desk calendar, Room Assignments, Add Room, dashboard) is the work that stays open.
 * **Module**: `FRONTDESK` (platform `V8` adds it to Elysium's list). An organisation that has it offers Frontdesk to everyone in it.
