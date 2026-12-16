@@ -13,7 +13,7 @@ interface PaginationProps {
   totalPages: number;
   onPageChange: (page: number) => void;
   itemsPerPage: number;
-  onItemsPerPageChange: (itemsPerPage: number) => void;
+  onItemsPerPageChange?: (itemsPerPage: number) => void;
   showPageInfo?: boolean;
 }
 
@@ -131,7 +131,7 @@ export function Pagination({
       </div>
 
       {/* Right: Items per page selector */}
-      <div className="flex items-center gap-2 order-2 sm:order-3">
+      {onItemsPerPageChange && <div className="flex items-center gap-2 order-2 sm:order-3">
         <Select value={itemsPerPage.toString()} onValueChange={(value) => onItemsPerPageChange(Number(value))}>
           <SelectTrigger className="w-32 h-9 border-gray-200 cursor-pointer">
             <SelectValue />
@@ -143,7 +143,7 @@ export function Pagination({
             <SelectItem value="50" className="cursor-pointer">50 / page</SelectItem>
           </SelectContent>
         </Select>
-      </div>
+      </div>}
     </div>
   );
 }

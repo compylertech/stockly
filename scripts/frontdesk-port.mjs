@@ -164,6 +164,65 @@ edit("pages/RoomStatus.tsx", (t) => {
   t = t.replace(count, "const makeStats = (mockRooms: Room[]) => {\n  const count = (status: Room['status']) => mockRooms.filter((r) => r.status === status).length;\n  return [").replace("];\nconst ICON_TILE", "];\n};\nconst ICON_TILE");
   return dataImport("Pending, useRooms") + live(t, { screen: "RoomStatus", hook: "useRooms", rows: "mockRooms", what: "rooms", extra: "\n  const stats = makeStats(mockRooms);" });
 });
+// The rooms are shown a page at a time: 12 in the grid, 10 in the list, 5 in each Kanban column. A page past the end
+// (the rooms were reloaded and there are fewer) shows the last one.
+const swap = (t, from, to) => {
+  if (!t.includes(from)) throw new Error(`not found: ${from}`);
+  return t.replace(from, () => to);
+};
+edit("components/Pagination.tsx", (t) => {
+  // A page size the screen has fixed has no size picker.
+  t = swap(t, "onItemsPerPageChange: (itemsPerPage: number) => void;", "onItemsPerPageChange?: (itemsPerPage: number) => void;");
+  t = swap(t, `<div className="flex items-center gap-2 order-2 sm:order-3">`, `{onItemsPerPageChange && <div className="flex items-center gap-2 order-2 sm:order-3">`);
+  return t.replace(/(<\/Select>\s*<\/div>)/, "$1}");
+});
+edit("pages/RoomStatus.tsx", (t) => {
+  t = `import { Pagination } from "../components/Pagination";\n` + t;
+  t = swap(t, "  const [viewMode, setViewMode] = useState<'grid' | 'list' | 'kanban'>('grid');\n", `  const [viewMode, setViewMode] = useState<'grid' | 'list' | 'kanban'>('grid');
+  const [page, setPage] = useState({ grid: 1, list: 1 });
+  const pageOf = (view, size) => {
+    const total = Math.max(1, Math.ceil(mockRooms.length / size));
+    const current = Math.min(page[view], total);
+    return { current, total, size, from: (current - 1) * size, to: current * size, go: (n) => setPage({ ...page, [view]: n }) };
+  };
+  const grid = pageOf("grid", 12);
+  const list = pageOf("list", 10);
+`);
+  t = swap(t, "{mockRooms.map((room) => (\n            <div\n", "{mockRooms.slice(grid.from, grid.to).map((room) => (\n            <div\n");
+  t = swap(t, "<RoomListView rooms={transformedRooms} />", "<RoomListView rooms={transformedRooms.slice(list.from, list.to)} />");
+  return swap(t, "      {viewMode === 'kanban' && <RoomKanbanView rooms={transformedRooms} />}\n", `      {viewMode === 'kanban' && <RoomKanbanView rooms={transformedRooms} />}
+
+      {viewMode !== 'kanban' && (() => {
+        const shown = viewMode === 'grid' ? grid : list;
+        return (
+          <div className="mt-6">
+            <Pagination currentPage={shown.current} totalPages={shown.total} onPageChange={shown.go} itemsPerPage={shown.size} />
+          </div>
+        );
+      })()}
+`);
+});
+edit("components/RoomKanbanView.tsx", (t) => {
+  t = `import { useState } from "react";\n` + t;
+  t = swap(t, "  const navigate = useNavigate();\n", "  const navigate = useNavigate();\n  const [pages, setPages] = useState({});\n");
+  t = swap(t, "const statusRooms = groupedRooms[status];\n", `const statusRooms = groupedRooms[status];
+          const total = Math.max(1, Math.ceil(statusRooms.length / 5));
+          const current = Math.min(pages[status] ?? 1, total);
+          const go = (n) => setPages({ ...pages, [status]: n });
+`);
+  t = swap(t, "{statusRooms.map((room) => (", "{statusRooms.slice((current - 1) * 5, current * 5).map((room) => (");
+  const end = /(\n {16}\)\)\}\n {14}<\/div>\n)( {12}<\/div>\n)/;
+  if (!end.test(t)) throw new Error("the end of a Kanban column was not found");
+  return t.replace(end, (_, cards, close) => `${cards}
+              {total > 1 && (
+                <nav aria-label={config.label + " pages"} className="mt-3 flex items-center justify-between text-sm text-gray-600">
+                  <button type="button" aria-label={"Previous " + config.label + " rooms"} disabled={current === 1} onClick={() => go(current - 1)} className="rounded border border-gray-200 bg-white px-2.5 py-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">Previous</button>
+                  <span>{current + " of " + total}</span>
+                  <button type="button" aria-label={"Next " + config.label + " rooms"} disabled={current === total} onClick={() => go(current + 1)} className="rounded border border-gray-200 bg-white px-2.5 py-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">Next</button>
+                </nav>
+              )}
+${close}`);
+});
 const ROOM_PAGE = String.raw`// The grid shows small copies; the full photo opens on click. Photos kept on Cloudinary are resized there.
 const thumb = (url) => url.replace("/image/upload/", "/image/upload/w_480,h_480,c_fill,q_auto,f_auto/");
 

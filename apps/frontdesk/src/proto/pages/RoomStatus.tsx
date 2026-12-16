@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { Pagination } from "../components/Pagination";
 import { Pending, useRooms } from "../../data/frontdesk";
 import { ChevronRight } from 'lucide-react';
 import { pillClass, roomTone } from "../lib/status-tone";
@@ -63,6 +64,14 @@ function RoomStatusView({ mockRooms, reload }) {
   const [roomTypeFilter, setRoomTypeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list' | 'kanban'>('grid');
+  const [page, setPage] = useState({ grid: 1, list: 1 });
+  const pageOf = (view, size) => {
+    const total = Math.max(1, Math.ceil(mockRooms.length / size));
+    const current = Math.min(page[view], total);
+    return { current, total, size, from: (current - 1) * size, to: current * size, go: (n) => setPage({ ...page, [view]: n }) };
+  };
+  const grid = pageOf("grid", 12);
+  const list = pageOf("list", 10);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -211,7 +220,7 @@ function RoomStatusView({ mockRooms, reload }) {
       {/* Rooms Display - Grid/List/Kanban Views */}
       {viewMode === 'grid' && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {mockRooms.map((room) => (
+          {mockRooms.slice(grid.from, grid.to).map((room) => (
             <div
               key={room.id}
               onClick={() => navigate(`/room/${room.id}`)}
@@ -248,9 +257,18 @@ function RoomStatusView({ mockRooms, reload }) {
         </div>
       )}
 
-      {viewMode === 'list' && <RoomListView rooms={transformedRooms} />}
+      {viewMode === 'list' && <RoomListView rooms={transformedRooms.slice(list.from, list.to)} />}
 
       {viewMode === 'kanban' && <RoomKanbanView rooms={transformedRooms} />}
+
+      {viewMode !== 'kanban' && (() => {
+        const shown = viewMode === 'grid' ? grid : list;
+        return (
+          <div className="mt-6">
+            <Pagination currentPage={shown.current} totalPages={shown.total} onPageChange={shown.go} itemsPerPage={shown.size} />
+          </div>
+        );
+      })()}
     </div>
   );
 }

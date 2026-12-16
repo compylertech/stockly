@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { useState } from "react";
 import { roomTone, toneClass } from "../lib/status-tone";
 import { useNavigate } from "../../compat/router";
 import { Bed, Building2, User, Calendar, LayoutGrid } from "lucide-react";
@@ -46,6 +47,7 @@ const statusConfig = {
 
 export function RoomKanbanView({ rooms }: RoomKanbanViewProps) {
   const navigate = useNavigate();
+  const [pages, setPages] = useState({});
 
   const groupedRooms = {
     Available: rooms.filter((r) => r.status === "Available"),
@@ -61,6 +63,9 @@ export function RoomKanbanView({ rooms }: RoomKanbanViewProps) {
           const config = statusConfig[status];
           const Icon = config.icon;
           const statusRooms = groupedRooms[status];
+          const total = Math.max(1, Math.ceil(statusRooms.length / 5));
+          const current = Math.min(pages[status] ?? 1, total);
+          const go = (n) => setPages({ ...pages, [status]: n });
 
           return (
             <div key={status} className="flex flex-col rounded-xl bg-muted p-2.5">
@@ -75,7 +80,7 @@ export function RoomKanbanView({ rooms }: RoomKanbanViewProps) {
 
               {/* Cards */}
               <div className="space-y-3 flex-1">
-                {statusRooms.map((room) => (
+                {statusRooms.slice((current - 1) * 5, current * 5).map((room) => (
                   <div
                     key={room.id}
                     onClick={() => navigate(`/room/${room.id}`)}
@@ -107,6 +112,14 @@ export function RoomKanbanView({ rooms }: RoomKanbanViewProps) {
                   </div>
                 ))}
               </div>
+
+              {total > 1 && (
+                <nav aria-label={config.label + " pages"} className="mt-3 flex items-center justify-between text-sm text-gray-600">
+                  <button type="button" aria-label={"Previous " + config.label + " rooms"} disabled={current === 1} onClick={() => go(current - 1)} className="rounded border border-gray-200 bg-white px-2.5 py-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">Previous</button>
+                  <span>{current + " of " + total}</span>
+                  <button type="button" aria-label={"Next " + config.label + " rooms"} disabled={current === total} onClick={() => go(current + 1)} className="rounded border border-gray-200 bg-white px-2.5 py-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">Next</button>
+                </nav>
+              )}
             </div>
           );
         }

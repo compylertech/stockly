@@ -544,3 +544,31 @@ test("Edit room also changes the rate, guests and bed of the room's type, sendin
   await expect(tab.getByRole("button", { name: "Edit room", exact: true })).toBeEnabled();
   expect(sent.map((c) => c.path)).toEqual(["room-edit"]);
 });
+
+test("rooms are paged: 12 in the grid, 10 in the list, 5 in each Kanban column", async ({ page: tab }) => {
+  const make = (n: number, status: string, from: number) => Array.from({ length: n }, (_, i) => ({ id: `p${from + i}`, number: `Unit ${from + i}`, type: "Studio", floor: 1, status }));
+  await serve(tab, ME, { rooms: [...make(13, "available", 100), ...make(2, "maintenance", 200)] });
+  await tab.goto("/#/frontdesk/room-status");
+  const units = tab.getByText(/^Unit \d+$/);
+  await expect(units).toHaveCount(12);
+  await expect(tab.getByText("Page 1 of 2")).toBeVisible();
+  await tab.getByRole("button", { name: "2", exact: true }).click();
+  await expect(units).toHaveCount(3);
+
+  await tab.getByRole("button", { name: "List", exact: true }).click();
+  await expect(units).toHaveCount(10);
+  await tab.getByRole("button", { name: "2", exact: true }).click();
+  await expect(units).toHaveCount(5);
+
+  await tab.getByRole("button", { name: "Kanban", exact: true }).click();
+  // 5 of the 13 available, and both of the 2 out of service, which need no pager.
+  await expect(units).toHaveCount(7);
+  await expect(tab.getByRole("navigation", { name: "Maintenance pages" })).toHaveCount(0);
+  const pager = tab.getByRole("navigation", { name: "Available pages" });
+  await expect(pager).toContainText("1 of 3");
+  await tab.getByRole("button", { name: "Next Available rooms" }).click();
+  await tab.getByRole("button", { name: "Next Available rooms" }).click();
+  await expect(pager).toContainText("3 of 3");
+  await expect(units).toHaveCount(5);
+  await expect(tab.getByRole("button", { name: "Next Available rooms" })).toBeDisabled();
+});
