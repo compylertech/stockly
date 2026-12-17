@@ -346,6 +346,24 @@ export const checkPayment = (id: string, payment: string) => call<PaymentSummary
 /** Every payment of the property's bookings. */
 export const usePayments = () => useForProperty<Payment>("payments");
 
+export interface Dashboard {
+  rooms: { total: number; available: number; occupied: number; outOfService: number; clean: number; pending: number };
+  bookings: { arrivalsToday: number; awaiting: number; confirmed: number; inHouse: number; departedLastWeek: number };
+  money: { today: string; months: number[]; owing: string; owingPast: string };
+  channels: { key: string; name: string; value: number }[];
+  reviews: { average: number | null; count: number; recent: { guest: string; text: string }[] };
+  tasks: { open: number; items: { id: string; title: string; status: string; priority: "low" | "medium" | "high"; due: string }[] };
+}
+/** The dashboard of the property the desk is working in; `data` holds it as the only row. */
+export const useDashboard = () => useForProperty<Dashboard>("dashboard", true);
+
+/** Tells the dashboard a task was added, so it reads its tasks again. */
+export const TASKS_CHANGED = "frontdesk:tasks-changed";
+export async function createTask(input: { property?: string; title: string; description: string; priority: "low" | "medium" | "high"; due: string }): Promise<void> {
+  await call<{ id: string }>("POST", "task", input);
+  window.dispatchEvent(new Event(TASKS_CHANGED));
+}
+
 export const useRooms = () => useForProperty<Room>("rooms");
 export const useBookings = () => useForProperty<BookingRow>("bookings");
 

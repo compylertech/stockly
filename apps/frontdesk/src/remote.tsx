@@ -8,7 +8,6 @@ import { Forgot } from "./auth/Forgot";
 import { SignIn } from "./auth/SignIn";
 import { IdentityProvider } from "./compat/identity";
 import { PropertyProvider } from "./data/frontdesk";
-import { showUnfinished } from "./compat/unfinished";
 import AppLayout from "./proto/AppLayout";
 import AccountSettings from "./proto/pages/AccountSettings";
 import AddNewBooking from "./proto/pages/AddNewBooking";
@@ -88,7 +87,7 @@ export default function FrontdeskApp({ suite }: RemoteProps) {
         <Routes>
           {/* The screens are the prototype's own (see scripts/frontdesk-port.mjs); /frontdesk is its "/". */}
           <Route path="/frontdesk" element={<AppLayout />}>
-            <Route index element={showUnfinished() ? <Dashboard /> : <Navigate to="/frontdesk/bookings" replace />} />
+            <Route index element={<Dashboard />} />
             <Route path="front-desk" element={<FrontDesk />} />
             <Route path="bookings" element={<Bookings />} />
             <Route path="guests" element={<Guests />} />

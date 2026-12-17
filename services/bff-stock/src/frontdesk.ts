@@ -420,6 +420,66 @@ export function paymentSummary(s: Json) {
   return { balance: money(s.currency, Number(s.balance ?? 0)), owed: Math.max(0, Number(s.balance ?? 0)), currency: String(s.currency ?? ""), onlineEnabled: s.onlineEnabled === true, payments: ((s.payments ?? []) as Json[]).map(paymentRow) };
 }
 
+export interface FrontdeskDashboard {
+  rooms: { total: number; available: number; occupied: number; outOfService: number; clean: number; pending: number };
+  bookings: { arrivalsToday: number; awaiting: number; confirmed: number; inHouse: number; departedLastWeek: number };
+  money: { today: string; months: number[]; owing: string; owingPast: string };
+  channels: { key: "ota" | "walkin" | "website"; name: string; value: number }[];
+  reviews: { average: number | null; count: number; recent: { guest: string; text: string }[] };
+  tasks: { open: number; items: { id: string; title: string; status: string; priority: "low" | "medium" | "high"; due: string }[] };
+}
+
+const OTA = new Set(["BOOKING_COM", "AIRBNB", "VRBO", "EXPEDIA"]);
+const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+
+/** The hotel dashboard of the core API in what the screen draws: money in words, channels in the three groups it shows. */
+export function dashboardOf(d: Json): FrontdeskDashboard {
+  const currency = d.currency;
+  const group: Record<string, number> = { ota: 0, walkin: 0, website: 0 };
+  for (const c of (d.channels ?? []) as Json[]) group[OTA.has(c.source) ? "ota" : c.source === "WEBSITE" ? "website" : "walkin"] += num(c.count);
+  const r = d.rooms ?? {};
+  const b = d.bookings ?? {};
+  const m = d.money ?? {};
+  const months = ((m.receivedByMonth ?? []) as unknown[]).map(Number);
+  return {
+    rooms: { total: num(r.total), available: num(r.available), occupied: num(r.occupied), outOfService: num(r.outOfService), clean: num(r.housekeepingClean), pending: num(r.housekeepingPending) },
+    bookings: { arrivalsToday: num(b.arrivalsToday), awaiting: num(b.awaiting), confirmed: num(b.confirmed), inHouse: num(b.inHouse), departedLastWeek: num(b.departedLastWeek) },
+    money: { today: money(currency, num(m.receivedToday)), months: Array.from({ length: 12 }, (_, i) => months[i] || 0), owing: money(currency, num(m.owing)), owingPast: money(currency, num(m.owingFromPastStays)) },
+    channels: [
+      { key: "ota", name: "OTA (External links)", value: group.ota },
+      { key: "walkin", name: "Walk-ins", value: group.walkin },
+      { key: "website", name: "Website", value: group.website },
+    ],
+    reviews: {
+      average: d.reviews?.average == null ? null : Number(d.reviews.average),
+      count: num(d.reviews?.count),
+      recent: ((d.reviews?.recent ?? []) as Json[]).map((x) => ({ guest: String(x.guest ?? "Guest"), text: String(x.text ?? "") })),
+    },
+    tasks: {
+      open: num(d.tasks?.open),
+      items: ((d.tasks?.items ?? []) as Json[]).map((t) => ({
+        id: String(t.id),
+        title: String(t.title ?? ""),
+        status: words(String(t.status ?? "")).toLowerCase(),
+        priority: t.priority === "HIGH" || t.priority === "CRITICAL" ? "high" : t.priority === "LOW" ? "low" : "medium",
+        due: t.dueDate ? String(t.dueDate).slice(0, 10) : "",
+      })),
+    },
+  };
+}
+
+export const TASK_PRIORITIES: Record<string, string> = { low: "LOW", medium: "MEDIUM", high: "HIGH" };
+
+/** What the core API is asked to make of a task typed at the desk, or undefined if it isn't a task. */
+export function newTask(said: Json, propertyId: string) {
+  const title = typeof said.title === "string" ? said.title.trim() : "";
+  const description = typeof said.description === "string" ? said.description.trim() : "";
+  const priority = TASK_PRIORITIES[String(said.priority)];
+  const due = said.due === undefined || said.due === "" ? undefined : said.due;
+  if (!title || title.length > 120 || description.length > 500 || !priority || (due !== undefined && !isoDay(due))) return undefined;
+  return { title, description, type: "TASK", priority, referenceType: "PROPERTY", referenceId: propertyId, ...(due && { dueDate: `${due}T23:59:59Z` }) };
+}
+
 const isoDay = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z")) && new Date(value + "T00:00:00Z").toISOString().slice(0, 10) === value;
 const nightsBetween = (from: string, to: string) => Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86_400_000);
 const MAX_NIGHTS = 60;
@@ -1018,6 +1078,19 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
     },
     /** Every payment of the property's bookings. */
     "GET /api/bff/frontdesk/payments": async (req: IncomingMessage, res: ServerResponse) => ((await asUser(req, res, `/api/v1/booking-payments/property/${await property(req, res)}`)) ?? []).map(paymentRow),
+    "GET /api/bff/frontdesk/dashboard": async (req: IncomingMessage, res: ServerResponse) => dashboardOf(await asUser(req, res, `/api/v1/workflows/statistics/hotel/${await property(req, res)}`)),
+    /** A task for the property, kept as a ticket of type TASK. */
+    "POST /api/bff/frontdesk/task": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 8192)) ?? {};
+      if (said.property !== undefined && (typeof said.property !== "string" || !UUID.test(said.property))) throw bad();
+      const chosen = typeof said.property === "string" ? { id: said.property } : chooseProperty(await asUser(req, res, "/api/v1/properties?size=50"));
+      if (!chosen) throw refuse(404, "NOT_FOUND", "No property has been set up for this hotel yet.");
+      const task = newTask(said, String(chosen.id));
+      if (!task) throw refuse(400, "BAD_REQUEST", "Give the task a title, a priority, and a due date if it has one.");
+      const made = await asUser(req, res, "/api/v1/tickets", task, "POST");
+      return { id: String(made?.id ?? "") };
+    },
     "GET /api/bff/frontdesk/booking-options": async (req: IncomingMessage, res: ServerResponse) => {
       const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
       const from = q.get("checkIn");

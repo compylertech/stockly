@@ -1,4 +1,6 @@
 // @ts-nocheck
+import { useEffect } from "react";
+import { Pending, TASKS_CHANGED, useBookings, useDashboard } from "../../data/frontdesk";
 import { BarsChart } from "@stockly/ui/BarsChart";
 import { DonutChart } from "@stockly/ui/DonutChart";
 import {
@@ -38,213 +40,91 @@ import { Badge } from "../components/ui/badge";
 import ScheduleCard from "../components/ScheduleCard";
 
 export default function Dashboard() {
-  // Room Availability Chart Data
+  const live = useDashboard();
+  return (
+    <Pending live={live} what="the dashboard">
+      <DashboardView dash={live.data[0]} reload={live.reload} />
+    </Pending>
+  );
+}
+
+const dayLabel = (iso) => iso.slice(8, 10) + "." + iso.slice(5, 7) + "." + iso.slice(2, 4);
+const nightsBetween = (from, to) => Math.max(1, Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86400000));
+const localDate = (iso) => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
+const AVATARS = ["#FFB800", "#60D5EC", "#FF9F40"];
+const CHANNEL_LOOK = { ota: ["#4169E1", Globe], walkin: ["#60D5EC", Users], website: ["#4ADE80", Monitor] };
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** The left axis marks five steps up to the largest month, rounded up to a round figure. */
+const niceTicks = (values) => {
+  const top = Math.max(...values, 0);
+  const unit = Math.pow(10, Math.max(0, String(Math.ceil(top)).length - 1));
+  const max = Math.max(unit, Math.ceil(top / unit) * unit);
+  return [0, 1, 2, 3, 4, 5].map((i) => (max / 5) * i);
+};
+
+function DashboardView({ dash, reload }) {
+  const bookingRows = useBookings().data;
+  // A task added from anywhere in the app is read again here.
+  useEffect(() => {
+    window.addEventListener(TASKS_CHANGED, reload);
+    return () => window.removeEventListener(TASKS_CHANGED, reload);
+  }, [reload]);
+  const { rooms, bookings, money, tasks, reviews } = dash;
   const roomAvailabilityData = [
-    {
-      id: "room-available",
-      name: "Total rooms available",
-      value: 20,
-      color: "#FF9F40",
-    },
-    { id: "room-booked", name: "Booked", value: 20, color: "#C939D6" },
-    { id: "room-maintenance", name: "Under maintenance", value: 20, color: "#4ADE80" },
+    { id: "room-available", name: "Total rooms available", value: rooms.available, color: "#FF9F40" },
+    { id: "room-booked", name: "Booked", value: rooms.occupied, color: "#C939D6" },
+    { id: "room-maintenance", name: "Under maintenance", value: rooms.outOfService, color: "#4ADE80" },
   ];
+  const bookingsData = [
+    { id: "booking-new", name: "New", value: bookings.awaiting, color: "#2196F3" },
+    { id: "booking-confirmed", name: "Confirmed", value: bookings.confirmed, color: "#4FC3F7" },
+    { id: "booking-checkin", name: "Check In", value: bookings.inHouse, color: "#FF9F40" },
+    { id: "booking-checkout", name: "Check Out", value: bookings.departedLastWeek, color: "#4ADE80" },
+  ];
+  const cleanedPct = rooms.clean + rooms.pending === 0 ? 0 : Math.round((rooms.clean * 100) / (rooms.clean + rooms.pending));
+  const housekeepingData = [
+    { id: "housekeeping-cleaned", name: "Cleaned", value: cleanedPct, color: "#4ADE80" },
+    { id: "housekeeping-pending", name: "Pending", value: rooms.clean + rooms.pending === 0 ? 0 : 100 - cleanedPct, color: "#7C3AED" },
+  ];
+  const revenueData = money.months.map((value, i) => ({ id: "rev-" + MONTH_NAMES[i], month: MONTH_NAMES[i], value }));
+  const channelTotal = dash.channels.reduce((sum, c) => sum + c.value, 0);
+  const bookingChannelsData = dash.channels.map((c) => {
+    const [color, Icon] = CHANNEL_LOOK[c.key];
+    return { id: "channel-" + c.key, name: c.name, value: c.value, color, icon: <Icon style={{ color }} /> };
+  });
+  const guestReviews = reviews.recent.map((r, i) => ({ name: r.guest, initial: r.guest.charAt(0).toUpperCase(), review: r.text, avatar: AVATARS[i % AVATARS.length] }));
+  const bookingsList = bookingRows
+    .filter((b) => b.status !== "Cancelled")
+    .map((b) => ({
+      name: b.name,
+      dates: dayLabel(b.checkIn) + " - " + dayLabel(b.checkOut) + " (" + nightsBetween(b.checkIn, b.checkOut) + " NIGHTS)",
+      room: b.room + (b.roomNumber && b.roomNumber !== "-" ? " (" + b.roomNumber + ")" : ""),
+      via: b.source,
+      status: b.status,
+      startDate: localDate(b.checkIn),
+      endDate: localDate(b.checkOut),
+    }));
+  const taskCards = tasks.items.map((x) => ({ title: x.title, description: x.due ? "Due " + dayLabel(x.due) : "No due date", date: x.due ? localDate(x.due) : null, priority: x.priority, status: x.status }));
+  const cards = [
+    { value: String(bookings.arrivalsToday), title: "Arrivals Today", note: bookings.inHouse + " in the house" },
+    { value: String(rooms.available), title: "Available Rooms", note: "of " + rooms.total + " rooms" },
+    { value: String(rooms.occupied), title: "Occupied Rooms", note: rooms.outOfService + " out of service" },
+    { value: String(tasks.open), title: "Pending Tasks", note: "open tasks" },
+    { value: money.today, title: "Revenue Today", note: "payments received" },
+  ];
+  // Room Availability Chart Data
 
   // Bookings Chart Data
-  const bookingsData = [
-    { id: "booking-new", name: "New", value: 20, color: "#2196F3" },
-    { id: "booking-confirmed", name: "Confirmed", value: 20, color: "#4FC3F7" },
-    { id: "booking-checkin", name: "Check In", value: 20, color: "#FF9F40" },
-    { id: "booking-checkout", name: "Check Out", value: 20, color: "#4ADE80" },
-  ];
 
   // Housekeeping Progress Chart Data
-  const housekeepingData = [
-    { id: "housekeeping-cleaned", name: "Cleaned", value: 85, color: "#4ADE80" },
-    { id: "housekeeping-pending", name: "Pending", value: 15, color: "#7C3AED" },
-  ];
 
   // Revenue Chart Data
-  const revenueData = [
-    { id: "rev-jan", month: "Jan", value: 55 },
-    { id: "rev-feb", month: "Feb", value: 63 },
-    { id: "rev-mar", month: "Mar", value: 78 },
-    { id: "rev-apr", month: "Apr", value: 82 },
-    { id: "rev-may", month: "May", value: 70 },
-    { id: "rev-jun", month: "Jun", value: 38 },
-    { id: "rev-jul", month: "Jul", value: 42 },
-    { id: "rev-aug", month: "Aug", value: 40 },
-    { id: "rev-sep", month: "Sep", value: 40 },
-    { id: "rev-oct", month: "Oct", value: 42 },
-    { id: "rev-nov", month: "Nov", value: 38 },
-    { id: "rev-dec", month: "Dec", value: 40 },
-  ];
 
   // Booking Channels Data
-  const bookingChannelsData = [
-    {
-      id: "channel-ota",
-      name: "OTA (External links)",
-      value: 10,
-      color: "#4169E1",
-      icon: (
-        <Globe
-          className="w-6 h-6"
-          style={{ color: "#4169E1" }}
-        />
-      ),
-    },
-    {
-      id: "channel-walkin",
-      name: "Walk-ins",
-      value: 5,
-      color: "#60D5EC",
-      icon: (
-        <Users
-          className="w-6 h-6"
-          style={{ color: "#60D5EC" }}
-        />
-      ),
-    },
-    {
-      id: "channel-website",
-      name: "Website",
-      value: 15,
-      color: "#4ADE80",
-      icon: (
-        <Monitor
-          className="w-6 h-6"
-          style={{ color: "#4ADE80" }}
-        />
-      ),
-    },
-  ];
 
   // Guest Reviews Data
-  const guestReviews = [
-    {
-      name: "James Brown",
-      initial: "J",
-      review: "Had a great stay at the hotel",
-      avatar: "#FFB800",
-    },
-    {
-      name: "Lena Miller",
-      initial: "L",
-      review: "Nice reception and hosting 👍",
-      avatar: "#60D5EC",
-    },
-    {
-      name: "Juma Omone",
-      initial: "J",
-      review: "Sky is the limit, well deserved ✨",
-      avatar: "#FF9F40",
-    },
-  ];
 
   // Bookings List Data
-  const bookingsList = [
-    {
-      name: "Daniel Ovaidoo",
-      dates: "27.01.25 - 30.01.25 (3 NIGHTS)",
-      room: "President suite ( Room 21)",
-      via: "Website",
-      status: "Confirmed",
-      statusColor: "bg-gray-200 text-gray-700",
-      startDate: new Date(2025, 0, 27),
-      endDate: new Date(2025, 0, 30),
-    },
-    {
-      name: "Franciene Vandyne",
-      dates: "27.01.25 - 30.01.25 (3 NIGHTS)",
-      room: "Delux suite ( Room 001)",
-      via: "Walk-in",
-      status: "Reserved",
-      statusColor: "bg-orange-100 text-orange-600",
-      startDate: new Date(2025, 0, 27),
-      endDate: new Date(2025, 0, 30),
-    },
-    {
-      name: "Jenny Wilson",
-      dates: "27.01.25 - 30.01.25 (3 NIGHTS)",
-      room: "Standard room ( Room 201)",
-      via: "Booking.com",
-      status: "Checked in",
-      statusColor: "bg-green-100 text-green-600",
-      startDate: new Date(2025, 0, 27),
-      endDate: new Date(2025, 0, 30),
-    },
-    {
-      name: "Robert Fox",
-      dates: "24.01.25 - 27.01.25 (3 NIGHTS)",
-      room: "Executive suite ( Room 105)",
-      via: "Website",
-      status: "Checked-out",
-      statusColor: "bg-gray-600 text-white",
-      startDate: new Date(2025, 0, 24),
-      endDate: new Date(2025, 0, 27),
-    },
-    {
-      name: "Savannah Nguyen",
-      dates: "28.01.25 - 31.01.25 (3 NIGHTS)",
-      room: "Luxury suite ( Room 302)",
-      via: "Booking.com",
-      status: "Under Maintenance",
-      statusColor: "bg-orange-600 text-white",
-      startDate: new Date(2025, 0, 28),
-      endDate: new Date(2025, 0, 31),
-    },
-    {
-      name: "Kristin Watson",
-      dates: "27.01.25 - 29.01.25 (2 NIGHTS)",
-      room: "Standard room ( Room 115)",
-      via: "Walk-in",
-      status: "Cancelled",
-      statusColor: "bg-red-600 text-white",
-      startDate: new Date(2025, 0, 27),
-      endDate: new Date(2025, 0, 29),
-    },
-    {
-      name: "Michael Brown",
-      dates: "25.01.25 - 28.01.25 (3 NIGHTS)",
-      room: "Deluxe suite ( Room 210)",
-      via: "Booking.com",
-      status: "Confirmed",
-      statusColor: "bg-gray-200 text-gray-700",
-      startDate: new Date(2025, 0, 25),
-      endDate: new Date(2025, 0, 28),
-    },
-    {
-      name: "Sarah Johnson",
-      dates: "26.01.25 - 29.01.25 (3 NIGHTS)",
-      room: "Standard room ( Room 305)",
-      via: "Website",
-      status: "Reserved",
-      statusColor: "bg-orange-100 text-orange-600",
-      startDate: new Date(2025, 0, 26),
-      endDate: new Date(2025, 0, 29),
-    },
-    {
-      name: "David Lee",
-      dates: "01.02.25 - 04.02.25 (3 NIGHTS)",
-      room: "Executive suite ( Room 108)",
-      via: "Walk-in",
-      status: "Confirmed",
-      statusColor: "bg-gray-200 text-gray-700",
-      startDate: new Date(2025, 1, 1),
-      endDate: new Date(2025, 1, 4),
-    },
-    {
-      name: "Emily Chen",
-      dates: "02.02.25 - 05.02.25 (3 NIGHTS)",
-      room: "President suite ( Room 22)",
-      via: "Booking.com",
-      status: "Checked in",
-      statusColor: "bg-green-100 text-green-600",
-      startDate: new Date(2025, 1, 2),
-      endDate: new Date(2025, 1, 5),
-    },
-  ];
 
   const renderCustomLabel = (value: number) => {
     return (
@@ -263,7 +143,7 @@ export default function Dashboard() {
   return (
     <div className="p-6 space-y-6">
       {/* Stats Cards */}
-      <Cards />
+      <Cards cards={cards} />
 
       {/* Charts Section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -290,7 +170,7 @@ export default function Dashboard() {
                      />
                 <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-center">
                   <div className="text-4xl font-semibold text-gray-900">
-                    80
+                    {rooms.total - rooms.outOfService}
                   </div>
                 </div>
               </div>
@@ -342,7 +222,7 @@ export default function Dashboard() {
                      />
                 <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-center">
                   <div className="text-4xl font-semibold text-gray-900">
-                    80
+                    {bookingsData.reduce((sum, x) => sum + x.value, 0)}
                   </div>
                 </div>
               </div>
@@ -394,7 +274,7 @@ export default function Dashboard() {
                      />
                 <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-center">
                   <div className="text-4xl font-semibold text-gray-900">
-                    85%
+                    {cleanedPct}%
                   </div>
                 </div>
               </div>
@@ -449,7 +329,7 @@ export default function Dashboard() {
                     size="sm"
                     className="h-8 gap-1 cursor-pointer"
                   >
-                    Last Year{" "}
+                    This year{" "}
                     <ChevronDown className="w-3 h-3" />
                   </Button>
                 </div>
@@ -469,10 +349,7 @@ export default function Dashboard() {
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-xl">
-                          $96,000.00
-                        </span>
-                        <span className="text-xs text-red-600 bg-red-50 px-2 py-0.5 rounded">
-                          -5%
+                          {money.owing}
                         </span>
                       </div>
                     </div>
@@ -485,14 +362,11 @@ export default function Dashboard() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-xs text-gray-400 uppercase mb-2">
-                        Overdue Invoices
+                        Owing from past stays
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-xl">
-                          $24,000.00
-                        </span>
-                        <span className="text-xs text-red-600 bg-red-50 px-2 py-0.5 rounded">
-                          -3%
+                          {money.owingPast}
                         </span>
                       </div>
                     </div>
@@ -502,7 +376,7 @@ export default function Dashboard() {
 
               {/* Bar Chart */}
               <div className="h-72">
-                <BarsChart data={revenueData} ticks={[0, 20, 40, 60, 80, 100]} />
+                <BarsChart data={revenueData} ticks={niceTicks(money.months)} />
               </div>
             </CardContent>
           </Card>
@@ -548,9 +422,9 @@ export default function Dashboard() {
                     </div>
                     <div className="flex items-center gap-2">
                       <Star className="w-6 h-6 fill-yellow-400 text-yellow-400" />
-                      <span className="text-3xl">3.6/5</span>
+                      <span className="text-3xl">{reviews.average == null ? "-" : reviews.average + "/5"}</span>
                       <span className="text-sm text-gray-400 ml-1">
-                        (Overall 4.5)
+                        ({reviews.count} {reviews.count === 1 ? "review" : "reviews"})
                       </span>
                     </div>
                   </div>
@@ -576,6 +450,7 @@ export default function Dashboard() {
                     Recent Review
                   </div>
                   <div className="space-y-4">
+                    {guestReviews.length === 0 && <p className="text-sm text-gray-500">No reviews yet.</p>}
                     {guestReviews.map((review, index) => (
                       <div
                         key={index}
@@ -638,7 +513,7 @@ export default function Dashboard() {
                     variant="outline"
                     className="h-8 gap-1 cursor-pointer text-sm border-gray-300 text-gray-600 hover:bg-gray-50"
                   >
-                    Last Week{" "}
+                    Last 30 days{" "}
                     <ChevronDown className="w-3 h-3" />
                   </Button>
                 </div>
@@ -661,7 +536,7 @@ export default function Dashboard() {
                       <div className="text-xs text-gray-400 uppercase tracking-wide mb-1">
                         Total
                       </div>
-                      <div className="text-4xl">30</div>
+                      <div className="text-4xl">{channelTotal}</div>
                     </div>
                   </div>
 
@@ -703,7 +578,7 @@ export default function Dashboard() {
 
         {/* Schedule Section - Takes 1 column */}
         <div>
-          <ScheduleCard bookings={bookingsList} />
+          <ScheduleCard bookings={bookingsList} tasks={taskCards} />
         </div>
       </div>
     </div>

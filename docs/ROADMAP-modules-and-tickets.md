@@ -21,7 +21,7 @@ A main app (own branded sign-in and recovery page) for the hotel's front desk, f
   and `apps/frontdesk/src/data/frontdesk.tsx`. The port script wraps each connected screen so it loads, then renders the prototype's own screen with the rows.
   * **Live**: Room Status (rooms of the hotel's property, with who is in the house), Bookings and Guests (the property's bookings; the guest menu confirms, checks in, checks out
     or marks a no-show). The BFF also has `POST frontdesk/room` (put a room in or out of service) for the room screens.
-  * **Still the prototype's sample data**: the dashboard, loyalty, revenue, reports, settings.
+  * **Still the prototype's sample data**: loyalty, revenue, reports, settings.
   * **How the hotel is kept in the core API**: the hotel is a property (category Commercial, type Hotels & Rentals, subtype Hotel / Inn / Short Term); each kind of room is a `ROOM_TYPE` unit
     under it (rate, beds, guests, amenities, not bookable); each room is a unit under its type. A room's type on the screens is the room type it sits under. The new values
     (`HOTELS_AND_RENTALS`, `HOTEL`, `INN`, `SHORT_TERM`, `ROOM_TYPE`) are in project-x. `scripts/seed-elysium.mjs` loads Elysium's six room types and eleven rooms from elysiumsuites.com.
@@ -34,6 +34,8 @@ A main app (own branded sign-in and recovery page) for the hotel's front desk, f
   * **Payments** (live, 2026-12-16): the booking page records money taken at the desk (cash, mobile money, bank, card, cheque) or makes a Paystack checkout for the guest, and **Check payment** asks Paystack about it; the webhook also completes it.
     project-x `/api/v1/booking-payments` makes ordinary billing payments that name the booking, and each completed one is added to the booking's paid amount once. A desk user who may not confirm money leaves it "Awaiting confirmation".
     Payments & Invoices lists them; invoices are not raised for bookings. Refunds are still recorded only.
+  * **Dashboard** (live, 2026-12-17; `GET frontdesk/dashboard`): project-x `GET /api/v1/workflows/statistics/hotel/{propertyId}` counts rooms, bookings, money received (completed booking payments), channels (last 30 days), reviews and open tasks in the database.
+    Tasks are `tickets` of type TASK for the property: **Add Task** (header and Schedule card) makes one (`POST frontdesk/task`), the card and Tasks tab list the open ones. The prototype's task room, assignee and attachment are left out. The sidebar's Dashboard is the landing page again.
   * **Room page** (live, 2026-12-16): photos, details, amenities and the guest in the room. Edit room (name, floor, room type, availability, housekeeping, and the type's rate, guests and bed, which change every room of the type; only what changed is sent), Edit room type (rate, guests, bed, tagline,
     description, highlights; the rooms under it follow), Edit amenities (a picker over the core API's amenity catalog, `/api/v1/amenities`) and photos (upload and remove, on the room type).
   * **Add New Booking** (live, 2026-12-16): the dates, the property's room types and rooms (a room already booked in the dates is shown as booked and cannot be picked; the BFF applies the core API's own overlap

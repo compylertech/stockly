@@ -2092,5 +2092,221 @@ edit("AppLayout.tsx", (t) => swap(t, `actions: (
             </>
           ),`, "actions: null,"));
 
+// Add Task makes a ticket of type TASK for the property. The prototype's room, assignee and attachment are left out: nothing keeps them yet.
+const TASK_MODAL = String.raw`import { X } from "lucide-react";
+import { useState } from "react";
+import { Button } from "./ui/button";
+import { createTask, useProperty } from "../../data/frontdesk";
+
+interface CreateTaskModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+const FIELD = "h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900";
+
+export default function CreateTaskModal({ isOpen, onClose }: CreateTaskModalProps) {
+  const { current } = useProperty();
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [due, setDue] = useState("");
+  const [priority, setPriority] = useState("medium");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  if (!isOpen) return null;
+  const save = async () => {
+    if (!title.trim()) return setProblem("Give the task a title.");
+    setBusy(true);
+    setProblem("");
+    try {
+      await createTask({ property: current ? current.id : undefined, title, description, priority, due });
+      setTitle("");
+      setDescription("");
+      setDue("");
+      onClose();
+    } catch (e) {
+      setProblem(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <div className="fixed inset-0 z-50 bg-black/40" onClick={onClose} />
+      <div role="dialog" aria-label="Create Task" className="fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-lg bg-white p-6 shadow-xl">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-gray-900">Create Task</h2>
+          <button onClick={onClose} aria-label="Close" className="cursor-pointer rounded p-1 hover:bg-gray-100"><X className="h-5 w-5" /></button>
+        </div>
+        <div className="space-y-4">
+          <div>
+            <label className="mb-1 block text-sm text-gray-900" htmlFor="task-title">Title</label>
+            <input id="task-title" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm text-gray-900" htmlFor="task-description">Description</label>
+            <textarea id="task-description" maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} className="min-h-[80px] w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900" />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="mb-1 block text-sm text-gray-900" htmlFor="task-due">Due date</label>
+              <input id="task-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} className={FIELD} />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm text-gray-900" htmlFor="task-priority">Priority</label>
+              <select id="task-priority" value={priority} onChange={(e) => setPriority(e.target.value)} className={FIELD}>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+            </div>
+          </div>
+          {problem && <p role="alert" className="text-sm text-pill-danger-fg">{problem}</p>}
+        </div>
+        <div className="mt-6 flex justify-end gap-3">
+          <Button variant="outline" onClick={onClose} className="cursor-pointer">Cancel</Button>
+          <Button disabled={busy} onClick={save} className="cursor-pointer bg-teal-700 text-white hover:bg-teal-800">Create task</Button>
+        </div>
+      </div>
+    </>
+  );
+}
+`;
+edit("components/CreateTaskModal.tsx", () => TASK_MODAL);
+
+// The dashboard's cards, charts, reviews, channels and schedule come from the property's own figures.
+edit("lib/status-tone.ts", (t) => swap(t, '  Cancelled: "danger",\n};', '  Cancelled: "danger",\n  "Awaiting confirmation": "warning",\n  "Due in": "success",\n  "Check in": "info",\n  "Due out": "info",\n  "Checked out": "neutral",\n};'));
+edit("components/Cards.tsx", (t) => {
+  t = swap(t, "export default function Cards() {", "export default function Cards({ cards }) {");
+  let i = 0;
+  t = t.replace(/value: "[^"]*",\s*title: "[^"]*",\s*metric: "[^"]*",\s*change: "[^"]*",\s*trend: "(?:up|down)",/g, () => `value: cards[${i}].value, title: cards[${i}].title, note: cards[${i++}].note,`);
+  if (i !== 5) throw new Error("the dashboard cards were not found");
+  const a = t.indexOf('<div className="content-stretch flex gap-2 md:gap-3 items-start relative shrink-0 w-full mt-auto">');
+  const b = t.indexOf("{card.change}</p>", a);
+  if (a < 0 || b < 0) throw new Error("the card trend was not found");
+  const end = t.indexOf("</div>", b) + "</div>".length;
+  return t.slice(0, a) + `<p className="mt-auto leading-[1.5] text-ink-muted text-xs md:text-sm">{card.note}</p>` + t.slice(end);
+});
+edit("components/ScheduleCard.tsx", (t) => {
+  t = swap(t, "export default function ScheduleCard({\n  bookings = [],\n}: ScheduleCardProps) {", "export default function ScheduleCard({\n  bookings = [],\n  tasks = [],\n}: ScheduleCardProps) {");
+  t = swap(t, "  bookings?: Booking[];\n", "  bookings?: Booking[];\n  tasks?: Task[];\n");
+  t = swap(t, "useState(27);", "useState(new Date().getDate());");
+  t = swap(t, "    new Date(2025, 0, 27),\n  );", "    new Date(),\n  );");
+  t = swap(t, "    new Date(2025, 0, 1),\n  ); // January 2025", "    new Date(new Date().getFullYear(), new Date().getMonth(), 1),\n  );");
+  t = swap(t, "      24 + weekOffset,", "      (currentMonth.getMonth() === new Date().getMonth() && currentMonth.getFullYear() === new Date().getFullYear() ? new Date().getDate() - 2 : 1) + weekOffset,");
+  t = t.replace(/const allTasks: Task\[\] = \[[\s\S]*?\n  \];\n/, "const allTasks: Task[] = tasks;\n");
+  if (!t.includes("const allTasks: Task[] = tasks;")) throw new Error("the sample tasks were not found");
+  t = t.replace(/    const isOnSelectedDate = task\.date\.getDate\(\)[\s\S]*?selectedFullDate\.getFullYear\(\);\n/, "");
+  t = swap(t, "return isOnSelectedDate && matchesSearch", "return matchesSearch");
+  t = swap(t, `const bookingStatuses = ["Confirmed", "Reserved", "Checked in", "Checked-out", "Under Maintenance", "Cancelled"];`, `const bookingStatuses = ["Awaiting confirmation", "Confirmed", "Due in", "Check in", "Due out", "Checked out", "Cancelled"];`);
+  t = swap(t, `const taskStatuses = ["pending", "completed"];`, `const taskStatuses = [...new Set(allTasks.map((task) => task.status))];`);
+  t = swap(t, `<span className={pillClass(task.status === "completed" ? "success" : "neutral")}>\n                    {task.status === "completed" ? "Completed" : "Pending"}`, `<span className={pillClass("neutral")}>\n                    {task.status.charAt(0).toUpperCase() + task.status.slice(1)}`);
+  t = swap(t, "No tasks scheduled for this day", "No open tasks");
+  t = swap(t, '  date: Date;\n  priority: "high" | "medium" | "low";\n  status: "pending" | "completed";', '  date: Date | null;\n  priority: "high" | "medium" | "low";\n  status: string;');
+  return t;
+});
+edit("pages/Dashboard.tsx", (t) => {
+  const head = "export default function Dashboard() {";
+  if (!t.includes(head)) throw new Error("Dashboard was not found");
+  for (const name of ["roomAvailabilityData", "bookingsData", "housekeepingData", "revenueData", "bookingChannelsData", "guestReviews", "bookingsList"]) {
+    const block = new RegExp(`  const ${name}(?:: [\\w\\[\\]]+)? = \\[[\\s\\S]*?\\n  \\];\\n`);
+    if (!block.test(t)) throw new Error(`the sample ${name} was not found`);
+    t = t.replace(block, "");
+  }
+  t = t.replace(head, `export default function Dashboard() {
+  const live = useDashboard();
+  return (
+    <Pending live={live} what="the dashboard">
+      <DashboardView dash={live.data[0]} reload={live.reload} />
+    </Pending>
+  );
+}
+
+const dayLabel = (iso) => iso.slice(8, 10) + "." + iso.slice(5, 7) + "." + iso.slice(2, 4);
+const nightsBetween = (from, to) => Math.max(1, Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86400000));
+const localDate = (iso) => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
+const AVATARS = ["#FFB800", "#60D5EC", "#FF9F40"];
+const CHANNEL_LOOK = { ota: ["#4169E1", Globe], walkin: ["#60D5EC", Users], website: ["#4ADE80", Monitor] };
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** The left axis marks five steps up to the largest month, rounded up to a round figure. */
+const niceTicks = (values) => {
+  const top = Math.max(...values, 0);
+  const unit = Math.pow(10, Math.max(0, String(Math.ceil(top)).length - 1));
+  const max = Math.max(unit, Math.ceil(top / unit) * unit);
+  return [0, 1, 2, 3, 4, 5].map((i) => (max / 5) * i);
+};
+
+function DashboardView({ dash, reload }) {
+  const bookingRows = useBookings().data;
+  // A task added from anywhere in the app is read again here.
+  useEffect(() => {
+    window.addEventListener(TASKS_CHANGED, reload);
+    return () => window.removeEventListener(TASKS_CHANGED, reload);
+  }, [reload]);
+  const { rooms, bookings, money, tasks, reviews } = dash;
+  const roomAvailabilityData = [
+    { id: "room-available", name: "Total rooms available", value: rooms.available, color: "#FF9F40" },
+    { id: "room-booked", name: "Booked", value: rooms.occupied, color: "#C939D6" },
+    { id: "room-maintenance", name: "Under maintenance", value: rooms.outOfService, color: "#4ADE80" },
+  ];
+  const bookingsData = [
+    { id: "booking-new", name: "New", value: bookings.awaiting, color: "#2196F3" },
+    { id: "booking-confirmed", name: "Confirmed", value: bookings.confirmed, color: "#4FC3F7" },
+    { id: "booking-checkin", name: "Check In", value: bookings.inHouse, color: "#FF9F40" },
+    { id: "booking-checkout", name: "Check Out", value: bookings.departedLastWeek, color: "#4ADE80" },
+  ];
+  const cleanedPct = rooms.clean + rooms.pending === 0 ? 0 : Math.round((rooms.clean * 100) / (rooms.clean + rooms.pending));
+  const housekeepingData = [
+    { id: "housekeeping-cleaned", name: "Cleaned", value: cleanedPct, color: "#4ADE80" },
+    { id: "housekeeping-pending", name: "Pending", value: rooms.clean + rooms.pending === 0 ? 0 : 100 - cleanedPct, color: "#7C3AED" },
+  ];
+  const revenueData = money.months.map((value, i) => ({ id: "rev-" + MONTH_NAMES[i], month: MONTH_NAMES[i], value }));
+  const channelTotal = dash.channels.reduce((sum, c) => sum + c.value, 0);
+  const bookingChannelsData = dash.channels.map((c) => {
+    const [color, Icon] = CHANNEL_LOOK[c.key];
+    return { id: "channel-" + c.key, name: c.name, value: c.value, color, icon: <Icon style={{ color }} /> };
+  });
+  const guestReviews = reviews.recent.map((r, i) => ({ name: r.guest, initial: r.guest.charAt(0).toUpperCase(), review: r.text, avatar: AVATARS[i % AVATARS.length] }));
+  const bookingsList = bookingRows
+    .filter((b) => b.status !== "Cancelled")
+    .map((b) => ({
+      name: b.name,
+      dates: dayLabel(b.checkIn) + " - " + dayLabel(b.checkOut) + " (" + nightsBetween(b.checkIn, b.checkOut) + " NIGHTS)",
+      room: b.room + (b.roomNumber && b.roomNumber !== "-" ? " (" + b.roomNumber + ")" : ""),
+      via: b.source,
+      status: b.status,
+      startDate: localDate(b.checkIn),
+      endDate: localDate(b.checkOut),
+    }));
+  const taskCards = tasks.items.map((x) => ({ title: x.title, description: x.due ? "Due " + dayLabel(x.due) : "No due date", date: x.due ? localDate(x.due) : null, priority: x.priority, status: x.status }));
+  const cards = [
+    { value: String(bookings.arrivalsToday), title: "Arrivals Today", note: bookings.inHouse + " in the house" },
+    { value: String(rooms.available), title: "Available Rooms", note: "of " + rooms.total + " rooms" },
+    { value: String(rooms.occupied), title: "Occupied Rooms", note: rooms.outOfService + " out of service" },
+    { value: String(tasks.open), title: "Pending Tasks", note: "open tasks" },
+    { value: money.today, title: "Revenue Today", note: "payments received" },
+  ];`);
+  t = `import { useEffect } from "react";\nimport { Pending, TASKS_CHANGED, useBookings, useDashboard } from "../../data/frontdesk";\n` + t;
+  t = swap(t, "<Cards />", "<Cards cards={cards} />");
+  const centre = /(text-4xl font-semibold text-gray-900">\s*)80(\s*<\/div>)/;
+  if (!centre.test(t)) throw new Error("the donut centres were not found");
+  t = t.replace(centre, "$1{rooms.total - rooms.outOfService}$2").replace(centre, "$1{bookingsData.reduce((sum, x) => sum + x.value, 0)}$2");
+  t = swap(t, "85%", "{cleanedPct}%");
+  t = swap(t, '{" "}', '{" "}'); // keeps the next swaps unambiguous
+  t = swap(t, 'Last Year{" "}', 'This year{" "}');
+  t = swap(t, "$96,000.00", "{money.owing}");
+  t = swap(t, "$24,000.00", "{money.owingPast}");
+  t = swap(t, "Overdue Invoices", "Owing from past stays");
+  t = t.replace(/\s*<span className="text-xs text-red-600 bg-red-50 px-2 py-0\.5 rounded">\s*-\d%\s*<\/span>/g, "");
+  t = swap(t, "ticks={[0, 20, 40, 60, 80, 100]}", "ticks={niceTicks(money.months)}");
+  t = swap(t, '<span className="text-3xl">3.6/5</span>', '<span className="text-3xl">{reviews.average == null ? "-" : reviews.average + "/5"}</span>');
+  t = swap(t, "(Overall 4.5)", '({reviews.count} {reviews.count === 1 ? "review" : "reviews"})');
+  t = swap(t, "{guestReviews.map(", '{guestReviews.length === 0 && <p className="text-sm text-gray-500">No reviews yet.</p>}\n                    {guestReviews.map(');
+  t = swap(t, 'Last Week{" "}', 'Last 30 days{" "}');
+  t = swap(t, '<div className="text-4xl">30</div>', '<div className="text-4xl">{channelTotal}</div>');
+  t = swap(t, "<ScheduleCard bookings={bookingsList} />", "<ScheduleCard bookings={bookingsList} tasks={taskCards} />");
+  return t;
+});
+
 console.log("packages:", [...new Set([...files].flatMap((f) => [...readFileSync(f, "utf8").matchAll(/from\s+["']((?:@[\w-]+\/)?[\w.-]+)(?:@[\d.]+)?["']/g)].map((m) => m[1])))].sort().join(" "));
 void readdirSync;

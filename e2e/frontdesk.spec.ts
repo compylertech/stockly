@@ -24,6 +24,15 @@ const CALENDAR = { types: [{ name: "Studio Suites", rooms: [{ id: "00000000-0000
 const PAYMENT = { id: "00000000-0000-4000-8000-0000000000a1", number: "PAY-9", bookingId: "00000000-0000-4000-8000-000000000001", bookingNumber: "12270", guest: "Ama Mensah", amount: "GH₵300.00", value: 300, method: "Paystack", status: "Not paid yet", date: "2027-03-01", note: "", online: true, checkoutUrl: "https://checkout.paystack.com/abc" };
 const SUMMARY = (payments: object[]) => ({ balance: "GH₵1,300.00", owed: 1300, currency: "GHS", onlineEnabled: true, payments });
 
+const DASHBOARD = {
+  rooms: { total: 11, available: 6, occupied: 3, outOfService: 2, clean: 8, pending: 1 },
+  bookings: { arrivalsToday: 2, awaiting: 1, confirmed: 4, inHouse: 3, departedLastWeek: 5 },
+  money: { today: "GH₵150.00", months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 120, 480], owing: "GH₵300.00", owingPast: "GH₵20.00" },
+  channels: [{ key: "ota", name: "OTA (External links)", value: 4 }, { key: "walkin", name: "Walk-ins", value: 3 }, { key: "website", name: "Website", value: 2 }],
+  reviews: { average: null, count: 0, recent: [] },
+  tasks: { open: 1, items: [{ id: "t1", title: "Fix the AC in Chara I", status: "in progress", priority: "high", due: "2027-03-01" }] },
+};
+
 /** The BFF stood in for: who is signed in, and what the desk reads and does. `sent` collects what the screens ask it to do. */
 const ELYSIUM = { id: "p1", name: "Elysium Suites & Apartments", code: "ELYSIUM", kind: "Hotel" };
 
@@ -62,6 +71,11 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
       return json(200, SUMMARY([PAYMENT, { ...PAYMENT, id: "00000000-0000-4000-8000-0000000000a2", number: "PAY-2", status: "Received" }]));
     }
     if (path === "frontdesk/payments") return json(200, [{ ...PAYMENT, id: "a1", number: "PAY-1", method: "Cash", status: "Received", online: false, guest: "Kofi Boateng" }, PAYMENT]);
+    if (path === "frontdesk/dashboard") return json(200, DASHBOARD);
+    if (path === "frontdesk/task") {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      return json(200, { id: "t9" });
+    }
     if (path.startsWith("frontdesk/calendar")) return json(200, CALENDAR);
     if (path.startsWith("frontdesk/booking-options")) {
       const dated = new URL(route.request().url()).searchParams.get("checkOut");
@@ -94,7 +108,8 @@ test("the dashboard is the prototype's, in the suite's teal, for the person sign
   await tab.goto("/#/frontdesk");
   await expect(tab.getByRole("heading", { name: "ESP Hotel Dashboard" })).toBeVisible();
   await expect(tab.getByText("Welcome Esi! 👋")).toBeVisible();
-  await expect(tab.getByText("Total Bookings Today")).toBeVisible();
+  await expect(tab.getByText("Arrivals Today")).toBeVisible();
+  await expect(tab.getByText("No reviews yet.")).toBeVisible();
   await expect(tab.getByText("Room Availability")).toBeVisible();
   // The person, not the prototype's made-up one; and only the screens that are here.
   await expect(side(tab)).toContainText("Esi Owusu");
@@ -146,15 +161,19 @@ test("the user menu and a select are drawn inside the app, with its styles", asy
 test("the Schedule card's day strip, from the suite's own component, picks a day and moves by the week and the month", async ({ page: tab }) => {
   await serve(tab);
   await tab.goto("/#/frontdesk");
-  const strip = (d: string) => tab.getByRole("button", { name: new RegExp(`^\\w{3}\\s*${d}$`) });
-  await expect(tab.getByText("January 2025")).toBeVisible();
-  await expect(strip("27")).toHaveAttribute("aria-pressed", "true");
-  await strip("25").click();
-  await expect(strip("25")).toHaveAttribute("aria-pressed", "true");
+  const strip = (d: number) => tab.getByRole("button", { name: new RegExp(`^\\w{3}\\s*${d}$`) });
+  const now = new Date();
+  const on = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n).getDate();
+  const month = (n: number) => new Date(now.getFullYear(), now.getMonth() + n, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  await expect(tab.getByText(month(0))).toBeVisible();
+  // It opens on today, with two days before it.
+  await expect(strip(on(0))).toHaveAttribute("aria-pressed", "true");
+  await strip(on(1)).click();
+  await expect(strip(on(1))).toHaveAttribute("aria-pressed", "true");
   await tab.getByRole("button", { name: "Next week" }).click();
-  await expect(strip("29")).toBeVisible();
+  await expect(strip(on(5))).toBeVisible();
   await tab.getByRole("button", { name: "Next month" }).click();
-  await expect(tab.getByText("February 2025")).toBeVisible();
+  await expect(tab.getByText(month(1))).toBeVisible();
 });
 
 test("the Front Desk calendar lays each stay across its nights, narrows to a chosen day, and moves by the month", async ({ page: tab }) => {
@@ -177,7 +196,8 @@ test("the Front Desk calendar lays each stay across its nights, narrows to a cho
 test("the revenue bars are drawn", async ({ page: tab }) => {
   await serve(tab);
   await tab.goto("/#/frontdesk");
-  await expect(tab.locator(".recharts-bar-rectangle").first()).toBeVisible();
+  // A month with nothing received has a bar of no height; the last two months of the stand-in have money.
+  await expect(tab.locator(".recharts-bar-rectangle").last()).toBeVisible();
   expect(await tab.locator(".recharts-bar-rectangle").count()).toBe(12);
 });
 
@@ -223,7 +243,7 @@ test("Frontdesk has its own sign-in: signing in opens the desk, a wrong password
   await tab.getByLabel("Password").fill("right");
   await tab.getByLabel("Keep me signed in on this device").check();
   await tab.getByRole("button", { name: "Sign in" }).click();
-  await expect(tab).toHaveURL(/#\/frontdesk\/bookings$/);
+  await expect(tab).toHaveURL(/#\/frontdesk$/);
   expect(sent[0]).not.toHaveProperty("remember");
   expect(sent[1]).toMatchObject({ remember: true });
   // Signing out returns to Frontdesk's own sign-in.
@@ -642,12 +662,11 @@ for (const screen of ["bookings", "guests"]) {
   });
 }
 
-test("staff are not offered the screens that still show sample figures, and land on the bookings", async ({ page: tab }) => {
+test("staff are not offered the screens that still show sample figures", async ({ page: tab }) => {
   await serve(tab, ME, { asStaff: true });
   await tab.goto("/#/frontdesk");
-  await expect(tab).toHaveURL(/#\/frontdesk\/bookings$/);
   const menu = tab.locator("aside nav a");
-  await expect(menu).toHaveText(["Front Desk", "Bookings", "Guests", "Room Status and Availability", "Room Assignments", "Payments & Invoices"]);
+  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Room Status and Availability", "Room Assignments", "Payments & Invoices"]);
   await tab.goto("/#/frontdesk/room-status");
   await expect(tab.getByRole("heading", { name: "Room Status and Availability" }).first()).toBeVisible();
   await expect(tab.getByRole("button", { name: "Add New Room" })).toBeVisible();
@@ -763,4 +782,26 @@ test("Payments lists the bookings' payments, filtered, and opens the booking", a
   await expect(tab.getByRole("button", { name: /Add Payment|Add Invoice/i })).toHaveCount(0);
   await tab.getByRole("button", { name: "12270" }).click();
   await expect(tab).toHaveURL(/#\/frontdesk\/booking\/00000000-0000-4000-8000-000000000001$/);
+});
+
+test("the dashboard shows the property's own figures and tasks, and a task is added from it", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { asStaff: true, sent });
+  await tab.goto("/#/frontdesk");
+  const cards = tab.locator('[data-name="Cards"]');
+  await expect(cards).toContainText("6");
+  await expect(cards).toContainText("Available Rooms");
+  await expect(cards).toContainText("of 11 rooms");
+  await expect(cards).toContainText("GH₵150.00");
+  await expect(tab.getByText("GH₵300.00")).toBeVisible();
+  await expect(tab.getByText("Owing from past stays")).toBeVisible();
+  await expect(tab.getByText("89%").first()).toBeVisible();
+  await tab.getByRole("button", { name: "Tasks" }).click();
+  await expect(tab.getByText("Fix the AC in Chara I")).toBeVisible();
+  await tab.getByRole("button", { name: "Add Task" }).first().click();
+  await tab.getByLabel("Title").fill("Restock minibars");
+  await tab.getByLabel("Priority").selectOption("low");
+  await tab.getByRole("button", { name: "Create task" }).click();
+  await expect(tab.getByRole("dialog")).toHaveCount(0);
+  expect(sent).toEqual([{ path: "frontdesk/task", body: expect.objectContaining({ title: "Restock minibars", priority: "low", description: "", due: "" }) }]);
 });

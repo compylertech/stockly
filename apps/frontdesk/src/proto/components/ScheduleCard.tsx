@@ -46,28 +46,30 @@ interface Booking {
 interface Task {
   title: string;
   description: string;
-  date: Date;
+  date: Date | null;
   priority: "high" | "medium" | "low";
-  status: "pending" | "completed";
+  status: string;
 }
 
 interface ScheduleCardProps {
   bookings?: Booking[];
+  tasks?: Task[];
 }
 
 export default function ScheduleCard({
   bookings = [],
+  tasks = [],
 }: ScheduleCardProps) {
-  const [selectedDate, setSelectedDate] = useState(27);
+  const [selectedDate, setSelectedDate] = useState(new Date().getDate());
   const [selectedFullDate, setSelectedFullDate] = useState(
-    new Date(2025, 0, 27),
+    new Date(),
   );
   const [activeTab, setActiveTab] = useState<
     "bookings" | "tasks"
   >("bookings");
   const [currentMonth, setCurrentMonth] = useState(
-    new Date(2025, 0, 1),
-  ); // January 2025
+    new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  );
   const [weekOffset, setWeekOffset] = useState(0); // Track which week of days to show
   const [searchQuery, setSearchQuery] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
@@ -81,64 +83,14 @@ export default function ScheduleCard({
   const [taskStatusFilters, setTaskStatusFilters] = useState<string[]>([]);
 
   // Sample tasks data
-  const allTasks: Task[] = [
-    {
-      title: "Clean Room 201",
-      description: "Deep cleaning required",
-      date: new Date(2025, 0, 27),
-      priority: "high",
-      status: "pending",
-    },
-    {
-      title: "Maintenance - AC Unit",
-      description: "Room 105 AC repair",
-      date: new Date(2025, 0, 27),
-      priority: "medium",
-      status: "pending",
-    },
-    {
-      title: "Restock Minibar",
-      description: "Room 21 minibar",
-      date: new Date(2025, 0, 28),
-      priority: "low",
-      status: "completed",
-    },
-    {
-      title: "Inspect Fire Alarms",
-      description: "3rd floor inspection",
-      date: new Date(2025, 0, 25),
-      priority: "high",
-      status: "completed",
-    },
-    {
-      title: "Change Linens",
-      description: "All checked-out rooms",
-      date: new Date(2025, 0, 26),
-      priority: "medium",
-      status: "pending",
-    },
-    {
-      title: "Pool Maintenance",
-      description: "Water quality check",
-      date: new Date(2025, 1, 1),
-      priority: "high",
-      status: "pending",
-    },
-    {
-      title: "Garden Landscaping",
-      description: "Front entrance area",
-      date: new Date(2025, 1, 2),
-      priority: "low",
-      status: "pending",
-    },
-  ];
+  const allTasks: Task[] = tasks;
 
   // Generate 5 consecutive dates starting from a base date
   const generateDates = () => {
     const startDate = new Date(
       currentMonth.getFullYear(),
       currentMonth.getMonth(),
-      24 + weekOffset,
+      (currentMonth.getMonth() === new Date().getMonth() && currentMonth.getFullYear() === new Date().getFullYear() ? new Date().getDate() - 2 : 1) + weekOffset,
     );
     const dates = [];
     const dayLabels = [
@@ -213,9 +165,6 @@ export default function ScheduleCard({
 
   // Filter tasks that match the selected date
   const filteredTasks = allTasks.filter((task) => {
-    const isOnSelectedDate = task.date.getDate() === selectedFullDate.getDate() &&
-      task.date.getMonth() === selectedFullDate.getMonth() &&
-      task.date.getFullYear() === selectedFullDate.getFullYear();
     
     // Apply search filter
     const matchesSearch = searchQuery === "" ||
@@ -228,7 +177,7 @@ export default function ScheduleCard({
     // Apply task status filter
     const matchesTaskStatus = taskStatusFilters.length === 0 || taskStatusFilters.includes(task.status);
 
-    return isOnSelectedDate && matchesSearch && matchesPriority && matchesTaskStatus;
+    return matchesSearch && matchesPriority && matchesTaskStatus;
   });
 
   const handlePreviousMonth = () => {
@@ -302,9 +251,9 @@ export default function ScheduleCard({
     setTaskStatusFilters([]);
   };
 
-  const bookingStatuses = ["Confirmed", "Reserved", "Checked in", "Checked-out", "Under Maintenance", "Cancelled"];
+  const bookingStatuses = ["Awaiting confirmation", "Confirmed", "Due in", "Check in", "Due out", "Checked out", "Cancelled"];
   const taskPriorities = ["high", "medium", "low"];
-  const taskStatuses = ["pending", "completed"];
+  const taskStatuses = [...new Set(allTasks.map((task) => task.status))];
 
   const activeFiltersCount = statusFilters.length + priorityFilters.length + taskStatusFilters.length;
 
@@ -561,8 +510,8 @@ export default function ScheduleCard({
                     <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden />
                     {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)} priority
                   </span>
-                  <span className={pillClass(task.status === "completed" ? "success" : "neutral")}>
-                    {task.status === "completed" ? "Completed" : "Pending"}
+                  <span className={pillClass("neutral")}>
+                    {task.status.charAt(0).toUpperCase() + task.status.slice(1)}
                   </span>
                 </div>
               </div>
@@ -570,7 +519,7 @@ export default function ScheduleCard({
           {activeTab === "tasks" &&
             filteredTasks.length === 0 && (
               <div className="text-center py-8 text-gray-500 text-sm">
-                No tasks scheduled for this day
+                No open tasks
               </div>
             )}
         </div>

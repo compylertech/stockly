@@ -40,6 +40,11 @@ const BOOKING: Record<string, Tone> = {
   "Checked-out": "neutral",
   "Under Maintenance": "warning",
   Cancelled: "danger",
+  "Awaiting confirmation": "warning",
+  "Due in": "success",
+  "Check in": "info",
+  "Due out": "info",
+  "Checked out": "neutral",
 };
 export const bookingTone = (status: string): Tone => BOOKING[status] ?? "neutral";
 

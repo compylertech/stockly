@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
+import { dashboardOf, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
 const unit = (over: object = {}) => ({ id: "u1", name: "Suite 101", code: "101", unitType: "ROOM", floorNumber: 1, status: "AVAILABLE", active: true, ...over });
 const booking = (over: object = {}) => ({ id: "b1", bookingNumber: "12270", guestName: "John Smith", checkInDate: "2025-06-10", checkOutDate: "2025-06-12", currency: "GHS", totalAmount: 1234.5, source: "WEBSITE", status: "CONFIRMED", units: [{ unitId: "u1", unitName: "Luxury suite", unitCode: "101" }], ...over });
@@ -616,4 +616,29 @@ test("a booking payment reads in the desk's words, and only a https checkout is 
   expect(paymentRow({ ...made, checkoutUrl: "javascript:alert(1)" })).not.toHaveProperty("checkoutUrl");
   expect(paymentRow({ ...made, provider: "MANUAL", method: "MOBILE_MONEY", status: "COMPLETED" })).toMatchObject({ method: "Mobile money", status: "Received", online: false });
   expect(paymentSummary({ balance: -5, currency: "GHS", onlineEnabled: false, payments: [] })).toMatchObject({ owed: 0, onlineEnabled: false, payments: [] });
+});
+
+test("the dashboard of the core API reads as the screen draws it", () => {
+  const d = dashboardOf({
+    currency: "GHS",
+    rooms: { total: 11, available: 6, occupied: 3, outOfService: 2, housekeepingClean: 8, housekeepingPending: 1 },
+    bookings: { arrivalsToday: 2, awaiting: 1, confirmed: 4, inHouse: 3, departedLastWeek: 5 },
+    money: { receivedToday: 150, receivedByMonth: [0, 0, 10], owing: 300, owingFromPastStays: 20 },
+    channels: [{ source: "BOOKING_COM", count: 3 }, { source: "AIRBNB", count: 1 }, { source: "WEBSITE", count: 2 }, { source: "PHONE", count: 1 }, { source: "WALK_IN", count: 2 }],
+    reviews: { average: 4.5, count: 2, recent: [{ guest: "Ama", text: "Lovely" }] },
+    tasks: { open: 1, items: [{ id: "t1", title: "Fix AC", status: "IN_PROGRESS", priority: "CRITICAL", dueDate: "2027-03-01T23:59:59Z" }] },
+  });
+  expect(d.rooms).toEqual({ total: 11, available: 6, occupied: 3, outOfService: 2, clean: 8, pending: 1 });
+  expect(d.money).toEqual({ today: "GH₵150.00", months: [0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0], owing: "GH₵300.00", owingPast: "GH₵20.00" });
+  expect(d.channels.map((c) => [c.key, c.value])).toEqual([["ota", 4], ["walkin", 3], ["website", 2]]);
+  expect(d.tasks.items).toEqual([{ id: "t1", title: "Fix AC", status: "in progress", priority: "high", due: "2027-03-01" }]);
+  // A property with nothing yet reads as zeros and no reviews.
+  expect(dashboardOf({})).toMatchObject({ rooms: { total: 0 }, reviews: { average: null, count: 0, recent: [] }, tasks: { open: 0, items: [] } });
+});
+
+test("a task typed at the desk becomes a ticket of the property", () => {
+  const P = "00000000-0000-4000-8000-0000000000aa";
+  expect(newTask({ title: " Fix AC ", description: "Room 4", priority: "high", due: "2027-03-01" }, P)).toEqual({ title: "Fix AC", description: "Room 4", type: "TASK", priority: "HIGH", referenceType: "PROPERTY", referenceId: P, dueDate: "2027-03-01T23:59:59Z" });
+  expect(newTask({ title: "Restock", priority: "low" }, P)).not.toHaveProperty("dueDate");
+  for (const bad of [{ title: "", priority: "low" }, { title: "x", priority: "urgent" }, { title: "x", priority: "low", due: "2027-02-30" }, { title: "x".repeat(121), priority: "low" }]) expect(newTask(bad, P)).toBeUndefined();
 });
