@@ -2308,5 +2308,32 @@ function DashboardView({ dash, reload }) {
   return t;
 });
 
+// Revenue Overview and Reports read the property's report (project-x workflows/statistics, hotel/{id}/report). The screens are written by hand in
+// src/reports; the prototype's pages are only handed to them. Housekeeping and Inventory reports have no data yet, so they are not offered.
+edit("pages/RevenueOverview.tsx", (t) => {
+  if (!t.includes("export default function RevenueOverview()")) throw new Error("RevenueOverview was not found");
+  return `export { default } from "../../reports/RevenueOverview";\n`;
+});
+edit("pages/Reports.tsx", (t) => {
+  if (!t.includes("export default function Reports()")) throw new Error("Reports was not found");
+  return `import { useOutletContext } from "../../compat/router";
+import ReportsView from "../../reports/Reports";
+
+export default function Reports() {
+  const { selectedReport } = useOutletContext();
+  return <ReportsView report={selectedReport} />;
+}
+`;
+});
+edit("imports/Dropdown-2249-7936.tsx", (t) => {
+  for (const name of ["Housekeeping Reports", "Inventory Report"]) {
+    const line = new RegExp(`\\n\\s*<DropdownItems\\d* onClick=\\{\\(\\) => onSelect\\?\\.\\('${name}'\\)\\} />`);
+    if (!line.test(t)) throw new Error(name + " was not found in the report menu");
+    t = t.replace(line, "");
+  }
+  return t;
+});
+edit("AppLayout.tsx", (t) => swap(t, "useState('Select report')", "useState('Financial Report')"));
+
 console.log("packages:", [...new Set([...files].flatMap((f) => [...readFileSync(f, "utf8").matchAll(/from\s+["']((?:@[\w-]+\/)?[\w.-]+)(?:@[\d.]+)?["']/g)].map((m) => m[1])))].sort().join(" "));
 void readdirSync;

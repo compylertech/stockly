@@ -24,6 +24,18 @@ const CALENDAR = { types: [{ name: "Studio Suites", rooms: [{ id: "00000000-0000
 const PAYMENT = { id: "00000000-0000-4000-8000-0000000000a1", number: "PAY-9", bookingId: "00000000-0000-4000-8000-000000000001", bookingNumber: "12270", guest: "Ama Mensah", amount: "GH₵300.00", value: 300, method: "Paystack", status: "Not paid yet", date: "2027-03-01", note: "", online: true, checkoutUrl: "https://checkout.paystack.com/abc" };
 const SUMMARY = (payments: object[]) => ({ balance: "GH₵1,300.00", owed: 1300, currency: "GHS", onlineEnabled: true, payments });
 
+const REPORT = {
+  from: "2027-03-01", to: "2027-03-31", year: 2027, currency: "GHS", rooms: 10,
+  revenue: { total: "GH₵3,000.00", value: 3000, change: 50, months: [0, 0, 3000, 0, 0, 0, 0, 0, 0, 0, 0, 0], monthsLastYear: [0, 0, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0], channels: [{ name: "Booking.com", value: 2000 }, { name: "Direct", value: 1000 }], roomTypes: [{ name: "Studio Suites", value: 3000 }], adr: "GH₵19.35", revpar: "GH₵9.68" },
+  occupancy: {
+    rate: 50, change: 10, sold: 155, available: 310, stays: 20, averageStay: 2.5, months: [0, 0, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0], monthsLastYear: [0, 0, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    days: Array.from({ length: 12 }, (_, i) => ({ date: `2027-03-${String(i + 1).padStart(2, "0")}`, sold: 5, arrivals: 2, departures: 1, rate: 50 })),
+    roomTypes: [{ name: "Studio Suites", rooms: 10, sold: 155, rate: 50 }], weekdays: [50, 40, 30, 20, 10, 0, 60],
+  },
+  expenses: { total: "GH₵1,200.00", value: 1200, change: null, months: [0, 0, 1200, 0, 0, 0, 0, 0, 0, 0, 0, 0], categories: [{ name: "Electricity", value: 1200 }] },
+  profit: { value: 1800, total: "GH₵1,800.00", margin: 60 },
+};
+
 const DASHBOARD = {
   rooms: { total: 11, available: 6, occupied: 3, outOfService: 2, clean: 8, pending: 1 },
   bookings: { arrivalsToday: 2, awaiting: 1, confirmed: 4, inHouse: 3, departedLastWeek: 5 },
@@ -72,6 +84,10 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
     }
     if (path === "frontdesk/payments") return json(200, [{ ...PAYMENT, id: "a1", number: "PAY-1", method: "Cash", status: "Received", online: false, guest: "Kofi Boateng" }, PAYMENT]);
     if (path === "frontdesk/dashboard") return json(200, DASHBOARD);
+    if (path === "frontdesk/report") {
+      desk.asked?.push(new URL(route.request().url()).search);
+      return json(200, REPORT);
+    }
     if (path === "frontdesk/task") {
       desk.sent?.push({ path, body: route.request().postDataJSON() });
       return json(200, { id: "t9" });
@@ -662,11 +678,11 @@ for (const screen of ["bookings", "guests"]) {
   });
 }
 
-test("staff are not offered the screens that still show sample figures", async ({ page: tab }) => {
+test("staff are not offered the screens that still show sample figures (loyalty, settings)", async ({ page: tab }) => {
   await serve(tab, ME, { asStaff: true });
   await tab.goto("/#/frontdesk");
   const menu = tab.locator("aside nav a");
-  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Room Status and Availability", "Room Assignments", "Payments & Invoices"]);
+  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Room Status and Availability", "Room Assignments", "Revenue Overview", "Payments & Invoices", "Reports"]);
   await tab.goto("/#/frontdesk/room-status");
   await expect(tab.getByRole("heading", { name: "Room Status and Availability" }).first()).toBeVisible();
   await expect(tab.getByRole("button", { name: "Add New Room" })).toBeVisible();
@@ -804,4 +820,51 @@ test("the dashboard shows the property's own figures and tasks, and a task is ad
   await tab.getByRole("button", { name: "Create task" }).click();
   await expect(tab.getByRole("dialog")).toHaveCount(0);
   expect(sent).toEqual([{ path: "frontdesk/task", body: expect.objectContaining({ title: "Restock minibars", priority: "low", description: "", due: "" }) }]);
+});
+
+test("Revenue Overview shows the property's figures for the period, switches views, and exports a CSV", async ({ page: tab }) => {
+  const asked: string[] = [];
+  await serve(tab, ME, { asStaff: true, asked });
+  await tab.goto("/#/frontdesk/revenue-overview");
+  await expect(tab.getByText("GH₵3,000.00").first()).toBeVisible();
+  await expect(tab.getByText("Revenue by Channel")).toBeVisible();
+  await expect(tab.getByText("Booking.com")).toBeVisible();
+  await expect(tab.getByText("Revenue by Room Type")).toBeVisible();
+  expect(asked.some((q) => /from=\d{4}-\d{2}-01&to=\d{4}-\d{2}-\d{2}/.test(q))).toBe(true);
+  await tab.getByLabel("Metrics").click();
+  await tab.getByRole("option", { name: "Occupancy Metrics" }).click();
+  await expect(tab.getByText("50%").first()).toBeVisible();
+  await expect(tab.getByText("2.5 nights")).toBeVisible();
+  await tab.getByLabel("Period").click();
+  await tab.getByRole("option", { name: "This Year" }).click();
+  await expect.poll(() => asked.some((q) => /from=\d{4}-01-01&to=\d{4}-12-31/.test(q))).toBe(true);
+  const download = tab.waitForEvent("download");
+  await tab.getByRole("button", { name: "Export" }).click();
+  expect((await download).suggestedFilename()).toMatch(/^overview-occupancy-\d{4}-01-01-\d{4}-12-31\.csv$/);
+});
+
+test("Reports offers the reports that have data, and shows the financial, occupancy and daily ones", async ({ page: tab }) => {
+  await serve(tab, ME, { asStaff: true });
+  await tab.goto("/#/frontdesk/reports");
+  await expect(tab.getByRole("heading", { name: "Financial Report" })).toBeVisible();
+  await expect(tab.getByText("GH₵9.68")).toBeVisible();
+  await tab.getByRole("tab", { name: "Profitability" }).or(tab.getByRole("button", { name: "Profitability" })).click();
+  await expect(tab.getByText("GH₵1,800.00").first()).toBeVisible();
+  await expect(tab.getByText("60%").first()).toBeVisible();
+  await tab.getByRole("button", { name: "Financial Report" }).first().click();
+  await expect(tab.getByText("Housekeeping Reports")).toHaveCount(0);
+  await expect(tab.getByText("Inventory Report")).toHaveCount(0);
+  await tab.getByText("Occupancy Report").click();
+  await expect(tab.getByRole("heading", { name: "Occupancy Report" })).toBeVisible();
+  await expect(tab.getByText("Daily Occupancy Details")).toBeVisible();
+  await expect(tab.locator("tbody tr")).toHaveCount(10);
+  await tab.getByRole("button", { name: "Room Analysis" }).click();
+  await expect(tab.getByRole("cell", { name: "Studio Suites" })).toBeVisible();
+  await tab.getByRole("button", { name: "Occupancy Report" }).first().click();
+  await tab.getByText("Daily Report").click();
+  await expect(tab.getByRole("heading", { name: "Daily Report" })).toBeVisible();
+  await expect(tab.getByText("Arrivals")).toBeVisible();
+  const download = tab.waitForEvent("download");
+  await tab.getByRole("button", { name: "Export" }).click();
+  expect((await download).suggestedFilename()).toMatch(/^daily-/);
 });

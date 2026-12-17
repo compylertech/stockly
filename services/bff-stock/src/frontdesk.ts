@@ -468,6 +468,79 @@ export function dashboardOf(d: Json): FrontdeskDashboard {
   };
 }
 
+export interface FrontdeskReport {
+  from: string;
+  to: string;
+  year: number;
+  currency: string;
+  rooms: number;
+  revenue: { total: string; value: number; change: number | null; months: number[]; monthsLastYear: number[]; channels: { name: string; value: number }[]; roomTypes: { name: string; value: number }[]; adr: string; revpar: string };
+  occupancy: {
+    rate: number; change: number | null; sold: number; available: number; stays: number; averageStay: number;
+    months: number[]; monthsLastYear: number[]; days: { date: string; sold: number; arrivals: number; departures: number; rate: number }[];
+    roomTypes: { name: string; rooms: number; sold: number; rate: number }[]; weekdays: number[];
+  };
+  expenses: { total: string; value: number; change: number | null; months: number[]; categories: { name: string; value: number }[] };
+  profit: { value: number; total: string; margin: number | null };
+}
+
+const CHANNELS: Record<string, string> = { DIRECT: "Direct", WEBSITE: "Website", BOOKING_COM: "Booking.com", AIRBNB: "Airbnb", VRBO: "Vrbo", EXPEDIA: "Expedia", PHONE: "Phone", WALK_IN: "Walk-in", CORPORATE: "Corporate", TRAVEL_AGENT: "Travel agent" };
+const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0);
+const change = (now: number, before: number) => (before > 0 ? Math.round(((now - before) / before) * 1000) / 10 : null);
+const twelve = (list: unknown) => Array.from({ length: 12 }, (_, i) => num(Number(((list ?? []) as unknown[])[i])));
+const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+
+/** The hotel report of the core API in what the screens draw: rates worked out here, money in words only where a card shows it. */
+export function reportOf(d: Json): FrontdeskReport {
+  const currency = String(d.currency ?? "");
+  const year = num(d.year);
+  const rev = d.revenue ?? {};
+  const occ = d.occupancy ?? {};
+  const exp = d.expenses ?? {};
+  const rooms = num(d.rooms);
+  const revenue = num(Number(rev.total));
+  const expenses = num(Number(exp.total));
+  const sold = num(occ.nightsSold);
+  const available = num(occ.nightsAvailable);
+  const rate = pct(sold, available);
+  const monthRate = (list: unknown, y: number) => twelve(list).map((n, i) => pct(n, rooms * daysInMonth(y, i)));
+  const amounts = (list: unknown, names?: Record<string, string>) =>
+    ((list ?? []) as Json[]).map((a) => ({ name: names?.[a.name] ?? words(String(a.name ?? "")), value: num(Number(a.amount)) })).filter((a) => a.value !== 0);
+  return {
+    from: String(d.from),
+    to: String(d.to),
+    year,
+    currency,
+    rooms,
+    revenue: {
+      total: money(currency, revenue),
+      value: revenue,
+      change: change(revenue, num(Number(rev.previous))),
+      months: twelve(rev.byMonth),
+      monthsLastYear: twelve(rev.byMonthLastYear),
+      channels: amounts(rev.byChannel, CHANNELS),
+      roomTypes: amounts(rev.byRoomType),
+      adr: money(currency, sold > 0 ? revenue / sold : 0),
+      revpar: money(currency, available > 0 ? revenue / available : 0),
+    },
+    occupancy: {
+      rate,
+      change: change(rate, pct(num(occ.previousNightsSold), available)),
+      sold,
+      available,
+      stays: num(occ.stays),
+      averageStay: num(Number(occ.averageStay)),
+      months: monthRate(occ.soldByMonth, year),
+      monthsLastYear: monthRate(occ.soldByMonthLastYear, year - 1),
+      days: ((occ.days ?? []) as Json[]).map((x) => ({ date: String(x.date), sold: num(x.sold), arrivals: num(x.arrivals), departures: num(x.departures), rate: pct(num(x.sold), rooms) })),
+      roomTypes: ((occ.byRoomType ?? []) as Json[]).map((t) => ({ name: String(t.type) || "Other rooms", rooms: num(t.rooms), sold: num(t.nightsSold), rate: pct(num(t.nightsSold), num(t.nightsAvailable)) })),
+      weekdays: Array.from({ length: 7 }, (_, i) => num(Number((occ.byWeekday ?? [])[i]))),
+    },
+    expenses: { total: money(currency, expenses), value: expenses, change: change(expenses, num(Number(exp.previous))), months: twelve(exp.byMonth), categories: amounts(exp.byCategory) },
+    profit: { value: revenue - expenses, total: money(currency, revenue - expenses), margin: revenue > 0 ? Math.round(((revenue - expenses) / revenue) * 1000) / 10 : null },
+  };
+}
+
 export const TASK_PRIORITIES: Record<string, string> = { low: "LOW", medium: "MEDIUM", high: "HIGH" };
 
 /** What the core API is asked to make of a task typed at the desk, or undefined if it isn't a task. */
@@ -1090,6 +1163,13 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (!task) throw refuse(400, "BAD_REQUEST", "Give the task a title, a priority, and a due date if it has one.");
       const made = await asUser(req, res, "/api/v1/tickets", task, "POST");
       return { id: String(made?.id ?? "") };
+    },
+    "GET /api/bff/frontdesk/report": async (req: IncomingMessage, res: ServerResponse) => {
+      const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
+      const from = q.get("from");
+      const to = q.get("to");
+      if (!isoDay(from) || !isoDay(to) || to < from || (Date.parse(to) - Date.parse(from)) / 86_400_000 > 365) throw bad();
+      return reportOf(await asUser(req, res, `/api/v1/workflows/statistics/hotel/${await property(req, res)}/report?from=${from}&to=${to}`));
     },
     "GET /api/bff/frontdesk/booking-options": async (req: IncomingMessage, res: ServerResponse) => {
       const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");

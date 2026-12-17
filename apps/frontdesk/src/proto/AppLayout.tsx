@@ -49,7 +49,7 @@ export default function AppLayout() {
   const [isAddStaffOpen, setIsAddStaffOpen] = useState(false);
   const [isAddShiftOpen, setIsAddShiftOpen] = useState(false);
   const [isReportDropdownOpen, setIsReportDropdownOpen] = useState(false);
-  const [selectedReport, setSelectedReport] = useState('Select report');
+  const [selectedReport, setSelectedReport] = useState('Financial Report');
   const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();

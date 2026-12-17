@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { dashboardOf, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
+import { dashboardOf, reportOf, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
 const unit = (over: object = {}) => ({ id: "u1", name: "Suite 101", code: "101", unitType: "ROOM", floorNumber: 1, status: "AVAILABLE", active: true, ...over });
 const booking = (over: object = {}) => ({ id: "b1", bookingNumber: "12270", guestName: "John Smith", checkInDate: "2025-06-10", checkOutDate: "2025-06-12", currency: "GHS", totalAmount: 1234.5, source: "WEBSITE", status: "CONFIRMED", units: [{ unitId: "u1", unitName: "Luxury suite", unitCode: "101" }], ...over });
@@ -641,4 +641,24 @@ test("a task typed at the desk becomes a ticket of the property", () => {
   expect(newTask({ title: " Fix AC ", description: "Room 4", priority: "high", due: "2027-03-01" }, P)).toEqual({ title: "Fix AC", description: "Room 4", type: "TASK", priority: "HIGH", referenceType: "PROPERTY", referenceId: P, dueDate: "2027-03-01T23:59:59Z" });
   expect(newTask({ title: "Restock", priority: "low" }, P)).not.toHaveProperty("dueDate");
   for (const bad of [{ title: "", priority: "low" }, { title: "x", priority: "urgent" }, { title: "x", priority: "low", due: "2027-02-30" }, { title: "x".repeat(121), priority: "low" }]) expect(newTask(bad, P)).toBeUndefined();
+});
+
+test("the hotel report works out rates, changes and profit, and an empty one is all zeros", () => {
+  const months = [100, 200, ...Array(10).fill(0)];
+  const r = reportOf({
+    currency: "GHS", from: "2026-03-01", to: "2026-03-31", year: 2026, rooms: 10,
+    revenue: { total: 3000, previous: 2000, byMonth: months, byMonthLastYear: [], byChannel: [{ name: "BOOKING_COM", amount: 2000 }, { name: "DIRECT", amount: 1000 }, { name: "PHONE", amount: 0 }], byRoomType: [{ name: "Deluxe", amount: 3000 }] },
+    occupancy: { nightsSold: 155, nightsAvailable: 310, previousNightsSold: 62, stays: 20, averageStay: 2.5, soldByMonth: [31, ...Array(11).fill(0)], soldByMonthLastYear: [], days: [{ date: "2026-03-01", sold: 5, arrivals: 2, departures: 1 }], byRoomType: [{ type: "Deluxe", rooms: 6, nightsSold: 93, nightsAvailable: 186 }, { type: "", rooms: 4, nightsSold: 62, nightsAvailable: 124 }], byWeekday: [50, 0, 0, 0, 0, 0, 0] },
+    expenses: { total: 1200, previous: 0, byMonth: [], byCategory: [{ name: "ELECTRICITY", amount: 1200 }] },
+  });
+  expect(r.revenue).toMatchObject({ total: "GH₵3,000.00", change: 50, adr: expect.stringContaining("19.35"), revpar: expect.stringContaining("9.68") });
+  expect(r.revenue.channels).toEqual([{ name: "Booking.com", value: 2000 }, { name: "Direct", value: 1000 }]);
+  expect(r.revenue.months.slice(0, 3)).toEqual([100, 200, 0]);
+  expect(r.occupancy).toMatchObject({ rate: 50, change: 150, stays: 20, averageStay: 2.5 });
+  expect(r.occupancy.months[0]).toBe(10);
+  expect(r.occupancy.days[0]).toMatchObject({ rate: 50, arrivals: 2 });
+  expect(r.occupancy.roomTypes).toEqual([{ name: "Deluxe", rooms: 6, sold: 93, rate: 50 }, { name: "Other rooms", rooms: 4, sold: 62, rate: 50 }]);
+  expect(r.expenses).toMatchObject({ change: null, categories: [{ name: "Electricity", value: 1200 }] });
+  expect(r.profit).toMatchObject({ value: 1800, margin: 60 });
+  expect(reportOf({})).toMatchObject({ revenue: { value: 0, change: null }, occupancy: { rate: 0 }, profit: { margin: null } });
 });

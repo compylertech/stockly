@@ -364,6 +364,32 @@ export async function createTask(input: { property?: string; title: string; desc
   window.dispatchEvent(new Event(TASKS_CHANGED));
 }
 
+export interface Report {
+  from: string;
+  to: string;
+  year: number;
+  currency: string;
+  rooms: number;
+  revenue: { total: string; value: number; change: number | null; months: number[]; monthsLastYear: number[]; channels: { name: string; value: number }[]; roomTypes: { name: string; value: number }[]; adr: string; revpar: string };
+  occupancy: {
+    rate: number;
+    change: number | null;
+    sold: number;
+    available: number;
+    stays: number;
+    averageStay: number;
+    months: number[];
+    monthsLastYear: number[];
+    days: { date: string; sold: number; arrivals: number; departures: number; rate: number }[];
+    roomTypes: { name: string; rooms: number; sold: number; rate: number }[];
+    weekdays: number[];
+  };
+  expenses: { total: string; value: number; change: number | null; months: number[]; categories: { name: string; value: number }[] };
+  profit: { value: number; total: string; margin: number | null };
+}
+/** Revenue, occupancy and expenses of the property between two days (YYYY-MM-DD, at most a year); `data` holds the report as the only row. */
+export const useReport = (from: string, to: string) => useForProperty<Report>(`report?from=${from}&to=${to}`, true);
+
 export const useRooms = () => useForProperty<Room>("rooms");
 export const useBookings = () => useForProperty<BookingRow>("bookings");
 
