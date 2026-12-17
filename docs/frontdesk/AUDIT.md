@@ -41,7 +41,7 @@ Each step is small enough to build, test and ship on its own. The first ones fix
 | 3 | ~~Add New Room creates a room~~ **Done 2026-12-16** | None needed |
 | 4 | ~~Front Desk calendar and Room Assignments~~ **Done 2026-12-16** | None needed |
 | 5 | ~~Record payments on a booking, then Payments & Invoices~~ **Done 2026-12-16** | New: `/api/v1/booking-payments` (`modules/workflows/booking`) |
-| 6 | Dashboard | New statistics workflow in project-x, `modules/workflows/statistics` (owner, 2026-12-16): counts from rooms and bookings, reviews from `property-reviews`; tasks need a decision. Not researched yet |
+| 6 | Dashboard | New statistics workflow in project-x, `modules/workflows/statistics` (owner, 2026-12-16): counts from rooms and bookings, reviews from `property-reviews`; tasks need a decision. Researched 2026-12-17, see below |
 | 7 | Revenue Overview and Reports | `property-expenses` exists; **no hotel reporting endpoint found**; depends on step 5 |
 | 8 | Organisation and Account Settings | `users`, `roles`, `properties`, `property-rates` exist |
 | 9 | Loyalty Programs | `loyalty/*` exists; **check it matches the screens' tiers and rewards** |
@@ -54,3 +54,24 @@ Each step is small enough to build, test and ship on its own. The first ones fix
 1. ~~Unfinished screens~~ **Hidden 2026-12-16** (`apps/frontdesk/src/compat/unfinished.ts`): out of the menus, and Frontdesk opens on Bookings. Each comes back as it is connected. To show them: `localStorage.setItem("frontdesk:unfinished", "show")`.
 2. ~~Payments~~ **Both** (owner, 2026-12-16): by hand at the desk, and Paystack links.
 3. **Housekeeping and maintenance:** use project-x work orders (`work-orders`), or build a module?
+
+## Step 6 research: Dashboard (2026-12-17)
+
+What project-x has and what each Dashboard piece needs. The existing `workflows/statistics` is for landlords (rent, tenants, owners), not hotels, so a hotel one is new.
+
+| Dashboard piece | Source | Gap |
+|---|---|---|
+| Cards: bookings today, available and occupied rooms | rooms (unit status, housekeeping) and bookings (arrivals) | None; counted in the new workflow |
+| Cards: revenue today | completed booking payments (step 5) | Counted from payments, not booking totals |
+| Cards: pending tasks, and the Schedule card's Tasks tab and Add Task | `tickets` of type TASK (the manager statistics already read them) | **Decision**: use tickets, see below |
+| Room Availability donut | rooms by status | None |
+| Bookings donut (new, confirmed, check in, check out) | bookings by status for the property (`/bookings/stats/status-counts/property/{id}`) | None |
+| Housekeeping Progress donut | rooms' `housekeepingStatus` | None |
+| Revenue chart | bookings by month (`/bookings/stats/monthly/property/{id}`: count and total by check-in month) or payments by month | Choose: booked or received. Payments received is the honest one |
+| Total Pending Payments | sum of booking balances | None |
+| Overdue Invoices | no booking invoices exist | Relabel as "Owing from past stays" (balance on checked-out bookings) |
+| Booking Channels | bookings by source; the existing source counts are for all properties | Count per property in the new workflow |
+| Guest satisfaction and Recent Review | `property-reviews` (`overallRating`, `title`, `content`; average and rating distribution queries exist; `/by-property/{id}`) | Needs an average and the latest few in one call; an empty property shows "No reviews yet" |
+| Trend lines under the cards ("+1.01% this week") | none | Compare with the same measure a week ago, or leave them out |
+
+Plan: one new `GET /api/v1/workflows/statistics/hotel/{propertyId}` in `modules/workflows/statistics` returning all of the above for a property (counts done in the database, so the Dashboard does not read every booking). The BFF adds one route and the port script replaces the sample arrays.
