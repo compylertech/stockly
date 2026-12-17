@@ -254,12 +254,7 @@ export default function AppLayout() {
         return {
           title: "Payments & Invoices",
           subtitle: "Manage payments and invoices",
-          actions: (
-            <>
-              <AddPaymentModal />
-              <AddInvoiceModal />
-            </>
-          ),
+          actions: null,
         };
       case "/reports":
         return {

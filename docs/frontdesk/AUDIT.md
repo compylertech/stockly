@@ -9,17 +9,17 @@ As of 2026-12-16, STOCKLY `main` at `fc096e5`. Taken from reading the code (`app
 | Screen | State | What is wrong or missing |
 |---|---|---|
 | Add New Booking | Live | — |
-| Booking Details | Live | No way to record a payment |
+| Booking Details | Live | Records desk payments and Paystack links; refunds are not paid out from here |
 | Room Details | Live | — |
 | Room Status | Live | — |
 | Bookings | Live | Lists only each booking's first room |
 | Guests | Live | Built from bookings, so it lists a booking per row, not a guest per row |
-| Guest Details | Live | Their stays at this property only; no way to record a payment |
+| Guest Details | Live | Their stays at this property only; payments are recorded on the booking |
 | Add New Room | Live | Adds a room to an existing room type; new room types can't be made here |
 | Dashboard | Sample | All figures, charts, tasks and reviews |
 | Front Desk (calendar) | Live | — |
 | Room Assignments | Live | Moves stays that have not started; same calendar as Front Desk |
-| Payments & Invoices | Sample | Both lists; the add-payment and add-invoice forms save nothing |
+| Payments & Invoices | Live | The bookings' payments only; invoices left out, as nothing raises them for bookings |
 | Revenue Overview | Sample | All figures; Export does nothing |
 | Reports | Sample | All reports; date pickers and Export do nothing |
 | Loyalty Programs (list, details, new) | Sample | Saves nothing; edit and delete do nothing |
@@ -40,7 +40,7 @@ Each step is small enough to build, test and ship on its own. The first ones fix
 | 2 | ~~Guest Details shows the real guest and their stays~~ **Done 2026-12-16** | None needed |
 | 3 | ~~Add New Room creates a room~~ **Done 2026-12-16** | None needed |
 | 4 | ~~Front Desk calendar and Room Assignments~~ **Done 2026-12-16** | None needed |
-| 5 | Record payments on a booking, then Payments & Invoices | `billing/payments`, `billing/invoices` exist; **check how they tie to a booking** |
+| 5 | ~~Record payments on a booking, then Payments & Invoices~~ **Done 2026-12-16** | New: `/api/v1/booking-payments` (`modules/workflows/booking`) |
 | 6 | Dashboard | New statistics workflow in project-x, `modules/workflows/statistics` (owner, 2026-12-16): counts from rooms and bookings, reviews from `property-reviews`; tasks need a decision. Not researched yet |
 | 7 | Revenue Overview and Reports | `property-expenses` exists; **no hotel reporting endpoint found**; depends on step 5 |
 | 8 | Organisation and Account Settings | `users`, `roles`, `properties`, `property-rates` exist |
@@ -52,5 +52,5 @@ Each step is small enough to build, test and ship on its own. The first ones fix
 ## Decisions needed
 
 1. ~~Unfinished screens~~ **Hidden 2026-12-16** (`apps/frontdesk/src/compat/unfinished.ts`): out of the menus, and Frontdesk opens on Bookings. Each comes back as it is connected. To show them: `localStorage.setItem("frontdesk:unfinished", "show")`.
-2. **Payments:** recorded by hand at the desk, taken online through Paystack, or both?
+2. ~~Payments~~ **Both** (owner, 2026-12-16): by hand at the desk, and Paystack links.
 3. **Housekeeping and maintenance:** use project-x work orders (`work-orders`), or build a module?

@@ -376,6 +376,50 @@ export function calendarOf(units: Json[], bookings: Json[]): FrontdeskCalendar {
   return { types: [...types].map(([name, list]) => ({ name, rooms: list.sort(byName) })).sort(byName), stays };
 }
 
+const METHODS: Record<string, string> = { CASH: "Cash", MOBILE_MONEY: "Mobile money", BANK_TRANSFER: "Bank transfer", CREDIT_CARD: "Card", DEBIT_CARD: "Card", CHECK: "Cheque", WALLET: "Wallet", GIFT_CARD: "Gift card", OTHER: "Other" };
+export const DESK_METHODS = new Set(["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CREDIT_CARD", "CHECK"]);
+const PAYMENT_STATES: Record<string, string> = { COMPLETED: "Received", PENDING: "Not paid yet", PROCESSING: "Not paid yet", RECONCILIATION_NEEDED: "Awaiting confirmation", FAILED: "Failed", CANCELLED: "Cancelled", REFUNDED: "Refunded", PARTIALLY_REFUNDED: "Part refunded", DISPUTED: "Disputed" };
+
+export interface FrontdeskPayment {
+  id: string;
+  number: string;
+  bookingId: string;
+  bookingNumber: string;
+  guest: string;
+  amount: string;
+  value: number;
+  method: string;
+  status: string;
+  date: string;
+  note: string;
+  online: boolean;
+  checkoutUrl?: string;
+}
+
+/** A booking payment as the core API gives it, in the words the desk reads. */
+export function paymentRow(p: Json): FrontdeskPayment {
+  const online = p.provider !== "MANUAL";
+  return {
+    id: String(p.id),
+    number: String(p.number ?? ""),
+    bookingId: String(p.bookingId),
+    bookingNumber: String(p.bookingNumber ?? ""),
+    guest: String(p.guest ?? "Guest"),
+    amount: money(p.currency, Number(p.amount ?? 0)),
+    value: Number(p.amount ?? 0),
+    method: online ? `Paystack${p.method ? ` (${(METHODS[p.method] ?? "").toLowerCase()})` : ""}` : (METHODS[p.method] ?? "Cash"),
+    status: PAYMENT_STATES[String(p.status)] ?? words(String(p.status ?? "")),
+    date: String(p.paidAt ?? p.createdAt ?? "").slice(0, 10),
+    note: String(p.note ?? ""),
+    online,
+    ...(p.checkoutUrl && /^https:\/\//.test(String(p.checkoutUrl)) && { checkoutUrl: String(p.checkoutUrl) }),
+  };
+}
+
+export function paymentSummary(s: Json) {
+  return { balance: money(s.currency, Number(s.balance ?? 0)), owed: Math.max(0, Number(s.balance ?? 0)), currency: String(s.currency ?? ""), onlineEnabled: s.onlineEnabled === true, payments: ((s.payments ?? []) as Json[]).map(paymentRow) };
+}
+
 const isoDay = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z")) && new Date(value + "T00:00:00Z").toISOString().slice(0, 10) === value;
 const nightsBetween = (from: string, to: string) => Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86_400_000);
 const MAX_NIGHTS = 60;
@@ -947,6 +991,33 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       const [units, bookings] = await Promise.all([asUser(req, res, `/api/v1/property-units/by-property/${id}`), bookingsOf(req, res, id)]);
       return calendarOf(units ?? [], bookings);
     },
+    "GET /api/bff/frontdesk/booking-payments": async (req: IncomingMessage, res: ServerResponse) => {
+      const id = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("id") ?? "";
+      if (!UUID.test(id)) throw bad();
+      return paymentSummary(await asUser(req, res, `/api/v1/booking-payments/${id}`));
+    },
+    /** Records money the desk has taken. */
+    "POST /api/bff/frontdesk/booking-payment": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const { id, amount, method, note = "", key } = (await body(req)) ?? {};
+      if (typeof id !== "string" || !UUID.test(id) || !(typeof amount === "number" && amount > 0) || !DESK_METHODS.has(method) || typeof note !== "string" || note.length > 200 || typeof key !== "string" || !UUID.test(key)) throw bad();
+      return paymentSummary(await asUser(req, res, `/api/v1/booking-payments/${id}`, { amount, method, note: note.trim(), key }, "POST"));
+    },
+    /** A Paystack checkout the guest pays on. */
+    "POST /api/bff/frontdesk/booking-payment-link": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const { id, amount } = (await body(req)) ?? {};
+      if (typeof id !== "string" || !UUID.test(id) || !(typeof amount === "number" && amount > 0)) throw bad();
+      return paymentSummary(await asUser(req, res, `/api/v1/booking-payments/${id}/online`, { amount }, "POST"));
+    },
+    "POST /api/bff/frontdesk/booking-payment-check": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const { id, payment } = (await body(req)) ?? {};
+      if (typeof id !== "string" || !UUID.test(id) || typeof payment !== "string" || !UUID.test(payment)) throw bad();
+      return paymentSummary(await asUser(req, res, `/api/v1/booking-payments/${id}/online/${payment}/check`, {}, "POST"));
+    },
+    /** Every payment of the property's bookings. */
+    "GET /api/bff/frontdesk/payments": async (req: IncomingMessage, res: ServerResponse) => ((await asUser(req, res, `/api/v1/booking-payments/property/${await property(req, res)}`)) ?? []).map(paymentRow),
     "GET /api/bff/frontdesk/booking-options": async (req: IncomingMessage, res: ServerResponse) => {
       const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
       const from = q.get("checkIn");

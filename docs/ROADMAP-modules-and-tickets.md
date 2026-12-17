@@ -21,7 +21,7 @@ A main app (own branded sign-in and recovery page) for the hotel's front desk, f
   and `apps/frontdesk/src/data/frontdesk.tsx`. The port script wraps each connected screen so it loads, then renders the prototype's own screen with the rows.
   * **Live**: Room Status (rooms of the hotel's property, with who is in the house), Bookings and Guests (the property's bookings; the guest menu confirms, checks in, checks out
     or marks a no-show). The BFF also has `POST frontdesk/room` (put a room in or out of service) for the room screens.
-  * **Still the prototype's sample data**: the dashboard, loyalty, revenue, payments, reports, settings.
+  * **Still the prototype's sample data**: the dashboard, loyalty, revenue, reports, settings.
   * **How the hotel is kept in the core API**: the hotel is a property (category Commercial, type Hotels & Rentals, subtype Hotel / Inn / Short Term); each kind of room is a `ROOM_TYPE` unit
     under it (rate, beds, guests, amenities, not bookable); each room is a unit under its type. A room's type on the screens is the room type it sits under. The new values
     (`HOTELS_AND_RENTALS`, `HOTEL`, `INN`, `SHORT_TERM`, `ROOM_TYPE`) are in project-x. `scripts/seed-elysium.mjs` loads Elysium's six room types and eleven rooms from elysiumsuites.com.
@@ -31,6 +31,9 @@ A main app (own branded sign-in and recovery page) for the hotel's front desk, f
     Stockly's matching idea (switching between workspace templates for one organisation) needs several Stockly workspaces per organisation in the core API, which has one; not built.
   * **Front Desk calendar and Room Assignments** (live, 2026-12-16; `GET frontdesk/calendar`): the property's rooms by type and their stays (cancelled and no-show left out), by month, with search, room type and channel filters.
     On Front Desk a stay opens its booking, and an empty day from today on starts a booking with that room and check-in. On Room Assignments a stay that has not started can be moved to a room free in its dates.
+  * **Payments** (live, 2026-12-16): the booking page records money taken at the desk (cash, mobile money, bank, card, cheque) or makes a Paystack checkout for the guest, and **Check payment** asks Paystack about it; the webhook also completes it.
+    project-x `/api/v1/booking-payments` makes ordinary billing payments that name the booking, and each completed one is added to the booking's paid amount once. A desk user who may not confirm money leaves it "Awaiting confirmation".
+    Payments & Invoices lists them; invoices are not raised for bookings. Refunds are still recorded only.
   * **Room page** (live, 2026-12-16): photos, details, amenities and the guest in the room. Edit room (name, floor, room type, availability, housekeeping, and the type's rate, guests and bed, which change every room of the type; only what changed is sent), Edit room type (rate, guests, bed, tagline,
     description, highlights; the rooms under it follow), Edit amenities (a picker over the core API's amenity catalog, `/api/v1/amenities`) and photos (upload and remove, on the room type).
   * **Add New Booking** (live, 2026-12-16): the dates, the property's room types and rooms (a room already booked in the dates is shown as booked and cannot be picked; the BFF applies the core API's own overlap

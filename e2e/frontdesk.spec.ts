@@ -21,6 +21,9 @@ const inNextMonth = (day: number) => `${nextMonth.getFullYear()}-${String(nextMo
 const calendarStay = (over: object) => ({ id: "00000000-0000-4000-8000-0000000000c1", bookingId: "00000000-0000-4000-8000-000000000001", roomId: "00000000-0000-4000-8000-000000000e02", guest: "Ama Mensah", adults: 2, children: 0, from: inNextMonth(5), to: inNextMonth(7), status: "confirmed", channel: "Website", moveTo: [{ id: "00000000-0000-4000-8000-000000000e01", name: "Chara I" }], ...over });
 const CALENDAR = { types: [{ name: "Studio Suites", rooms: [{ id: "00000000-0000-4000-8000-000000000e01", name: "Chara I" }, { id: "00000000-0000-4000-8000-000000000e02", name: "Chara II" }] }], stays: [calendarStay({})] };
 
+const PAYMENT = { id: "00000000-0000-4000-8000-0000000000a1", number: "PAY-9", bookingId: "00000000-0000-4000-8000-000000000001", bookingNumber: "12270", guest: "Ama Mensah", amount: "GH₵300.00", value: 300, method: "Paystack", status: "Not paid yet", date: "2027-03-01", note: "", online: true, checkoutUrl: "https://checkout.paystack.com/abc" };
+const SUMMARY = (payments: object[]) => ({ balance: "GH₵1,300.00", owed: 1300, currency: "GHS", onlineEnabled: true, payments });
+
 /** The BFF stood in for: who is signed in, and what the desk reads and does. `sent` collects what the screens ask it to do. */
 const ELYSIUM = { id: "p1", name: "Elysium Suites & Apartments", code: "ELYSIUM", kind: "Hotel" };
 
@@ -53,6 +56,12 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
         cancellation: { policy: "Free until 48 hours before check-in", deadline: "9 Mar 2027, 14:00", late: true, hasPaid: true, paid: "GH₵1,000.00", refund: "GH₵500.00", kept: "GH₵500.00" },
       });
     }
+    if (path === "frontdesk/booking-payments") return json(200, SUMMARY([PAYMENT]));
+    if (path.startsWith("frontdesk/booking-payment")) {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      return json(200, SUMMARY([PAYMENT, { ...PAYMENT, id: "00000000-0000-4000-8000-0000000000a2", number: "PAY-2", status: "Received" }]));
+    }
+    if (path === "frontdesk/payments") return json(200, [{ ...PAYMENT, id: "a1", number: "PAY-1", method: "Cash", status: "Received", online: false, guest: "Kofi Boateng" }, PAYMENT]);
     if (path.startsWith("frontdesk/calendar")) return json(200, CALENDAR);
     if (path.startsWith("frontdesk/booking-options")) {
       const dated = new URL(route.request().url()).searchParams.get("checkOut");
@@ -638,7 +647,7 @@ test("staff are not offered the screens that still show sample figures, and land
   await tab.goto("/#/frontdesk");
   await expect(tab).toHaveURL(/#\/frontdesk\/bookings$/);
   const menu = tab.locator("aside nav a");
-  await expect(menu).toHaveText(["Front Desk", "Bookings", "Guests", "Room Status and Availability", "Room Assignments"]);
+  await expect(menu).toHaveText(["Front Desk", "Bookings", "Guests", "Room Status and Availability", "Room Assignments", "Payments & Invoices"]);
   await tab.goto("/#/frontdesk/room-status");
   await expect(tab.getByRole("heading", { name: "Room Status and Availability" }).first()).toBeVisible();
   await expect(tab.getByRole("button", { name: "Add New Room" })).toBeVisible();
@@ -722,4 +731,36 @@ test("a stay to come is moved to another room from Room Assignments", async ({ p
   await tab.getByRole("button", { name: "Move", exact: true }).click();
   await expect(tab.getByRole("status").filter({ hasText: "Ama Mensah moved to Chara I." })).toBeVisible();
   expect(sent).toEqual([{ path: "frontdesk/booking-move", body: { stay: "00000000-0000-4000-8000-0000000000c1", unit: "00000000-0000-4000-8000-000000000e01" } }]);
+});
+
+test("money taken at the desk and a Paystack link are recorded from the booking", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { asStaff: true, sent });
+  await tab.goto("/#/frontdesk/booking/00000000-0000-4000-8000-000000000001");
+  await tab.getByRole("button", { name: "Record payment" }).click();
+  await expect(tab.getByLabel("Amount (GHS)")).toHaveValue("1300.00");
+  await tab.getByLabel("Amount (GHS)").fill("500");
+  await tab.getByLabel("Method").selectOption("MOBILE_MONEY");
+  await tab.getByRole("button", { name: "Save payment" }).click();
+  await expect(tab.getByText("Payment recorded.")).toBeVisible();
+  await tab.getByRole("button", { name: "Paystack link" }).click();
+  await tab.getByRole("button", { name: "Create link" }).click();
+  await expect(tab.getByText("Payment link ready.", { exact: false })).toBeVisible();
+  await expect(tab.getByRole("link", { name: "Open checkout" })).toHaveAttribute("href", "https://checkout.paystack.com/abc");
+  await tab.getByRole("button", { name: "Check payment" }).click();
+  await expect(tab.getByText("Paystack hasn't received this payment yet.")).toBeVisible();
+  expect(sent.map((s) => s.path)).toEqual(["frontdesk/booking-payment", "frontdesk/booking-payment-link", "frontdesk/booking-payment-check"]);
+  expect(sent[0].body).toMatchObject({ amount: 500, method: "MOBILE_MONEY", key: expect.any(String) });
+  expect(sent[1].body).toEqual({ id: "00000000-0000-4000-8000-000000000001", amount: 1300 });
+});
+
+test("Payments lists the bookings' payments, filtered, and opens the booking", async ({ page: tab }) => {
+  await serve(tab, ME, { asStaff: true });
+  await tab.goto("/#/frontdesk/payments-invoices");
+  await expect(tab.getByRole("row")).toHaveCount(3);
+  await tab.getByLabel("Status").selectOption("Received");
+  await expect(tab.getByRole("row")).toHaveCount(2);
+  await expect(tab.getByRole("button", { name: /Add Payment|Add Invoice/i })).toHaveCount(0);
+  await tab.getByRole("button", { name: "12270" }).click();
+  await expect(tab).toHaveURL(/#\/frontdesk\/booking\/00000000-0000-4000-8000-000000000001$/);
 });

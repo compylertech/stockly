@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { CANCEL_REASONS, Pending, actionsFor, cancelBooking, doBooking, emailBooking, moveStay, useBookingDetail } from "../../data/frontdesk";
+import { CANCEL_REASONS, Pending, actionsFor, cancelBooking, doBooking, emailBooking, moveStay, useBookingDetail, checkPayment, createPaymentLink, recordPayment, useBookingPayments } from "../../data/frontdesk";
 import { bookingTone } from "../lib/status-tone";
 import { Button } from "../components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
@@ -9,6 +9,127 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useParams } from '../../compat/router';
 import { ChevronRight } from 'lucide-react';
 import svgPaths from '../imports/svg-tk193mt2xq';
+
+const STATE_TONE = { Received: "success", "Not paid yet": "warning", "Awaiting confirmation": "warning", Failed: "danger" };
+const INPUT = "h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900";
+
+// The booking's money: what has come in, recording more at the desk, and a Paystack checkout for the guest to pay.
+function Payments({ bookingId, cancelled, onChange }) {
+  const live = useBookingPayments(bookingId);
+  const [open, setOpen] = useState("");
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState("CASH");
+  const [note, setNote] = useState("");
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [notice, setNotice] = useState("");
+  const summary = live.data[0];
+  const show = (panel) => {
+    setOpen(panel);
+    setAmount(summary.owed.toFixed(2));
+    setMethod("CASH");
+    setNote("");
+    // One key to a form, so pressing Save twice records the money once.
+    setKey(crypto.randomUUID());
+    setProblem("");
+    setNotice("");
+  };
+  const run = async (work, said) => {
+    setBusy(true);
+    setProblem("");
+    setNotice("");
+    try {
+      const after = await work();
+      setOpen("");
+      setNotice(said(after));
+      live.reload();
+      onChange();
+    } catch (e) {
+      setProblem(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const sum = Number(amount);
+  const save = () =>
+    open === "record"
+      ? run(() => recordPayment({ id: bookingId, amount: sum, method, note, key }), () => "Payment recorded.")
+      : run(() => createPaymentLink(bookingId, sum), () => "Payment link ready. Send it to the guest, then check the payment.");
+  const check = (p) => run(() => checkPayment(bookingId, p.id), (after) => (after.payments.find((x) => x.id === p.id)?.status === "Received" ? "Payment received." : "Paystack hasn't received this payment yet."));
+  const copy = async (url) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setNotice("Link copied.");
+    } catch {
+      setProblem("The link couldn't be copied. Open it and copy the address.");
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-lg p-6 border border-line mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <h2 className="text-gray-900">Payments</h2>
+        {summary && !cancelled && summary.owed > 0 && (
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => show("record")} className="cursor-pointer">Record payment</Button>
+            {summary.onlineEnabled && <Button variant="outline" onClick={() => show("link")} className="cursor-pointer">Paystack link</Button>}
+          </div>
+        )}
+      </div>
+      {notice && <p role="status" className="mb-3 text-sm text-brand">{notice}</p>}
+      {(problem || live.error) && <p role="alert" className="mb-3 text-sm text-pill-danger-fg">{problem || live.error}</p>}
+      {open && (
+        <div className="mb-4 flex flex-wrap items-end gap-3">
+          <div>
+            <label className="mb-1 block text-sm text-gray-900" htmlFor="pay-amount">{"Amount (" + summary.currency + ")"}</label>
+            <input id="pay-amount" type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={INPUT} />
+          </div>
+          {open === "record" && (
+            <>
+              <div>
+                <label className="mb-1 block text-sm text-gray-900" htmlFor="pay-method">Method</label>
+                <select id="pay-method" value={method} onChange={(e) => setMethod(e.target.value)} className={INPUT}>
+                  <option value="CASH">Cash</option>
+                  <option value="MOBILE_MONEY">Mobile money</option>
+                  <option value="BANK_TRANSFER">Bank transfer</option>
+                  <option value="CREDIT_CARD">Card</option>
+                  <option value="CHECK">Cheque</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm text-gray-900" htmlFor="pay-note">Note</label>
+                <input id="pay-note" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} className={INPUT} />
+              </div>
+            </>
+          )}
+          <Button disabled={busy || !(sum > 0)} onClick={save} className="bg-teal-700 hover:bg-teal-800 text-white cursor-pointer">{open === "record" ? "Save payment" : "Create link"}</Button>
+          <Button variant="ghost" onClick={() => setOpen("")} className="cursor-pointer">Close</Button>
+        </div>
+      )}
+      {summary && summary.payments.length === 0 && <p className="text-sm text-gray-500">No payment yet.</p>}
+      {summary && summary.payments.length > 0 && (
+        <ul className="divide-y">
+          {summary.payments.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+              <span className="text-gray-900">{p.amount + " · " + p.method + " · " + p.date + (p.note ? " · " + p.note : "")}</span>
+              <span className="flex items-center gap-2">
+                <span className={pillClass(STATE_TONE[p.status] || "neutral")}>{p.status}</span>
+                {p.online && p.status === "Not paid yet" && (
+                  <>
+                    {p.checkoutUrl && <a href={p.checkoutUrl} target="_blank" rel="noopener noreferrer" className="text-brand underline">Open checkout</a>}
+                    {p.checkoutUrl && <Button variant="ghost" onClick={() => copy(p.checkoutUrl)} className="cursor-pointer">Copy link</Button>}
+                    <Button variant="outline" disabled={busy} onClick={() => check(p)} className="cursor-pointer">Check payment</Button>
+                  </>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 function Field({ label, children }) {
   return (
@@ -276,6 +397,8 @@ function BookingDetailsView({ booking: loaded, reload }) {
             </div>
           </div>
         </div>
+
+        <Payments bookingId={booking.id} cancelled={booking.status === "Cancelled"} onChange={reload} />
 
         <div className="bg-white rounded-lg p-6 border border-line">
           <h2 className="text-gray-900 mb-4">Accommodation details</h2>

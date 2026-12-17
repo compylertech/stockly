@@ -316,6 +316,36 @@ export interface Calendar {
 /** The property's rooms and their stays; `data` holds it as the only row. */
 export const useCalendar = () => useForProperty<Calendar>("calendar", true);
 
+export interface Payment {
+  id: string;
+  number: string;
+  bookingId: string;
+  bookingNumber: string;
+  guest: string;
+  amount: string;
+  value: number;
+  method: string;
+  status: string;
+  date: string;
+  note: string;
+  online: boolean;
+  checkoutUrl?: string;
+}
+export interface PaymentSummary {
+  balance: string;
+  owed: number;
+  currency: string;
+  onlineEnabled: boolean;
+  payments: Payment[];
+}
+/** One booking's payments; `data` holds the summary as the only row. */
+export const useBookingPayments = (id: string) => useList<PaymentSummary>(`booking-payments?id=${encodeURIComponent(id)}`, true);
+export const recordPayment = (input: { id: string; amount: number; method: string; note: string; key: string }) => call<PaymentSummary>("POST", "booking-payment", input);
+export const createPaymentLink = (id: string, amount: number) => call<PaymentSummary>("POST", "booking-payment-link", { id, amount });
+export const checkPayment = (id: string, payment: string) => call<PaymentSummary>("POST", "booking-payment-check", { id, payment });
+/** Every payment of the property's bookings. */
+export const usePayments = () => useForProperty<Payment>("payments");
+
 export const useRooms = () => useForProperty<Room>("rooms");
 export const useBookings = () => useForProperty<BookingRow>("bookings");
 

@@ -968,7 +968,128 @@ edit("pages/AddNewBooking.tsx", (t) => {
   );
 });
 
-const BOOKING_PAGE = String.raw`function Field({ label, children }) {
+const BOOKING_PAGE = String.raw`const STATE_TONE = { Received: "success", "Not paid yet": "warning", "Awaiting confirmation": "warning", Failed: "danger" };
+const INPUT = "h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900";
+
+// The booking's money: what has come in, recording more at the desk, and a Paystack checkout for the guest to pay.
+function Payments({ bookingId, cancelled, onChange }) {
+  const live = useBookingPayments(bookingId);
+  const [open, setOpen] = useState("");
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState("CASH");
+  const [note, setNote] = useState("");
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [notice, setNotice] = useState("");
+  const summary = live.data[0];
+  const show = (panel) => {
+    setOpen(panel);
+    setAmount(summary.owed.toFixed(2));
+    setMethod("CASH");
+    setNote("");
+    // One key to a form, so pressing Save twice records the money once.
+    setKey(crypto.randomUUID());
+    setProblem("");
+    setNotice("");
+  };
+  const run = async (work, said) => {
+    setBusy(true);
+    setProblem("");
+    setNotice("");
+    try {
+      const after = await work();
+      setOpen("");
+      setNotice(said(after));
+      live.reload();
+      onChange();
+    } catch (e) {
+      setProblem(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const sum = Number(amount);
+  const save = () =>
+    open === "record"
+      ? run(() => recordPayment({ id: bookingId, amount: sum, method, note, key }), () => "Payment recorded.")
+      : run(() => createPaymentLink(bookingId, sum), () => "Payment link ready. Send it to the guest, then check the payment.");
+  const check = (p) => run(() => checkPayment(bookingId, p.id), (after) => (after.payments.find((x) => x.id === p.id)?.status === "Received" ? "Payment received." : "Paystack hasn't received this payment yet."));
+  const copy = async (url) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setNotice("Link copied.");
+    } catch {
+      setProblem("The link couldn't be copied. Open it and copy the address.");
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-lg p-6 border border-line mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <h2 className="text-gray-900">Payments</h2>
+        {summary && !cancelled && summary.owed > 0 && (
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => show("record")} className="cursor-pointer">Record payment</Button>
+            {summary.onlineEnabled && <Button variant="outline" onClick={() => show("link")} className="cursor-pointer">Paystack link</Button>}
+          </div>
+        )}
+      </div>
+      {notice && <p role="status" className="mb-3 text-sm text-brand">{notice}</p>}
+      {(problem || live.error) && <p role="alert" className="mb-3 text-sm text-pill-danger-fg">{problem || live.error}</p>}
+      {open && (
+        <div className="mb-4 flex flex-wrap items-end gap-3">
+          <div>
+            <label className="mb-1 block text-sm text-gray-900" htmlFor="pay-amount">{"Amount (" + summary.currency + ")"}</label>
+            <input id="pay-amount" type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={INPUT} />
+          </div>
+          {open === "record" && (
+            <>
+              <div>
+                <label className="mb-1 block text-sm text-gray-900" htmlFor="pay-method">Method</label>
+                <select id="pay-method" value={method} onChange={(e) => setMethod(e.target.value)} className={INPUT}>
+                  <option value="CASH">Cash</option>
+                  <option value="MOBILE_MONEY">Mobile money</option>
+                  <option value="BANK_TRANSFER">Bank transfer</option>
+                  <option value="CREDIT_CARD">Card</option>
+                  <option value="CHECK">Cheque</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm text-gray-900" htmlFor="pay-note">Note</label>
+                <input id="pay-note" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} className={INPUT} />
+              </div>
+            </>
+          )}
+          <Button disabled={busy || !(sum > 0)} onClick={save} className="bg-teal-700 hover:bg-teal-800 text-white cursor-pointer">{open === "record" ? "Save payment" : "Create link"}</Button>
+          <Button variant="ghost" onClick={() => setOpen("")} className="cursor-pointer">Close</Button>
+        </div>
+      )}
+      {summary && summary.payments.length === 0 && <p className="text-sm text-gray-500">No payment yet.</p>}
+      {summary && summary.payments.length > 0 && (
+        <ul className="divide-y">
+          {summary.payments.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+              <span className="text-gray-900">{p.amount + " · " + p.method + " · " + p.date + (p.note ? " · " + p.note : "")}</span>
+              <span className="flex items-center gap-2">
+                <span className={pillClass(STATE_TONE[p.status] || "neutral")}>{p.status}</span>
+                {p.online && p.status === "Not paid yet" && (
+                  <>
+                    {p.checkoutUrl && <a href={p.checkoutUrl} target="_blank" rel="noopener noreferrer" className="text-brand underline">Open checkout</a>}
+                    {p.checkoutUrl && <Button variant="ghost" onClick={() => copy(p.checkoutUrl)} className="cursor-pointer">Copy link</Button>}
+                    <Button variant="outline" disabled={busy} onClick={() => check(p)} className="cursor-pointer">Check payment</Button>
+                  </>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Field({ label, children }) {
   return (
     <div>
       <label className="text-xs text-gray-500 block mb-1">{label}</label>
@@ -1235,6 +1356,8 @@ function BookingDetailsView({ booking: loaded, reload }) {
           </div>
         </div>
 
+        <Payments bookingId={booking.id} cancelled={booking.status === "Cancelled"} onChange={reload} />
+
         <div className="bg-white rounded-lg p-6 border border-line">
           <h2 className="text-gray-900 mb-4">Accommodation details</h2>
           <div className="overflow-x-auto">
@@ -1281,7 +1404,7 @@ edit("pages/BookingDetails.tsx", (t) => {
   const head = "export default function BookingDetails() {";
   if (!t.includes(head)) throw new Error("BookingDetails was not found");
   return (
-    `import { CANCEL_REASONS, Pending, actionsFor, cancelBooking, doBooking, emailBooking, moveStay, useBookingDetail } from "../../data/frontdesk";\nimport { bookingTone } from "../lib/status-tone";\nimport { Button } from "../components/ui/button";\nimport { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";\nimport { ChevronLeft } from "lucide-react";\n` +
+    `import { CANCEL_REASONS, Pending, actionsFor, cancelBooking, doBooking, emailBooking, moveStay, useBookingDetail, checkPayment, createPaymentLink, recordPayment, useBookingPayments } from "../../data/frontdesk";\nimport { bookingTone } from "../lib/status-tone";\nimport { Button } from "../components/ui/button";\nimport { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";\nimport { ChevronLeft } from "lucide-react";\n` +
     t.slice(0, t.indexOf(head)) +
     BOOKING_PAGE
   );
@@ -1865,6 +1988,109 @@ for (const [name, assign] of [["FrontDesk", false], ["RoomAssignments", true]]) 
     return CALENDAR_PAGE(name, assign);
   });
 }
+
+// Payments are the property's booking payments. The prototype's invoice tab and its add forms are left out: nothing raises booking
+// invoices, and money is recorded on the booking it is for.
+const PAYMENTS_PAGE = String.raw`import { useState } from "react";
+import { useNavigate } from "../../compat/router";
+import { Search } from "lucide-react";
+import { Input } from "../components/ui/input";
+import { Pagination } from "../components/Pagination";
+import { toneClass } from "../lib/status-tone";
+import { PILL } from "@stockly/ui";
+import { Pending, usePayments } from "../../data/frontdesk";
+
+const TONE = { Received: "success", "Not paid yet": "warning", "Awaiting confirmation": "warning", Failed: "danger" };
+const SELECT = "h-9 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900";
+const HEAD = "px-4 py-3 text-left text-sm text-gray-600";
+const CELL = "px-4 py-3 text-sm text-gray-900";
+
+export default function PaymentsInvoices() {
+  const live = usePayments();
+  return (
+    <Pending live={live} what="payments">
+      <PaymentsView payments={live.data} />
+    </Pending>
+  );
+}
+
+function PaymentsView({ payments }) {
+  const navigate = useNavigate();
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
+  const [method, setMethod] = useState("all");
+  const [page, setPage] = useState(1);
+  const wanted = search.trim().toLowerCase();
+  const found = payments.filter((p) => (status === "all" || p.status === status) && (method === "all" || p.method === method) && (!wanted || [p.guest, p.number, p.bookingNumber].some((v) => v.toLowerCase().includes(wanted))));
+  const pages = Math.max(1, Math.ceil(found.length / 10));
+  const current = Math.min(page, pages);
+  const choices = (field) => [...new Set(payments.map((p) => p[field]))].sort();
+  const count = (state) => payments.filter((p) => p.status === state).length;
+  const tiles = [["Received", count("Received")], ["Awaiting confirmation", count("Awaiting confirmation")], ["Open payment links", count("Not paid yet")]];
+  const filter = (set) => (e) => (set(e.target.value), setPage(1));
+
+  return (
+    <div className="bg-surface-subtle min-h-full p-8">
+      <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+        {tiles.map(([label, value]) => (
+          <div key={label} className="rounded-lg border border-line bg-white p-4">
+            <p className="text-sm text-gray-600">{label}</p>
+            <p className="text-2xl text-gray-900">{value}</p>
+          </div>
+        ))}
+      </div>
+      <div className="mb-4 flex flex-wrap gap-3">
+        <div className="relative max-w-sm flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <Input aria-label="Search payments" placeholder="Search guest or number..." value={search} onChange={filter(setSearch)} className="bg-white pl-9" />
+        </div>
+        <select aria-label="Status" value={status} onChange={filter(setStatus)} className={SELECT}>
+          <option value="all">All statuses</option>
+          {choices("status").map((v) => <option key={v} value={v}>{v}</option>)}
+        </select>
+        <select aria-label="Method" value={method} onChange={filter(setMethod)} className={SELECT}>
+          <option value="all">All methods</option>
+          {choices("method").map((v) => <option key={v} value={v}>{v}</option>)}
+        </select>
+      </div>
+      <div className="overflow-x-auto rounded-lg border border-line bg-white">
+        <table className="w-full">
+          <thead>
+            <tr className="border-b">
+              {["Payment", "Booking", "Guest", "Date", "Amount", "Method", "Status"].map((h) => <th key={h} className={HEAD}>{h}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {found.slice((current - 1) * 10, current * 10).map((p) => (
+              <tr key={p.id} className="border-b">
+                <td className={CELL}>{p.number}</td>
+                <td className={CELL}><button onClick={() => navigate("/booking/" + p.bookingId)} className="cursor-pointer text-brand underline">{p.bookingNumber}</button></td>
+                <td className={CELL}>{p.guest}</td>
+                <td className={CELL}>{p.date}</td>
+                <td className={CELL}>{p.amount}</td>
+                <td className={CELL}>{p.method}</td>
+                <td className={CELL}><span className={PILL + " " + toneClass(TONE[p.status] || "neutral")}>{p.status}</span></td>
+              </tr>
+            ))}
+            {found.length === 0 && <tr><td colSpan={7} className="py-8 text-center text-sm text-gray-500">{payments.length ? "No payment matches." : "No payment has been taken yet."}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-4"><Pagination currentPage={current} totalPages={pages} onPageChange={setPage} itemsPerPage={10} /></div>
+    </div>
+  );
+}
+`;
+edit("pages/PaymentsInvoices.tsx", (t) => {
+  if (!t.includes("export default function PaymentsInvoices()")) throw new Error("PaymentsInvoices was not found");
+  return PAYMENTS_PAGE;
+});
+edit("AppLayout.tsx", (t) => swap(t, `actions: (
+            <>
+              <AddPaymentModal />
+              <AddInvoiceModal />
+            </>
+          ),`, "actions: null,"));
 
 console.log("packages:", [...new Set([...files].flatMap((f) => [...readFileSync(f, "utf8").matchAll(/from\s+["']((?:@[\w-]+\/)?[\w.-]+)(?:@[\d.]+)?["']/g)].map((m) => m[1])))].sort().join(" "));
 void readdirSync;

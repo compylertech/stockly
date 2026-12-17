@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { calendarOf, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
+import { calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
 const unit = (over: object = {}) => ({ id: "u1", name: "Suite 101", code: "101", unitType: "ROOM", floorNumber: 1, status: "AVAILABLE", active: true, ...over });
 const booking = (over: object = {}) => ({ id: "b1", bookingNumber: "12270", guestName: "John Smith", checkInDate: "2025-06-10", checkOutDate: "2025-06-12", currency: "GHS", totalAmount: 1234.5, source: "WEBSITE", status: "CONFIRMED", units: [{ unitId: "u1", unitName: "Luxury suite", unitCode: "101" }], ...over });
@@ -608,4 +608,12 @@ test("the calendar has each room under its type, and the stays that still count"
     { id: "s2", bookingId: "b2", roomId: "b", guest: "Kofi Boateng", adults: 2, children: 0, from: "2027-03-12", to: "2027-03-14", status: "checked-in", channel: "Walk-in", moveTo: [] },
   ]);
   expect(calendarOf(units, [bookings[0]]).stays[0].moveTo).toEqual([{ id: "b", name: "Chara I" }]);
+});
+
+test("a booking payment reads in the desk's words, and only a https checkout is linked", () => {
+  const made = { id: "a", number: "PAY-1", bookingId: "b", bookingNumber: "12270", guest: "Ama", amount: 300, currency: "GHS", provider: "PAYSTACK", method: null, status: "PENDING", createdAt: "2027-03-01T10:00:00Z", checkoutUrl: "https://checkout.paystack.com/x" };
+  expect(paymentRow(made)).toMatchObject({ amount: "GH₵300.00", method: "Paystack", status: "Not paid yet", date: "2027-03-01", online: true, checkoutUrl: "https://checkout.paystack.com/x" });
+  expect(paymentRow({ ...made, checkoutUrl: "javascript:alert(1)" })).not.toHaveProperty("checkoutUrl");
+  expect(paymentRow({ ...made, provider: "MANUAL", method: "MOBILE_MONEY", status: "COMPLETED" })).toMatchObject({ method: "Mobile money", status: "Received", online: false });
+  expect(paymentSummary({ balance: -5, currency: "GHS", onlineEnabled: false, payments: [] })).toMatchObject({ owed: 0, onlineEnabled: false, payments: [] });
 });
