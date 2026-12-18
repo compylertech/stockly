@@ -43,7 +43,7 @@ Each step is small enough to build, test and ship on its own. The first ones fix
 | 5 | ~~Record payments on a booking, then Payments & Invoices~~ **Done 2026-12-16** | New: `/api/v1/booking-payments` (`modules/workflows/booking`) |
 | 6 | ~~Dashboard~~ **Done 2026-12-17** | New statistics workflow in project-x, `modules/workflows/statistics` (owner, 2026-12-16): counts from rooms and bookings, reviews from `property-reviews`; tasks need a decision. `GET /api/v1/workflows/statistics/hotel/{propertyId}`; tasks are tickets of type TASK. Research below |
 | 7 | ~~Revenue Overview and Reports~~ **Done 2026-12-17** | New: `GET /api/v1/workflows/statistics/hotel/{propertyId}/report?from=&to=` (revenue, occupancy, expenses). Screens are hand-written in `apps/frontdesk/src/reports`. Not yet tried against live data (tunnel was down) |
-| 8 | Organisation and Account Settings | `users`, `roles`, `properties`, `property-rates` exist |
+| 8 | Organisation and Account Settings, in four parts (see Step 8 research). **8a Account Settings done 2026-12-18** (local, not yet live-checked); 8b Hotel Information, 8c Users and Roles, 8d Room types and Rates to do | `users`, `roles`, `properties`, `property-rates` exist; new: phone and email on the property, a hotel user invite, a cancellation-policy page, rates in booking prices |
 | 9 | Loyalty Programs | `loyalty/*` exists; **check it matches the screens' tiers and rewards** |
 | 10 | Screens not brought over | Staff and attendance have `hr/*`; housekeeping and maintenance have no dedicated module |
 
@@ -116,3 +116,55 @@ Cards show no "vs last month" trend unless the previous period is computed too; 
 - **Trends** compare with the period of equal length just before; there is no "last month" label.
 - **Expenses** read `property_expenses` (not draft, rejected or cancelled), by expense date. Nothing in the hotel app enters expenses yet, so Expense and Profit show zeros until something does.
 - **Left out:** gross operating profit, market penetration index, Housekeeping and Inventory reports, daily sections other than Front Desk.
+
+## Step 8 research: Account Settings and Organisation Settings (2026-12-18)
+
+Both screens are hidden and fully sample: the forms start filled with "Sophia Williams" and nothing saves.
+
+### Account Settings (Profile, Privacy and Security, Notification)
+
+| Piece | project-x | Gap |
+|---|---|---|
+| Profile: first and last name, email, phone, role | `GET /api/v1/users/me`; `PUT /api/v1/users/{id}` | None. Role is read-only (given by an administrator). Photo upload: media module exists, not wired; leave out at first |
+| Change Password | `POST /api/v1/credentials/user/{userId}/change-password` with current, new (8+), confirm | None; the BFF must refuse a change for anyone but the signed-in user |
+| Delete Account | `DELETE /api/v1/users/{id}` | **Leave out**: a hotel front desk should not delete its own login; an administrator deactivates people |
+| Notification (email, push, SMS toggles) | none | No place to keep them. Hide the tab until there is one |
+
+### Organisation Settings (five tabs)
+
+| Tab | project-x | Gap |
+|---|---|---|
+| Hotel Information (name, description, address, contact) | `PUT /api/v1/properties/{id}`; address is a linked record (address1, city, region, country, postal code) | Property has no phone or email field: contact block has nowhere to save (or goes into the property's metadata). Hotel Preview card is just the form echoed back |
+| Room type & Rate: Room type | room types are property units of type `ROOM_TYPE` (Add New Room and Edit room already change their rate, guests and bed) | Add, rename and remove a room type from here is new |
+| Room type & Rate: Rate | `/api/v1/property-rates` (name, dates, days of week, price, minimum stay, active; per property or per room) | **Check whether booking prices use these rates**; today the desk prices from the room type's own rate |
+| Room type & Rate: Cancellation policies | none; the policy is a fixed rule in the BFF (free until 48 hours before check-in, half refunded after) | Needs a decision: show the fixed rule read-only, or build policies in project-x |
+| Room type & Rate: Meals | none | No module. Hide |
+| Users | `GET/POST /api/v1/users`, `PATCH .../activate`, `.../deactivate`, roles by `POST .../{id}/roles` | Lists every user in the organisation, not only hotel staff. Inviting someone (account, temporary password, email) has a workflow only for Stockly staff (`workflows/workspace/stockly/staff`), which asks for inventory permissions |
+| Roles & Permissions | `/api/v1/roles` (create, update, delete, add and remove permissions) and `/api/v1/permissions` | Works as a generic role editor; the prototype's matrix of hotel-specific permissions does not map onto it one to one |
+| General Settings (email notifications, language and region, guest communication, data management) | none | Nothing to save to. Hide the tab. Currency already comes from the property |
+
+### Proposed order (each its own step; none needs new backend code except where marked)
+
+1. **8a Account Settings:** Profile and Change Password real; Notification tab and Delete Account removed.
+2. **8b Hotel Information:** name, description, address saved to the property; contact only if you choose a place for it.
+3. **8c Users and Roles:** list, activate, deactivate and change role; inviting needs a decision.
+4. **8d Room types and Rates:** room types list and edit; rates against `property-rates`, after checking they affect prices.
+5. **Left hidden or removed:** Cancellation policies (decision), Meals, General Settings.
+
+### Decisions needed
+
+1. Contact phone and email: add fields to the property in project-x, or drop them from the screen?
+2. Inviting a user: a hotel version of the Stockly staff workflow (new backend), or only list and edit people who already have accounts?
+3. Cancellation policy: show the fixed rule read-only, or build editable policies (new backend)?
+4. Do property rates need to drive booking prices (changes pricing on a live hotel), or stay informational?
+
+### Step 8 decisions (owner, 2026-12-18)
+
+1. **Contact phone and email:** add fields to the property in project-x (8b).
+2. **Inviting a user:** use the invite email that exists, enriched if needed. Finding: `POST /api/v1/users` by a signed-in admin already makes the user with a temporary password and a reset token (`ADMIN_INVITE`); 8c checks that this sends the email, then adds the role and a hotel-worded message.
+3. **Cancellation policy:** use the storefront's written-pages module (`/api/v1/admin/storefront/pages/{slug}`, public read at `/api/v1/storefront/pages/{slug}`). Its slugs are a fixed list, so a `cancellation-policy` page must be added to it (8d). That page is the *wording*; the refund arithmetic (free until 48 hours before check-in, half back after) is still fixed in the BFF, so editing the page does not change what is refunded. To make the numbers editable too, the page would need to carry them.
+4. **Property rates:** they drive booking prices (8d). This changes how a live hotel is priced, so it needs its own design (how overlapping rates, days of the week, minimum stay and priority combine) and a go-ahead before it is switched on.
+
+### 8a as built (2026-12-18)
+
+Account Settings (`apps/frontdesk/src/settings`) shows the signed-in person from `GET /api/v1/users/me`, saves first name, last name and phone (`PUT /api/v1/users/{id}`, sending only those), and changes the password (`/api/v1/credentials/user/{id}/change-password`). Email and role are read-only. The Notification tab and Delete Account are gone. After saving, the top bar still shows the old name until the page is reloaded.

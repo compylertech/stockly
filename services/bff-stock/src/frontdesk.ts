@@ -1,7 +1,7 @@
 // What Frontdesk's screens read and do, in the shapes the screens already use (the prototype's own), from the core API's properties, rooms and bookings.
 // The mapping is plain functions of the core API's replies, so it is tested without a server; the routes at the bottom call the core API as the signed-in person.
 import type { IncomingMessage, ServerResponse } from "node:http";
-
+import { roleTitle } from "./roles.ts";
 type Json = Record<string, any>;
 
 export interface FrontdeskRoom {
@@ -539,6 +539,43 @@ export function reportOf(d: Json): FrontdeskReport {
     expenses: { total: money(currency, expenses), value: expenses, change: change(expenses, num(Number(exp.previous))), months: twelve(exp.byMonth), categories: amounts(exp.byCategory) },
     profit: { value: revenue - expenses, total: money(currency, revenue - expenses), margin: revenue > 0 ? Math.round(((revenue - expenses) / revenue) * 1000) / 10 : null },
   };
+}
+
+export interface FrontdeskAccount {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  role: string;
+}
+
+/** The signed-in person as the Account Settings screen shows them. */
+export function accountOf(u: Json): FrontdeskAccount {
+  // Everyone also holds the base role AUTH_REGULAR_USER; it says nothing about their job, so it is not listed.
+  const roles = ((u.roleIds ?? []) as Json[]).map((r) => String(r.name ?? "")).filter((name) => name && name !== "AUTH_REGULAR_USER").map((name) => roleTitle(name));
+  return { id: String(u.id ?? ""), firstName: String(u.firstName ?? ""), lastName: String(u.lastName ?? ""), email: String(u.email ?? ""), phone: String(u.phoneNumber ?? ""), role: roles.join(", ") };
+}
+
+const given = (value: unknown, max: number): string | undefined => (typeof value === "string" && value.trim() && value.trim().length <= max ? value.trim() : undefined);
+
+/** What the core API is asked to change of the person's own details: name and phone only (the email is how they sign in, the role is given by an administrator). */
+export function profileChange(said: Json) {
+  const firstName = given(said.firstName, 100);
+  const lastName = given(said.lastName, 100);
+  const phone = said.phone === undefined || said.phone === "" ? "" : given(said.phone, 20);
+  if (!firstName || !lastName || phone === undefined) return undefined;
+  return { firstName, lastName, phoneNumber: phone };
+}
+
+/** The password change, or a sentence saying what is wrong with it. */
+export function passwordChange(said: Json): { ok: true; change: { currentPassword: string; newPassword: string; confirmPassword: string } } | { ok: false; message: string } {
+  const { currentPassword, newPassword, confirmPassword } = said;
+  if (typeof currentPassword !== "string" || !currentPassword) return { ok: false, message: "Enter your current password." };
+  if (typeof newPassword !== "string" || newPassword.length < 8 || newPassword.length > 100) return { ok: false, message: "Use at least 8 characters for the new password." };
+  if (newPassword !== confirmPassword) return { ok: false, message: "The new password and its confirmation are not the same." };
+  if (newPassword === currentPassword) return { ok: false, message: "Choose a password different from the current one." };
+  return { ok: true, change: { currentPassword, newPassword, confirmPassword: newPassword } };
 }
 
 export const TASK_PRIORITIES: Record<string, string> = { low: "LOW", medium: "MEDIUM", high: "HIGH" };
@@ -1170,6 +1207,22 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       const to = q.get("to");
       if (!isoDay(from) || !isoDay(to) || to < from || (Date.parse(to) - Date.parse(from)) / 86_400_000 > 365) throw bad();
       return reportOf(await asUser(req, res, `/api/v1/workflows/statistics/hotel/${await property(req, res)}/report?from=${from}&to=${to}`));
+    },
+    "GET /api/bff/frontdesk/account": async (req: IncomingMessage, res: ServerResponse) => accountOf(await asUser(req, res, "/api/v1/users/me")),
+    "POST /api/bff/frontdesk/account": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const change = profileChange((await body(req, 4_096)) ?? {});
+      if (!change) throw refuse(400, "BAD_REQUEST", "Give a first and last name; a phone number is up to 20 characters.");
+      const me = await asUser(req, res, "/api/v1/users/me");
+      return accountOf(await asUser(req, res, `/api/v1/users/${me.id}`, change, "PUT"));
+    },
+    "POST /api/bff/frontdesk/account-password": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const checked = passwordChange((await body(req, 4_096)) ?? {});
+      if (!checked.ok) throw refuse(400, "BAD_REQUEST", checked.message);
+      const me = await asUser(req, res, "/api/v1/users/me");
+      await asUser(req, res, `/api/v1/credentials/user/${me.id}/change-password`, checked.change);
+      return { changed: true };
     },
     "GET /api/bff/frontdesk/booking-options": async (req: IncomingMessage, res: ServerResponse) => {
       const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");

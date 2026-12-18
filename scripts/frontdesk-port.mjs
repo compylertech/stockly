@@ -2335,5 +2335,12 @@ edit("imports/Dropdown-2249-7936.tsx", (t) => {
 });
 edit("AppLayout.tsx", (t) => swap(t, "useState('Select report')", "useState('Financial Report')"));
 
+// Account Settings is the signed-in person's own details and password (src/settings), not the prototype's sample "Sophia Williams". The prototype's
+// Notification tab and Delete Account have nothing behind them and are left out.
+edit("pages/AccountSettings.tsx", (t) => {
+  if (!t.includes("export default function AccountSettings()")) throw new Error("AccountSettings was not found");
+  return `export { default } from "../../settings/AccountSettings";\n`;
+});
+
 console.log("packages:", [...new Set([...files].flatMap((f) => [...readFileSync(f, "utf8").matchAll(/from\s+["']((?:@[\w-]+\/)?[\w.-]+)(?:@[\d.]+)?["']/g)].map((m) => m[1])))].sort().join(" "));
 void readdirSync;

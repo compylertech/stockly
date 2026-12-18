@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { dashboardOf, reportOf, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
+import { dashboardOf, reportOf, accountOf, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
 const unit = (over: object = {}) => ({ id: "u1", name: "Suite 101", code: "101", unitType: "ROOM", floorNumber: 1, status: "AVAILABLE", active: true, ...over });
 const booking = (over: object = {}) => ({ id: "b1", bookingNumber: "12270", guestName: "John Smith", checkInDate: "2025-06-10", checkOutDate: "2025-06-12", currency: "GHS", totalAmount: 1234.5, source: "WEBSITE", status: "CONFIRMED", units: [{ unitId: "u1", unitName: "Luxury suite", unitCode: "101" }], ...over });
@@ -661,4 +661,22 @@ test("the hotel report works out rates, changes and profit, and an empty one is 
   expect(r.expenses).toMatchObject({ change: null, categories: [{ name: "Electricity", value: 1200 }] });
   expect(r.profit).toMatchObject({ value: 1800, margin: 60 });
   expect(reportOf({})).toMatchObject({ revenue: { value: 0, change: null }, occupancy: { rate: 0 }, profit: { margin: null } });
+});
+
+test("the account shows the signed-in person, and only a name and phone can be changed about them", () => {
+  expect(accountOf({ id: "u1", firstName: "Ama", lastName: "Mensah", email: "ama@elysium.example", phoneNumber: "0244", roleIds: [{ id: "r0", name: "AUTH_REGULAR_USER" }, { id: "r1", name: "STOCKLY_REC" }, { id: "r2", name: "ADMIN" }] })).toEqual({ id: "u1", firstName: "Ama", lastName: "Mensah", email: "ama@elysium.example", phone: "0244", role: "Reception, Administrator" });
+  expect(accountOf({})).toEqual({ id: "", firstName: "", lastName: "", email: "", phone: "", role: "" });
+  expect(profileChange({ firstName: " Ama ", lastName: "Mensah", phone: "", email: "x@y.z", roleIds: ["r"] })).toEqual({ firstName: "Ama", lastName: "Mensah", phoneNumber: "" });
+  expect(profileChange({ firstName: "", lastName: "Mensah" })).toBeUndefined();
+  expect(profileChange({ firstName: "Ama", lastName: "Mensah", phone: "1".repeat(21) })).toBeUndefined();
+});
+
+test("a password change needs the current one, 8 or more characters, a matching confirmation, and a different password", () => {
+  expect(passwordChange({ currentPassword: "old-pass-1", newPassword: "new-pass-22", confirmPassword: "new-pass-22" })).toEqual({ ok: true, change: { currentPassword: "old-pass-1", newPassword: "new-pass-22", confirmPassword: "new-pass-22" } });
+  for (const [said, message] of [
+    [{ newPassword: "new-pass-22", confirmPassword: "new-pass-22" }, "Enter your current password."],
+    [{ currentPassword: "a", newPassword: "short", confirmPassword: "short" }, "Use at least 8 characters for the new password."],
+    [{ currentPassword: "a", newPassword: "new-pass-22", confirmPassword: "other-pass" }, "The new password and its confirmation are not the same."],
+    [{ currentPassword: "same-pass-1", newPassword: "same-pass-1", confirmPassword: "same-pass-1" }, "Choose a password different from the current one."],
+  ] as const) expect(passwordChange(said)).toEqual({ ok: false, message });
 });

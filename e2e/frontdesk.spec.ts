@@ -24,6 +24,8 @@ const CALENDAR = { types: [{ name: "Studio Suites", rooms: [{ id: "00000000-0000
 const PAYMENT = { id: "00000000-0000-4000-8000-0000000000a1", number: "PAY-9", bookingId: "00000000-0000-4000-8000-000000000001", bookingNumber: "12270", guest: "Ama Mensah", amount: "GH₵300.00", value: 300, method: "Paystack", status: "Not paid yet", date: "2027-03-01", note: "", online: true, checkoutUrl: "https://checkout.paystack.com/abc" };
 const SUMMARY = (payments: object[]) => ({ balance: "GH₵1,300.00", owed: 1300, currency: "GHS", onlineEnabled: true, payments });
 
+const ACCOUNT = { id: "u1", firstName: "Ama", lastName: "Mensah", email: "ama@elysium.example", phone: "0244 000 000", role: "Reception" };
+
 const REPORT = {
   from: "2027-03-01", to: "2027-03-31", year: 2027, currency: "GHS", rooms: 10,
   revenue: { total: "GH₵3,000.00", value: 3000, change: 50, months: [0, 0, 3000, 0, 0, 0, 0, 0, 0, 0, 0, 0], monthsLastYear: [0, 0, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0], channels: [{ name: "Booking.com", value: 2000 }, { name: "Direct", value: 1000 }], roomTypes: [{ name: "Studio Suites", value: 3000 }], adr: "GH₵19.35", revpar: "GH₵9.68" },
@@ -83,6 +85,18 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
       return json(200, SUMMARY([PAYMENT, { ...PAYMENT, id: "00000000-0000-4000-8000-0000000000a2", number: "PAY-2", status: "Received" }]));
     }
     if (path === "frontdesk/payments") return json(200, [{ ...PAYMENT, id: "a1", number: "PAY-1", method: "Cash", status: "Received", online: false, guest: "Kofi Boateng" }, PAYMENT]);
+    if (path === "frontdesk/account") {
+      if (route.request().method() === "POST") {
+        const said = route.request().postDataJSON();
+        desk.sent?.push({ path, body: said });
+        return json(200, { ...ACCOUNT, firstName: said.firstName, lastName: said.lastName, phone: said.phone });
+      }
+      return json(200, ACCOUNT);
+    }
+    if (path === "frontdesk/account-password") {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      return json(200, { changed: true });
+    }
     if (path === "frontdesk/dashboard") return json(200, DASHBOARD);
     if (path === "frontdesk/report") {
       desk.asked?.push(new URL(route.request().url()).search);
@@ -867,4 +881,34 @@ test("Reports offers the reports that have data, and shows the financial, occupa
   const download = tab.waitForEvent("download");
   await tab.getByRole("button", { name: "Export" }).click();
   expect((await download).suggestedFilename()).toMatch(/^daily-/);
+});
+
+test("Account Settings shows the signed-in person, saves their name and phone, and changes their password", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { asStaff: true, sent });
+  await tab.goto("/#/frontdesk/account-settings");
+  await expect(tab.getByLabel("First Name")).toHaveValue("Ama");
+  await expect(tab.getByLabel("Email")).toHaveValue("ama@elysium.example");
+  await expect(tab.getByLabel("Email")).toHaveAttribute("readonly", "");
+  await expect(tab.getByLabel("Role")).toHaveValue("Reception");
+  await expect(tab.getByText("Sophia Williams")).toHaveCount(0);
+  await expect(tab.getByRole("button", { name: "Apply Changes" })).toBeDisabled();
+  await tab.getByLabel("Last Name").fill("Owusu");
+  await tab.getByRole("button", { name: "Apply Changes" }).click();
+  await expect(tab.getByText("Your details are saved.")).toBeVisible();
+  expect(sent).toEqual([{ path: "frontdesk/account", body: { firstName: "Ama", lastName: "Owusu", phone: "0244 000 000" } }]);
+
+  await tab.getByRole("button", { name: "Privacy and Security" }).click();
+  await expect(tab.getByRole("button", { name: "Notification" })).toHaveCount(0);
+  await expect(tab.getByText("Delete Account")).toHaveCount(0);
+  await tab.getByLabel(/^Current Password/).fill("old-pass-1");
+  await tab.getByLabel(/^New Password/).fill("new-pass-22");
+  await tab.getByLabel(/^Confirm New Password/).fill("other-pass");
+  await expect(tab.getByText("The new password and its confirmation are not the same.")).toBeVisible();
+  await expect(tab.getByRole("button", { name: "Change Password" })).toBeDisabled();
+  await tab.getByLabel(/^Confirm New Password/).fill("new-pass-22");
+  await tab.getByRole("button", { name: "Change Password" }).click();
+  await expect(tab.getByText("Your password is changed.")).toBeVisible();
+  expect(sent[1]).toEqual({ path: "frontdesk/account-password", body: { currentPassword: "old-pass-1", newPassword: "new-pass-22", confirmPassword: "new-pass-22" } });
+  await expect(tab.getByLabel(/^Current Password/)).toHaveValue("");
 });

@@ -390,6 +390,19 @@ export interface Report {
 /** Revenue, occupancy and expenses of the property between two days (YYYY-MM-DD, at most a year); `data` holds the report as the only row. */
 export const useReport = (from: string, to: string) => useForProperty<Report>(`report?from=${from}&to=${to}`, true);
 
+export interface Account {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  role: string;
+}
+/** The signed-in person; `data` holds them as the only row. */
+export const useAccount = () => useList<Account>("account", true);
+export const saveAccount = (input: { firstName: string; lastName: string; phone: string }) => call<Account>("POST", "account", input);
+export const changePassword = (input: { currentPassword: string; newPassword: string; confirmPassword: string }) => call<{ changed: boolean }>("POST", "account-password", input);
+
 export const useRooms = () => useForProperty<Room>("rooms");
 export const useBookings = () => useForProperty<BookingRow>("bookings");
 
