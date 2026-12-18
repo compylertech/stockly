@@ -2342,5 +2342,11 @@ edit("pages/AccountSettings.tsx", (t) => {
   return `export { default } from "../../settings/AccountSettings";\n`;
 });
 
+// Organisation Settings opens on the hotel's own details (src/settings), tab by tab as each is connected; the prototype's sample tabs are not shown.
+edit("pages/OrganisationSettings.tsx", (t) => {
+  if (!t.includes("export default function OrganisationSettings()")) throw new Error("OrganisationSettings was not found");
+  return `export { default } from "../../settings/OrganisationSettings";\n`;
+});
+
 console.log("packages:", [...new Set([...files].flatMap((f) => [...readFileSync(f, "utf8").matchAll(/from\s+["']((?:@[\w-]+\/)?[\w.-]+)(?:@[\d.]+)?["']/g)].map((m) => m[1])))].sort().join(" "));
 void readdirSync;

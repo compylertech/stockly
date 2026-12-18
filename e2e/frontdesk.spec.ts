@@ -24,6 +24,7 @@ const CALENDAR = { types: [{ name: "Studio Suites", rooms: [{ id: "00000000-0000
 const PAYMENT = { id: "00000000-0000-4000-8000-0000000000a1", number: "PAY-9", bookingId: "00000000-0000-4000-8000-000000000001", bookingNumber: "12270", guest: "Ama Mensah", amount: "GH₵300.00", value: 300, method: "Paystack", status: "Not paid yet", date: "2027-03-01", note: "", online: true, checkoutUrl: "https://checkout.paystack.com/abc" };
 const SUMMARY = (payments: object[]) => ({ balance: "GH₵1,300.00", owed: 1300, currency: "GHS", onlineEnabled: true, payments });
 
+const HOTEL = { id: "p1", name: "Elysium Suites & Apartments", description: "A quiet stay", address1: "5 Palm Rd", address2: "", city: "Accra", state: "Greater Accra", country: "Ghana", postalCode: "GA1", phone: "+233 30 000 0000", email: "desk@elysium.example", hasAddress: true };
 const ACCOUNT = { id: "u1", firstName: "Ama", lastName: "Mensah", email: "ama@elysium.example", phone: "0244 000 000", role: "Reception" };
 
 const REPORT = {
@@ -85,6 +86,14 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
       return json(200, SUMMARY([PAYMENT, { ...PAYMENT, id: "00000000-0000-4000-8000-0000000000a2", number: "PAY-2", status: "Received" }]));
     }
     if (path === "frontdesk/payments") return json(200, [{ ...PAYMENT, id: "a1", number: "PAY-1", method: "Cash", status: "Received", online: false, guest: "Kofi Boateng" }, PAYMENT]);
+    if (path === "frontdesk/hotel") {
+      if (route.request().method() === "POST") {
+        const said = route.request().postDataJSON();
+        desk.sent?.push({ path, body: said });
+        return json(200, { ...HOTEL, ...said, hasAddress: true });
+      }
+      return json(200, HOTEL);
+    }
     if (path === "frontdesk/account") {
       if (route.request().method() === "POST") {
         const said = route.request().postDataJSON();
@@ -911,4 +920,23 @@ test("Account Settings shows the signed-in person, saves their name and phone, a
   await expect(tab.getByText("Your password is changed.")).toBeVisible();
   expect(sent[1]).toEqual({ path: "frontdesk/account-password", body: { currentPassword: "old-pass-1", newPassword: "new-pass-22", confirmPassword: "new-pass-22" } });
   await expect(tab.getByLabel(/^Current Password/)).toHaveValue("");
+});
+
+test("Hotel Information shows the hotel, previews edits as they are typed, and saves its details and contact", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { asStaff: true, sent });
+  await tab.goto("/#/frontdesk/organisation-settings");
+  await expect(tab.getByLabel("Hotel Name")).toHaveValue("Elysium Suites & Apartments");
+  await expect(tab.getByLabel("Phone Number")).toHaveValue("+233 30 000 0000");
+  await expect(tab.getByText("Sophia Williams")).toHaveCount(0);
+  await expect(tab.getByRole("button", { name: "Room type & Rate" })).toHaveCount(0);
+  await expect(tab.getByRole("button", { name: "Save Changes" })).toBeDisabled();
+  const preview = tab.getByLabel("Hotel Preview");
+  await tab.getByLabel("Hotel Name").fill("Elysium Suites");
+  await tab.getByLabel("Email").fill("reservations@elysium.example");
+  await expect(preview).toContainText("Elysium Suites");
+  await expect(preview).toContainText("reservations@elysium.example");
+  await tab.getByRole("button", { name: "Save Changes" }).click();
+  await expect(tab.getByText("The hotel's details are saved.")).toBeVisible();
+  expect(sent).toEqual([{ path: "frontdesk/hotel", body: expect.objectContaining({ property: "p1", name: "Elysium Suites", email: "reservations@elysium.example", address1: "5 Palm Rd", city: "Accra", country: "Ghana", phone: "+233 30 000 0000" }) }]);
 });

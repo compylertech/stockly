@@ -578,6 +578,53 @@ export function passwordChange(said: Json): { ok: true; change: { currentPasswor
   return { ok: true, change: { currentPassword, newPassword, confirmPassword: newPassword } };
 }
 
+export interface FrontdeskHotel {
+  id: string;
+  name: string;
+  description: string;
+  address1: string;
+  address2: string;
+  city: string;
+  state: string;
+  country: string;
+  postalCode: string;
+  phone: string;
+  email: string;
+  hasAddress: boolean;
+}
+
+/** The hotel property as Hotel Information shows it. */
+export function hotelOf(p: Json): FrontdeskHotel {
+  const text = (v: unknown) => (v == null ? "" : String(v));
+  return {
+    id: text(p.id), name: text(p.name), description: text(p.description), address1: text(p.addressLine1), address2: text(p.addressLine2),
+    city: text(p.city), state: text(p.region), country: text(p.country), postalCode: text(p.postalCode), phone: text(p.contactPhone), email: text(p.contactEmail),
+    hasAddress: Boolean(p.addressId),
+  };
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const asText = (v: unknown): string | undefined => (v === undefined || v === null ? "" : typeof v === "string" ? v.trim() : undefined);
+
+/** What is asked of the core API to change about the hotel: its own details, and its address when any of that was given; or a sentence saying what is wrong. */
+export function hotelChange(said: Json): { ok: true; property: Json; address: Json | undefined } | { ok: false; message: string } {
+  const f = Object.fromEntries(["name", "description", "address1", "address2", "city", "state", "country", "postalCode", "phone", "email"].map((k) => [k, asText(said[k])]));
+  const limits: [string, number, string][] = [["name", 200, "The hotel name"], ["description", 2000, "The description"], ["address1", 255, "The street address"], ["address2", 255, "The second address line"], ["city", 100, "The city"], ["state", 100, "The state or region"], ["country", 100, "The country"], ["postalCode", 20, "The postal code"], ["phone", 30, "The phone number"], ["email", 255, "The email"]];
+  for (const [key, max, label] of limits) {
+    if (f[key] === undefined) return { ok: false, message: `${label} couldn't be read.` };
+    if (f[key]!.length > max) return { ok: false, message: `${label} can be up to ${max} characters.` };
+  }
+  if (!f.name) return { ok: false, message: "Give the hotel a name." };
+  if (f.email && !EMAIL.test(f.email)) return { ok: false, message: "Give a valid email address, or leave it blank." };
+  const anyAddress = [f.address1, f.address2, f.city, f.state, f.country, f.postalCode].some(Boolean);
+  if (anyAddress && !f.address1) return { ok: false, message: "Give the street address." };
+  return {
+    ok: true,
+    property: { name: f.name, description: f.description, contactPhone: f.phone, contactEmail: f.email },
+    address: anyAddress ? { address1: f.address1, address2: f.address2, postalCode: f.postalCode, cityName: f.city, regionName: f.state, countryName: f.country } : undefined,
+  };
+}
+
 export const TASK_PRIORITIES: Record<string, string> = { low: "LOW", medium: "MEDIUM", high: "HIGH" };
 
 /** What the core API is asked to make of a task typed at the desk, or undefined if it isn't a task. */
@@ -1223,6 +1270,23 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       const me = await asUser(req, res, "/api/v1/users/me");
       await asUser(req, res, `/api/v1/credentials/user/${me.id}/change-password`, checked.change);
       return { changed: true };
+    },
+    "GET /api/bff/frontdesk/hotel": async (req: IncomingMessage, res: ServerResponse) => hotelOf(await asUser(req, res, `/api/v1/properties/${await property(req, res)}`)),
+    "POST /api/bff/frontdesk/hotel": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 16_384)) ?? {};
+      if (said.property !== undefined && (typeof said.property !== "string" || !UUID.test(said.property))) throw bad();
+      const checked = hotelChange(said);
+      if (!checked.ok) throw refuse(400, "BAD_REQUEST", checked.message);
+      const id = typeof said.property === "string" ? said.property : await property(req, res);
+      const current = await asUser(req, res, `/api/v1/properties/${id}`);
+      let addressId: string | undefined = current.addressId ?? undefined;
+      if (checked.address) {
+        // An address already on the property is changed in place; a hotel with none gets one.
+        if (addressId) await asUser(req, res, `/api/v1/addresses/${addressId}`, checked.address, "PUT");
+        else addressId = String((await asUser(req, res, "/api/v1/addresses", { ...checked.address, addressType: "WORK", primaryAddress: true }))?.id ?? "") || undefined;
+      }
+      return hotelOf(await asUser(req, res, `/api/v1/properties/${id}`, { ...checked.property, ...(addressId && { addressId }) }, "PUT"));
     },
     "GET /api/bff/frontdesk/booking-options": async (req: IncomingMessage, res: ServerResponse) => {
       const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");

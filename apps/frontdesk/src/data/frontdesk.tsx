@@ -403,6 +403,24 @@ export const useAccount = () => useList<Account>("account", true);
 export const saveAccount = (input: { firstName: string; lastName: string; phone: string }) => call<Account>("POST", "account", input);
 export const changePassword = (input: { currentPassword: string; newPassword: string; confirmPassword: string }) => call<{ changed: boolean }>("POST", "account-password", input);
 
+export interface Hotel {
+  id: string;
+  name: string;
+  description: string;
+  address1: string;
+  address2: string;
+  city: string;
+  state: string;
+  country: string;
+  postalCode: string;
+  phone: string;
+  email: string;
+  hasAddress: boolean;
+}
+/** The hotel the desk is working in, as Hotel Information shows it; `data` holds it as the only row. */
+export const useHotel = () => useForProperty<Hotel>("hotel", true);
+export const saveHotel = (input: Omit<Hotel, "hasAddress"> & { property: string }) => call<Hotel>("POST", "hotel", input);
+
 export const useRooms = () => useForProperty<Room>("rooms");
 export const useBookings = () => useForProperty<BookingRow>("bookings");
 

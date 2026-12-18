@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { dashboardOf, reportOf, accountOf, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
+import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
 const unit = (over: object = {}) => ({ id: "u1", name: "Suite 101", code: "101", unitType: "ROOM", floorNumber: 1, status: "AVAILABLE", active: true, ...over });
 const booking = (over: object = {}) => ({ id: "b1", bookingNumber: "12270", guestName: "John Smith", checkInDate: "2025-06-10", checkOutDate: "2025-06-12", currency: "GHS", totalAmount: 1234.5, source: "WEBSITE", status: "CONFIRMED", units: [{ unitId: "u1", unitName: "Luxury suite", unitCode: "101" }], ...over });
@@ -679,4 +679,25 @@ test("a password change needs the current one, 8 or more characters, a matching 
     [{ currentPassword: "a", newPassword: "new-pass-22", confirmPassword: "other-pass" }, "The new password and its confirmation are not the same."],
     [{ currentPassword: "same-pass-1", newPassword: "same-pass-1", confirmPassword: "same-pass-1" }, "Choose a password different from the current one."],
   ] as const) expect(passwordChange(said)).toEqual({ ok: false, message });
+});
+
+test("Hotel Information reads the property and asks for only what it can change", () => {
+  expect(hotelOf({ id: "p1", name: "Elysium Suites", description: null, addressId: "a1", addressLine1: "5 Palm Rd", city: "Accra", region: "Greater Accra", country: "Ghana", postalCode: "GA1", contactPhone: "+233 30 000", contactEmail: "desk@elysium.example" })).toEqual({
+    id: "p1", name: "Elysium Suites", description: "", address1: "5 Palm Rd", address2: "", city: "Accra", state: "Greater Accra", country: "Ghana", postalCode: "GA1", phone: "+233 30 000", email: "desk@elysium.example", hasAddress: true,
+  });
+  expect(hotelOf({}).hasAddress).toBe(false);
+  expect(hotelChange({ name: " Elysium ", description: "", address1: "5 Palm Rd", city: "Accra", state: "", country: "Ghana", postalCode: "", phone: "+233 30 000", email: "", id: "x", status: "ARCHIVED" })).toEqual({
+    ok: true,
+    property: { name: "Elysium", description: "", contactPhone: "+233 30 000", contactEmail: "" },
+    address: { address1: "5 Palm Rd", address2: "", postalCode: "", cityName: "Accra", regionName: "", countryName: "Ghana" },
+  });
+  // no address typed at all leaves the property's address alone
+  expect(hotelChange({ name: "Elysium" })).toMatchObject({ ok: true, address: undefined });
+  for (const [said, message] of [
+    [{ name: "" }, "Give the hotel a name."],
+    [{ name: "E", email: "not-an-email" }, "Give a valid email address, or leave it blank."],
+    [{ name: "E", city: "Accra" }, "Give the street address."],
+    [{ name: "E", postalCode: "1".repeat(21), address1: "x" }, "The postal code can be up to 20 characters."],
+    [{ name: 5 }, "The hotel name couldn't be read."],
+  ] as const) expect(hotelChange(said)).toEqual({ ok: false, message });
 });
