@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput } from "../src/frontdesk.ts";
+import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse } from "../src/frontdesk.ts";
 import { stayPrice } from "../src/pricing.ts";
 import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
@@ -946,4 +946,64 @@ test("HR details that make no sense are refused in words", () => {
   expect(message({ hireDate: "2027-01-01" })).toMatch(/no later than today/);
   expect(message({ hireDate: "yesterday" })).toMatch(/no later than today/);
   expect(message({ jobTitle: "x".repeat(151) })).toMatch(/150/);
+});
+
+const PROP = "00000000-0000-4000-8000-0000000000aa";
+const PERSON = "00000000-0000-4000-8000-0000000000b1";
+
+test("a task may carry a room, a kind and someone to do it", () => {
+  expect(newTask({ title: "Turn down 101", priority: "low", room: " 101 ", kind: "Housekeeping", assignee: PERSON }, PROP)).toEqual({
+    title: "Turn down 101", description: "", type: "TASK", priority: "LOW", referenceType: "PROPERTY", referenceId: PROP, assigneeId: PERSON, metadata: { room: "101", kind: "Housekeeping" },
+  });
+  for (const bad of [{ kind: "Spa" }, { room: "x".repeat(21) }, { room: 5 }, { assignee: "nobody" }]) expect(newTask({ title: "x", priority: "low", ...bad }, PROP)).toBeUndefined();
+});
+
+test("tasks are the property's own, open first and soonest due first", () => {
+  const t = (over: object) => ({ id: "t", ticketNumber: "T-1", type: "TASK", referenceId: PROP, title: "x", status: "OPEN", priority: "MEDIUM", ...over });
+  const rows = taskRows([
+    t({ id: "a", ticketNumber: "T-1", status: "RESOLVED" }),
+    t({ id: "b", ticketNumber: "T-2", dueDate: "2027-03-05T23:59:59Z", priority: "CRITICAL", assigneeId: PERSON, assigneeName: "Kofi", metadata: { room: "101", kind: "Guest Services" }, commentCount: 2 }),
+    t({ id: "c", ticketNumber: "T-3", dueDate: "2027-03-02T23:59:59Z", status: "IN_PROGRESS" }),
+    t({ id: "d", referenceId: "other" }),
+    t({ id: "e", type: "SUPPORT" }),
+  ], PROP);
+  expect(rows.map((r) => r.id)).toEqual(["c", "b", "a"]);
+  expect(rows[0]).toMatchObject({ status: "In progress", due: "2027-03-02", kind: "Task", priority: "medium" });
+  expect(rows[1]).toMatchObject({ room: "101", kind: "Guest Services", priority: "high", assignee: "Kofi", assigneeId: PERSON, comments: 2 });
+  expect(rows[2].status).toBe("Done");
+});
+
+test("a task change is a status, a priority or an assignee, and nothing else", () => {
+  expect(taskChange({ status: "In progress" })).toEqual({ status: "IN_PROGRESS" });
+  expect(taskChange({ status: "Done", priority: "high", assignee: PERSON })).toEqual({ status: "RESOLVED", priority: "HIGH", assignee: PERSON });
+  expect(taskChange({ assignee: "" })).toEqual({ assignee: null });
+  for (const bad of [{}, { status: "Closed" }, { priority: "urgent" }, { assignee: "nobody" }]) expect(taskChange(bad)).toBeUndefined();
+});
+
+test("comments read oldest first", () => {
+  expect(taskComments([{ id: "2", content: "b", createdAt: "2027-01-02T00:00:00Z", authorName: "Ama" }, { id: "1", content: "a", createdAt: "2027-01-01T00:00:00Z" }]).map((c) => [c.text, c.author])).toEqual([["a", "Someone"], ["b", "Ama"]]);
+});
+
+test("work orders read with what can be done next, open ones first", () => {
+  const w = (over: object) => ({ id: "w", woNumber: "WO-1", title: "Fix AC", status: "OPEN", priority: "HIGH", ...over });
+  const rows = maintenanceRows({ content: [w({ id: "a", status: "COMPLETED", completedAt: "2027-03-01T10:00:00Z" }), w({ id: "b", status: "IN_PROGRESS", unitId: PROP, unitName: "101", scheduledAt: "2027-03-04T08:00:00Z", assignedToUserId: PERSON, assignedToName: "Kofi" }), w({ id: "c", status: "ON_HOLD" })] });
+  expect(rows.map((r) => r.id)).toEqual(["b", "c", "a"]);
+  expect(rows[0]).toMatchObject({ status: "In progress", room: "101", roomId: PROP, scheduled: "2027-03-04", assignee: "Kofi", priority: "high", actions: ["hold", "complete", "cancel"] });
+  expect(rows[1]).toMatchObject({ status: "On hold", actions: ["start", "cancel"] });
+  expect(rows[2]).toMatchObject({ status: "Done", completed: "2027-03-01", actions: [] });
+  expect(maintenanceRows({ content: [w({ status: "OPEN" }), w({ status: "ASSIGNED" })] }).map((r) => r.actions)).toEqual([["assign", "cancel"], ["start", "complete", "cancel"]]);
+  expect(maintenanceRows(null)).toEqual([]);
+});
+
+test("a work order needs a name and a priority; room, day and person are checked when given", () => {
+  expect(newWorkOrder({ title: " Fix AC ", priority: "high", room: PROP, scheduled: "2027-03-04", assignee: PERSON }, PROP)).toEqual({ title: "Fix AC", description: "", priority: "HIGH", propertyId: PROP, unitId: PROP, scheduledAt: "2027-03-04T08:00:00Z", assignedToUserId: PERSON });
+  expect(newWorkOrder({ title: "Fix AC", priority: "low" }, PROP)).not.toHaveProperty("unitId");
+  for (const bad of [{ title: "", priority: "low" }, { title: "x", priority: "urgent" }, { title: "x", priority: "low", room: "101" }, { title: "x", priority: "low", scheduled: "2027-02-30" }, { title: "x", priority: "low", assignee: "me" }]) expect(newWorkOrder(bad, PROP)).toBeUndefined();
+});
+
+test("a change the core API can't make from where the thing stands is told in words, but a sign-out is not hidden", async () => {
+  const refuse = (status: number, code: string, message: string) => Object.assign(new Error(message), { status, code });
+  await expect(orRefuse(async () => { throw Object.assign(new Error("x"), { status: 502 }); }, refuse, "job")).rejects.toMatchObject({ status: 409, message: "That job can't be changed that way from where it stands." });
+  await expect(orRefuse(async () => { throw Object.assign(new Error("x"), { status: 401 }); }, refuse, "job")).rejects.toMatchObject({ status: 401 });
+  await expect(orRefuse(async () => 5, refuse, "job")).resolves.toBe(5);
 });

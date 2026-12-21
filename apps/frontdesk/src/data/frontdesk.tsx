@@ -365,7 +365,7 @@ export const useDashboard = () => useForProperty<Dashboard>("dashboard", true);
 
 /** Tells the dashboard a task was added, so it reads its tasks again. */
 export const TASKS_CHANGED = "frontdesk:tasks-changed";
-export async function createTask(input: { property?: string; title: string; description: string; priority: "low" | "medium" | "high"; due: string }): Promise<void> {
+export async function createTask(input: { property?: string; title: string; description: string; priority: "low" | "medium" | "high"; due: string; room?: string; kind?: string; assignee?: string }): Promise<void> {
   await call<{ id: string }>("POST", "task", input);
   window.dispatchEvent(new Event(TASKS_CHANGED));
 }
@@ -646,3 +646,49 @@ export function Pending({ live, what, children }: { live: Live<unknown>; what: s
     );
   return <>{children}</>;
 }
+
+export interface TaskRow {
+  id: string;
+  number: string;
+  room: string;
+  kind: string;
+  title: string;
+  description: string;
+  due: string;
+  assigneeId: string;
+  assignee: string;
+  priority: "low" | "medium" | "high";
+  status: "Pending" | "In progress" | "Done" | "Cancelled";
+  comments: number;
+}
+export interface TaskComment {
+  id: string;
+  author: string;
+  email: string;
+  text: string;
+  date: string;
+}
+export interface MaintenanceRow {
+  id: string;
+  number: string;
+  title: string;
+  description: string;
+  room: string;
+  roomId: string;
+  priority: "low" | "medium" | "high";
+  status: "Pending" | "On hold" | "In progress" | "Done" | "Cancelled";
+  scheduled: string;
+  assigneeId: string;
+  assignee: string;
+  completed: string;
+  actions: ("assign" | "start" | "hold" | "complete" | "cancel")[];
+}
+export const useTasks = () => useForProperty<TaskRow>("tasks");
+export const useTaskComments = (id: string | null) => useList<TaskComment>(id ? `task-comments?id=${encodeURIComponent(id)}` : null);
+export const changeTask = (input: { id: string; status?: TaskRow["status"]; priority?: TaskRow["priority"]; assignee?: string }) => call<{ ok: true }>("POST", "task-change", input);
+export const addTaskComment = (id: string, text: string) => call<{ ok: true }>("POST", "task-comment", { id, text });
+export const useMaintenance = () => useForProperty<MaintenanceRow>("maintenance");
+export const createMaintenance = (input: { property?: string; title: string; description: string; priority: TaskRow["priority"]; room: string; scheduled: string; assignee: string }) => call<{ id: string }>("POST", "maintenance", input);
+export const moveMaintenance = (id: string, action: MaintenanceRow["actions"][number], assignee?: string) => call<{ ok: true }>("POST", "maintenance-change", { id, action, ...(assignee && { assignee }) });
+/** The people a job can be given to; only an administrator can read them, anyone else gives work to nobody in particular. */
+export const useAssignees = (enabled: boolean) => useList<Staff>(enabled ? "staff" : null, true);

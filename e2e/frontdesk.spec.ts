@@ -57,6 +57,15 @@ const STAY_LOYALTY = {
   rewards: [{ id: "00000000-0000-4000-8000-0000000000f1", name: "GH₵50 off", cost: 500, worthText: "GH₵50.00 off", canUse: true, why: "" }, { id: "00000000-0000-4000-8000-0000000000f2", name: "Free night", cost: 5000, worthText: "GH₵400.00 off", canUse: false, why: "Needs 4400 more points." }],
 };
 
+const TASKS = [
+  { id: "00000000-0000-4000-8000-0000000000t1", number: "T-1", room: "101", kind: "Housekeeping", title: "Turn down 101", description: "Extra towels", due: "2027-03-05", assigneeId: "00000000-0000-4000-8000-0000000000b1", assignee: "Kofi Boateng", priority: "high", status: "Pending", comments: 1 },
+  { id: "00000000-0000-4000-8000-0000000000t2", number: "T-2", room: "", kind: "Guest Services", title: "Airport pickup", description: "", due: "", assigneeId: "", assignee: "", priority: "low", status: "Done", comments: 0 },
+].map((t) => ({ ...t, id: t.id.replace("t", "a") }));
+const MAINTENANCE = [
+  { id: "00000000-0000-4000-8000-0000000000a1", number: "WO-1", title: "Fix AC", description: "Remote not working", room: "101", roomId: "r1", priority: "high", status: "In progress", scheduled: "2027-03-04", assigneeId: "", assignee: "Kofi Boateng", completed: "", actions: ["hold", "complete", "cancel"] },
+  { id: "00000000-0000-4000-8000-0000000000a2", number: "WO-2", title: "Repaint lobby", description: "", room: "", roomId: "", priority: "low", status: "Pending", scheduled: "", assigneeId: "", assignee: "", completed: "", actions: ["assign", "cancel"] },
+];
+
 const ATTENDANCE = [
   { id: "a1", userId: "u9", staffId: "798", name: "Pearl Adzoko", email: "pearl@elysium.example", role: "Hotel Manager", day: "2027-03-02", date: "Mar 2, 2027", checkIn: "08:00 AM", checkOut: "--", stayTime: "3h 10m", status: "Working", source: "Kiosk", notes: "" },
   { id: "a2", userId: "u1", staffId: "801", name: "Ama Mensah", email: "ama@elysium.example", role: "Front Desk", day: "2027-03-02", date: "Mar 2, 2027", checkIn: "07:30 AM", checkOut: "04:00 PM", stayTime: "8h 30m", status: "Check Out", source: "Web", notes: "Covered a shift" },
@@ -213,6 +222,17 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
       desk.sent?.push({ path, body: route.request().postDataJSON() });
       return json(200, { id: "t9" });
     }
+    if (path === "frontdesk/tasks") return json(200, TASKS);
+    if (path.startsWith("frontdesk/task-comments")) return json(200, [{ id: "c1", author: "Ama Mensah", email: "ama@elysium.example", text: "Towels ordered.", date: "2027-03-01T09:00:00Z" }]);
+    if (path === "frontdesk/task-change" || path === "frontdesk/task-comment" || path === "frontdesk/maintenance-change") {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      return desk.refuseLoyalty ? json(409, { code: "BAD", message: desk.refuseLoyalty }) : json(200, { ok: true });
+    }
+    if (path === "frontdesk/maintenance" && route.request().method() === "POST") {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      return json(200, { id: "w9" });
+    }
+    if (path === "frontdesk/maintenance") return json(200, MAINTENANCE);
     if (path.startsWith("frontdesk/calendar")) return json(200, CALENDAR);
     if (path.startsWith("frontdesk/booking-options")) {
       const dated = new URL(route.request().url()).searchParams.get("checkOut");
@@ -417,6 +437,7 @@ test("loyalty programs, revenue, payments and reports open from the sidebar", as
   for (const [name, url] of [
     ["Loyalty Programs", /#\/frontdesk\/loyalty-programs$/],
     ["Housekeeping", /#\/frontdesk\/housekeeping$/],
+    ["Tasks & Maintenance", /#\/frontdesk\/tasks-maintenance$/],
     ["Staff", /#\/frontdesk\/staff$/],
     ["Attendance", /#\/frontdesk\/attendance$/],
     ["Revenue Overview", /#\/frontdesk\/revenue-overview$/],
@@ -903,7 +924,7 @@ test("staff are offered the screens that read real data, settings included only 
   await serve(tab, ME, { asStaff: true });
   await tab.goto("/#/frontdesk");
   const menu = tab.locator("aside nav a");
-  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Loyalty Programs", "Room Status and Availability", "Room Assignments", "Housekeeping", "Staff", "Attendance", "Revenue Overview", "Payments & Invoices", "Reports"]);
+  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Loyalty Programs", "Room Status and Availability", "Room Assignments", "Housekeeping", "Tasks & Maintenance", "Staff", "Attendance", "Revenue Overview", "Payments & Invoices", "Reports"]);
   await tab.goto("/#/frontdesk/room-status");
   await expect(tab.getByRole("heading", { name: "Room Status and Availability" }).first()).toBeVisible();
   await expect(tab.getByRole("button", { name: "Add New Room" })).toBeVisible();
@@ -1381,4 +1402,78 @@ test("housekeeping lists each room's cleaning state with what is due today, filt
   await tab.getByLabel("Booking status").selectOption("Vacant");
   await expect(body).toHaveCount(2);
   expect((await new AxeBuilder({ page: tab }).include("main").analyze()).violations).toEqual([]);
+});
+
+test("tasks are listed and filtered; a status is set, a task opens with its comments, and a task is added", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent, admin: true });
+  await tab.goto("/#/frontdesk/tasks-maintenance");
+  const body = tab.locator("tbody tr");
+  await expect(body).toHaveCount(2);
+  await expect(body.first()).toContainText("Turn down 101");
+  await expect(body.first()).toContainText("Kofi Boateng");
+  await tab.getByLabel("Task status", { exact: true }).selectOption("Done");
+  await expect(body).toHaveCount(1);
+  await expect(body).toContainText("Airport pickup");
+  await tab.getByLabel("Task status", { exact: true }).selectOption("all");
+  await tab.getByLabel("Task priority").selectOption("high");
+  await expect(body).toHaveCount(1);
+  await tab.getByLabel("Task priority").selectOption("all");
+  await tab.getByLabel("Status of T-1").selectOption("In progress");
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/task-change", body: { id: TASKS[0].id, status: "In progress" } });
+  await tab.getByRole("button", { name: "Details of T-1" }).click();
+  const dialog = tab.getByRole("dialog");
+  await expect(dialog).toContainText("Towels ordered.");
+  await dialog.getByLabel("Add a comment").fill("Done by 4pm");
+  await dialog.getByRole("button", { name: "Post" }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/task-comment", body: { id: TASKS[0].id, text: "Done by 4pm" } });
+  await dialog.getByLabel("Priority").selectOption("low");
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/task-change", body: { id: TASKS[0].id, priority: "low" } });
+  await tab.keyboard.press("Escape");
+  await tab.getByRole("button", { name: "Add Task" }).click();
+  const add = tab.getByRole("dialog");
+  await add.getByRole("button", { name: "Add task" }).click();
+  await expect(add.getByRole("alert")).toContainText("Give the task a name.");
+  await add.getByLabel("Task name").fill("Restock minibar");
+  await add.getByLabel("Room number").fill("102");
+  await add.getByLabel("Assign to").selectOption({ label: "Kofi Boateng" });
+  await add.getByRole("button", { name: "Add task" }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/task", body: expect.objectContaining({ title: "Restock minibar", room: "102", kind: "Housekeeping", assignee: "00000000-0000-4000-8000-0000000000b1", priority: "medium" }) });
+  expect((await new AxeBuilder({ page: tab }).include("main").analyze()).violations).toEqual([]);
+});
+
+test("maintenance jobs show what can be done next, move on, and a job is assigned and added", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent, admin: true });
+  await tab.goto("/#/frontdesk/tasks-maintenance");
+  await tab.getByRole("tab", { name: "Maintenance" }).click();
+  const body = tab.locator("tbody tr");
+  await expect(body).toHaveCount(2);
+  await expect(body.first()).toContainText("In progress");
+  await expect(body.first().getByRole("button")).toHaveText(["Put on hold", "Complete", "Cancel"]);
+  await expect(body.nth(1).getByRole("button")).toHaveText(["Cancel"]);
+  await body.nth(1).getByLabel("Assign WO-2").selectOption({ label: "Kofi Boateng" });
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/maintenance-change", body: { id: MAINTENANCE[1].id, action: "assign", assignee: "00000000-0000-4000-8000-0000000000b1" } });
+  await tab.getByLabel("Maintenance status").selectOption("Pending");
+  await expect(body).toHaveCount(1);
+  await tab.getByLabel("Maintenance status").selectOption("all");
+  await tab.getByRole("button", { name: "Complete WO-1" }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/maintenance-change", body: { id: MAINTENANCE[0].id, action: "complete" } });
+  await tab.getByRole("button", { name: "Add Maintenance" }).click();
+  const add = tab.getByRole("dialog");
+  await add.getByRole("button", { name: "Add maintenance" }).click();
+  await expect(add.getByRole("alert")).toContainText("Say what needs doing.");
+  await add.getByLabel("What needs doing").fill("Fix shower");
+  await add.getByLabel("Room").selectOption({ label: "Suite 101" });
+  await add.getByLabel("Scheduled for").fill("2027-03-09");
+  await add.getByRole("button", { name: "Add maintenance" }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/maintenance", body: expect.objectContaining({ title: "Fix shower", room: "r1", scheduled: "2027-03-09", priority: "medium" }) });
+  expect((await new AxeBuilder({ page: tab }).include("main").analyze()).violations).toEqual([]);
+});
+
+test("a refused task change is told", async ({ page: tab }) => {
+  await serve(tab, ME, { refuseLoyalty: "That task can't be reopened." });
+  await tab.goto("/#/frontdesk/tasks-maintenance");
+  await tab.getByLabel("Status of T-2").selectOption("Pending");
+  await expect(tab.getByRole("alert")).toContainText("That task can't be reopened.");
 });

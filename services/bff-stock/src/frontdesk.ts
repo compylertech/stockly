@@ -676,14 +676,174 @@ export function roleLevels(v: unknown): Record<string, string> | undefined {
 
 export const TASK_PRIORITIES: Record<string, string> = { low: "LOW", medium: "MEDIUM", high: "HIGH" };
 
+/** Runs a change the core API may refuse for the state the thing is in (its own answer is a plain server error), and says so in the person's words. */
+export async function orRefuse<T>(work: () => Promise<T>, refuse: (status: number, code: string, message: string) => Error, what: string): Promise<T> {
+  try {
+    return await work();
+  } catch (e) {
+    const status = (e as { status?: number }).status;
+    if (status === 401 || status === 403 || status === 400) throw e;
+    throw refuse(409, "CANNOT_CHANGE", `That ${what} can't be changed that way from where it stands.`);
+  }
+}
+
+export const TASK_KINDS = new Set(["Housekeeping", "Guest Services"]);
+
 /** What the core API is asked to make of a task typed at the desk, or undefined if it isn't a task. */
 export function newTask(said: Json, propertyId: string) {
   const title = typeof said.title === "string" ? said.title.trim() : "";
   const description = typeof said.description === "string" ? said.description.trim() : "";
   const priority = TASK_PRIORITIES[String(said.priority)];
   const due = said.due === undefined || said.due === "" ? undefined : said.due;
+  const room = said.room === undefined || said.room === "" ? undefined : typeof said.room === "string" ? said.room.trim() : null;
+  const kind = said.kind === undefined || said.kind === "" ? undefined : said.kind;
+  const assignee = said.assignee === undefined || said.assignee === "" ? undefined : said.assignee;
   if (!title || title.length > 120 || description.length > 500 || !priority || (due !== undefined && !isoDay(due))) return undefined;
-  return { title, description, type: "TASK", priority, referenceType: "PROPERTY", referenceId: propertyId, ...(due && { dueDate: `${due}T23:59:59Z` }) };
+  if (room === null || (room !== undefined && room.length > 20) || (kind !== undefined && !TASK_KINDS.has(String(kind)))) return undefined;
+  if (assignee !== undefined && (typeof assignee !== "string" || !UUID.test(assignee))) return undefined;
+  const metadata = { ...(room && { room }), ...(kind !== undefined && { kind }) };
+  return {
+    title, description, type: "TASK", priority, referenceType: "PROPERTY", referenceId: propertyId,
+    ...(due && { dueDate: `${due}T23:59:59Z` }),
+    ...(assignee && { assigneeId: assignee }),
+    ...(Object.keys(metadata).length > 0 && { metadata }),
+  };
+}
+
+export interface TaskRow {
+  id: string;
+  number: string;
+  room: string;
+  kind: string;
+  title: string;
+  description: string;
+  due: string;
+  assigneeId: string;
+  assignee: string;
+  priority: "low" | "medium" | "high";
+  status: "Pending" | "In progress" | "Done" | "Cancelled";
+  comments: number;
+}
+
+const taskStatus = (core: unknown): TaskRow["status"] => (core === "IN_PROGRESS" ? "In progress" : core === "RESOLVED" || core === "CLOSED" ? "Done" : core === "CANCELLED" ? "Cancelled" : "Pending");
+const priorityOf = (core: unknown): TaskRow["priority"] => (core === "HIGH" || core === "CRITICAL" ? "high" : core === "LOW" ? "low" : "medium");
+
+/** The property's tasks (tickets of type TASK that point at it): open ones first, the soonest due first. */
+export function taskRows(tickets: Json[], propertyId: string): TaskRow[] {
+  const rank = (t: TaskRow) => (t.status === "Done" || t.status === "Cancelled" ? 1 : 0);
+  return (tickets ?? [])
+    .filter((t) => t.type === "TASK" && String(t.referenceId) === propertyId)
+    .map((t): TaskRow => ({
+      id: String(t.id),
+      number: String(t.ticketNumber ?? ""),
+      room: String(t.metadata?.room ?? ""),
+      kind: TASK_KINDS.has(t.metadata?.kind) ? t.metadata.kind : "Task",
+      title: String(t.title ?? ""),
+      description: String(t.description ?? ""),
+      due: t.dueDate ? String(t.dueDate).slice(0, 10) : "",
+      assigneeId: t.assigneeId ? String(t.assigneeId) : "",
+      assignee: String(t.assigneeName ?? ""),
+      priority: priorityOf(t.priority),
+      status: taskStatus(t.status),
+      comments: Number(t.commentCount ?? 0),
+    }))
+    .sort((a, b) => rank(a) - rank(b) || (a.due || "9999").localeCompare(b.due || "9999") || a.number.localeCompare(b.number, undefined, { numeric: true }));
+}
+
+const TASK_TO_CORE: Record<string, string> = { Pending: "OPEN", "In progress": "IN_PROGRESS", Done: "RESOLVED", Cancelled: "CANCELLED" };
+
+/** A change to a task: what to set, as the calls the core API takes, or undefined if nothing valid was asked. */
+export function taskChange(said: Json): { status?: string; priority?: string; assignee?: string | null } | undefined {
+  const out: { status?: string; priority?: string; assignee?: string | null } = {};
+  if (said.status !== undefined) {
+    if (!TASK_TO_CORE[String(said.status)]) return undefined;
+    out.status = TASK_TO_CORE[String(said.status)];
+  }
+  if (said.priority !== undefined) {
+    if (!TASK_PRIORITIES[String(said.priority)]) return undefined;
+    out.priority = TASK_PRIORITIES[String(said.priority)];
+  }
+  if (said.assignee !== undefined) {
+    if (said.assignee === "" || said.assignee === null) out.assignee = null;
+    else if (typeof said.assignee === "string" && UUID.test(said.assignee)) out.assignee = said.assignee;
+    else return undefined;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+export function taskComments(list: Json[]) {
+  return (list ?? [])
+    .map((c) => ({ id: String(c.id), author: String(c.authorName ?? "Someone"), email: String(c.authorEmail ?? ""), text: String(c.content ?? ""), date: String(c.createdAt ?? "") }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export interface MaintenanceRow {
+  id: string;
+  number: string;
+  title: string;
+  description: string;
+  room: string;
+  roomId: string;
+  priority: "low" | "medium" | "high";
+  status: "Pending" | "On hold" | "In progress" | "Done" | "Cancelled";
+  scheduled: string;
+  assigneeId: string;
+  assignee: string;
+  completed: string;
+  /** What the desk can do next to it, in the words of the route. */
+  actions: ("assign" | "start" | "hold" | "complete" | "cancel")[];
+}
+
+const WORK_STATUS: Record<string, [MaintenanceRow["status"], MaintenanceRow["actions"]]> = {
+  // A job is made open, or assigned if it was given to someone; it can't be started until someone has it.
+  DRAFT: ["Pending", ["cancel"]],
+  OPEN: ["Pending", ["assign", "cancel"]],
+  ASSIGNED: ["Pending", ["start", "complete", "cancel"]],
+  ON_HOLD: ["On hold", ["start", "cancel"]],
+  IN_PROGRESS: ["In progress", ["hold", "complete", "cancel"]],
+  COMPLETED: ["Done", []],
+  CANCELLED: ["Cancelled", []],
+};
+
+/** The property's work orders, the open ones first, the soonest scheduled first. */
+export function maintenanceRows(page: Json | Json[] | null): MaintenanceRow[] {
+  const list: Json[] = Array.isArray(page) ? page : (page?.content ?? []);
+  const rank = (m: MaintenanceRow) => (m.status === "Done" || m.status === "Cancelled" ? 1 : 0);
+  return list
+    .map((w): MaintenanceRow => {
+      const [status, actions] = WORK_STATUS[String(w.status)] ?? ["Pending", []];
+      return {
+        id: String(w.id),
+        number: String(w.woNumber ?? ""),
+        title: String(w.title ?? ""),
+        description: String(w.description ?? ""),
+        room: String(w.unitName ?? ""),
+        roomId: w.unitId ? String(w.unitId) : "",
+        priority: priorityOf(w.priority),
+        status,
+        scheduled: w.scheduledAt ? String(w.scheduledAt).slice(0, 10) : "",
+        assigneeId: w.assignedToUserId ? String(w.assignedToUserId) : "",
+        assignee: String(w.assignedToName ?? ""),
+        completed: w.completedAt ? String(w.completedAt).slice(0, 10) : "",
+        actions,
+      };
+    })
+    .sort((a, b) => rank(a) - rank(b) || (a.scheduled || "9999").localeCompare(b.scheduled || "9999") || a.number.localeCompare(b.number, undefined, { numeric: true }));
+}
+
+/** A work order typed at the desk, or undefined if it can't be made from what was said. */
+export function newWorkOrder(said: Json, propertyId: string) {
+  const title = typeof said.title === "string" ? said.title.trim() : "";
+  const description = typeof said.description === "string" ? said.description.trim() : "";
+  const priority = TASK_PRIORITIES[String(said.priority)];
+  const room = said.room === undefined || said.room === "" ? undefined : said.room;
+  const scheduled = said.scheduled === undefined || said.scheduled === "" ? undefined : said.scheduled;
+  const assignee = said.assignee === undefined || said.assignee === "" ? undefined : said.assignee;
+  if (!title || title.length > 120 || description.length > 1000 || !priority) return undefined;
+  if (room !== undefined && (typeof room !== "string" || !UUID.test(room))) return undefined;
+  if (scheduled !== undefined && !isoDay(scheduled)) return undefined;
+  if (assignee !== undefined && (typeof assignee !== "string" || !UUID.test(assignee))) return undefined;
+  return { title, description, priority, propertyId, ...(room && { unitId: room }), ...(scheduled && { scheduledAt: `${scheduled}T08:00:00Z` }), ...(assignee && { assignedToUserId: assignee }) };
 }
 
 const isoDay = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z")) && new Date(value + "T00:00:00Z").toISOString().slice(0, 10) === value;
@@ -1722,6 +1882,61 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (!task) throw refuse(400, "BAD_REQUEST", "Give the task a title, a priority, and a due date if it has one.");
       const made = await asUser(req, res, "/api/v1/tickets", task, "POST");
       return { id: String(made?.id ?? "") };
+    },
+    /** The property's tasks. */
+    "GET /api/bff/frontdesk/tasks": async (req: IncomingMessage, res: ServerResponse) => {
+      const id = await property(req, res);
+      return taskRows((await asUser(req, res, "/api/v1/tickets/by-type/TASK")) ?? [], id);
+    },
+    /** Sets a task's status, priority or assignee. */
+    "POST /api/bff/frontdesk/task-change": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 2_048)) ?? {};
+      const change = taskChange(said);
+      if (typeof said.id !== "string" || !UUID.test(said.id) || !change) throw bad();
+      await orRefuse(async () => {
+        if (change.status) await asUser(req, res, `/api/v1/tickets/${said.id}/status?status=${change.status}`, {}, "PATCH");
+        if (change.priority) await asUser(req, res, `/api/v1/tickets/${said.id}/priority?priority=${change.priority}`, {}, "PATCH");
+        if (change.assignee === null) await asUser(req, res, `/api/v1/tickets/${said.id}/unassign`, {});
+        else if (change.assignee) await asUser(req, res, `/api/v1/tickets/${said.id}/assign/${change.assignee}`, {});
+      }, refuse, "task");
+      return { ok: true };
+    },
+    "GET /api/bff/frontdesk/task-comments": async (req: IncomingMessage, res: ServerResponse) => {
+      const id = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("id");
+      if (!id || !UUID.test(id)) throw bad();
+      return taskComments((await asUser(req, res, `/api/v1/ticket-comments/by-ticket/${id}`)) ?? []);
+    },
+    "POST /api/bff/frontdesk/task-comment": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 4_096)) ?? {};
+      const text = typeof said.text === "string" ? said.text.trim() : "";
+      if (typeof said.id !== "string" || !UUID.test(said.id) || !text || text.length > 1000) throw bad();
+      await asUser(req, res, "/api/v1/ticket-comments", { ticketId: said.id, content: text, internalNote: true }, "POST");
+      return { ok: true };
+    },
+    /** The property's maintenance work orders. */
+    "GET /api/bff/frontdesk/maintenance": async (req: IncomingMessage, res: ServerResponse) => maintenanceRows(await asUser(req, res, `/api/v1/work-orders/property/${await property(req, res)}?size=200&sort=createdAt,desc`)),
+    "POST /api/bff/frontdesk/maintenance": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 8_192)) ?? {};
+      if (said.property !== undefined && (typeof said.property !== "string" || !UUID.test(said.property))) throw bad();
+      const chosen = typeof said.property === "string" ? { id: said.property } : chooseProperty(await asUser(req, res, "/api/v1/properties?size=50"));
+      if (!chosen) throw refuse(404, "NOT_FOUND", "No property has been set up for this hotel yet.");
+      const order = newWorkOrder(said, String(chosen.id));
+      if (!order) throw refuse(400, "BAD_REQUEST", "Give the job a name and a priority; a room, a day and who does it are optional.");
+      // The core API makes it open, or assigned when given to someone.
+      const made = await asUser(req, res, "/api/v1/work-orders", order, "POST");
+      return { id: String(made?.id ?? "") };
+    },
+    /** Moves a work order on: start, hold, complete or cancel. */
+    "POST /api/bff/frontdesk/maintenance-change": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 1_024)) ?? {};
+      if (typeof said.id !== "string" || !UUID.test(said.id) || !["assign", "start", "hold", "complete", "cancel"].includes(said.action)) throw bad();
+      if (said.action === "assign" && (typeof said.assignee !== "string" || !UUID.test(said.assignee))) throw bad();
+      await orRefuse(() => asUser(req, res, `/api/v1/work-orders/${said.id}/${said.action === "assign" ? `assign/${said.assignee}` : said.action}`, {}), refuse, "job");
+      return { ok: true };
     },
     "GET /api/bff/frontdesk/report": async (req: IncomingMessage, res: ServerResponse) => {
       const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
