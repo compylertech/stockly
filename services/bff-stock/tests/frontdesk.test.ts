@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty } from "../src/frontdesk.ts";
+import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows } from "../src/frontdesk.ts";
 import { stayPrice } from "../src/pricing.ts";
 import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
@@ -884,4 +884,30 @@ test("a booking's guest shows what they have and what they could spend", () => {
     { id: "r1", name: "GH₵50 off", cost: 500, worthText: "GH₵50.00 off", canUse: true, why: "" },
     { id: "r2", name: "Free night", cost: 5000, worthText: "GH₵400.00 off", canUse: false, why: "Needs 4400 more points." },
   ]);
+});
+
+// ==================== ATTENDANCE ====================
+
+test("attendance reads Working while a stretch is open, Check Out once it is closed, and a day recorded whole as what it was", () => {
+  const { rows, truncated } = attendanceRows(
+    {
+    truncated: true,
+    rows: [
+      { id: "a1", userId: "11111111-1111-4111-8111-111111111111", number: "798", name: "Pearl Adzoko", email: "p@x.com", role: "Hotel Manager", date: "2026-12-07", clockIn: "2026-12-07T22:59:01Z", clockOut: null, minutes: 95, status: "PRESENT", source: "KIOSK", notes: null },
+      { id: "a2", userId: "11111111-1111-4111-8111-111111111111", number: "798", name: "Pearl Adzoko", email: "p@x.com", role: "Hotel Manager", date: "2026-12-06", clockIn: "2026-12-06T08:00:00Z", clockOut: "2026-12-06T16:30:00Z", minutes: 510, status: "PRESENT", source: "WEB", notes: "Covered a shift" },
+      { id: "a3", userId: "22222222-2222-4222-8222-222222222222", number: null, name: "Kofi Boateng", email: "k@x.com", role: "", date: "2026-12-05", clockIn: null, clockOut: null, minutes: null, status: "ON_LEAVE", source: null, notes: null },
+      { id: "a4", userId: "22222222-2222-4222-8222-222222222222", number: "9", name: "Kofi Boateng", email: "k@x.com", role: "", date: "2026-12-01", clockIn: "2026-12-01T08:00:00Z", clockOut: null, minutes: 29000, status: "PRESENT", source: "KIOSK", notes: null },
+    ],
+  },
+    "2026-12-07",
+  );
+  expect(truncated).toBe(true);
+  expect(rows.map((r) => [r.status, r.checkIn, r.checkOut, r.stayTime])).toEqual([["Working", "10:59 PM", "--", "1h 35m"], ["Check Out", "08:00 AM", "04:30 PM", "8h 30m"], ["On leave", "--", "--", "--"], ["Not closed", "08:00 AM", "--", "--"]]);
+  expect(rows[0]).toMatchObject({ staffId: "798", name: "Pearl Adzoko", role: "Hotel Manager", date: "Dec 7, 2026", day: "2026-12-07", source: "Kiosk" });
+  expect(rows[1].notes).toBe("Covered a shift");
+  expect(rows[2].staffId).toBe("22222222");
+});
+
+test("no attendance is an empty list", () => {
+  expect(attendanceRows(null)).toEqual({ truncated: false, rows: [] });
 });

@@ -12,7 +12,7 @@ const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "apps/frontdesk/
 /** The screens brought over, and the page chrome around them. Everything they import comes with them. */
 const ENTRY = [
   "AppLayout.tsx",
-  ...["Dashboard", "FrontDesk", "Bookings", "Guests", "RoomStatus", "RoomAssignments", "AddNewBooking", "BookingDetails", "GuestDetails", "RoomDetails", "AddNewRoom", "LoyaltyPrograms", "LoyaltyProgramDetails", "AddNewProgram", "PaymentsInvoices", "RevenueOverview", "Reports", "AccountSettings", "OrganisationSettings"].map((p) => `pages/${p}.tsx`),
+  ...["Dashboard", "FrontDesk", "Bookings", "Guests", "RoomStatus", "RoomAssignments", "AddNewBooking", "BookingDetails", "GuestDetails", "RoomDetails", "AddNewRoom", "LoyaltyPrograms", "LoyaltyProgramDetails", "AddNewProgram", "Attendance", "PaymentsInvoices", "RevenueOverview", "Reports", "AccountSettings", "OrganisationSettings"].map((p) => `pages/${p}.tsx`),
 ];
 
 const EXT = ["", ".tsx", ".ts", "/index.tsx", "/index.ts"];
@@ -63,7 +63,7 @@ for (const a of assets) {
 }
 // What the suite changes about the prototype's chrome: the signed-in person instead of one made-up one, the app switcher, sign-out,
 // and a sidebar that lists only the screens brought over.
-const PORTED = ["/", "/front-desk", "/bookings", "/guests", "/loyalty-programs", "/room-status", "/room-assignments", "/revenue-overview", "/payments-invoices", "/reports"];
+const PORTED = ["/", "/front-desk", "/bookings", "/guests", "/loyalty-programs", "/room-status", "/room-assignments", "/attendance", "/revenue-overview", "/payments-invoices", "/reports"];
 const edit = (rel, fn) => {
   const to = join(OUT, rel);
   const before = readFileSync(to, "utf8").replace(/^\/\/ @ts-nocheck\n/, "");
@@ -163,7 +163,13 @@ edit("components/Pagination.tsx", (t) => {
   // A page size the screen has fixed has no size picker.
   t = swap(t, "onItemsPerPageChange: (itemsPerPage: number) => void;", "onItemsPerPageChange?: (itemsPerPage: number) => void;");
   t = swap(t, `<div className="flex items-center gap-2 order-2 sm:order-3">`, `{onItemsPerPageChange && <div className="flex items-center gap-2 order-2 sm:order-3">`);
-  return t.replace(/(<\/Select>\s*<\/div>)/, "$1}");
+  t = t.replace(/(<\/Select>\s*<\/div>)/, "$1}");
+  // The icon buttons and the size picker are named, for readers of the screen.
+  for (const [icon, name] of [["ChevronsLeft", "First page"], ["ChevronLeft", "Previous page"], ["ChevronRight", "Next page"], ["ChevronsRight", "Last page"]]) {
+    t = swap(t, `<button \n          className="w-9 h-9 flex items-center justify-center border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-white"\n          disabled={`, `<button \n          aria-label="${name}"\n          className="w-9 h-9 flex items-center justify-center border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-white"\n          disabled={`);
+    void icon;
+  }
+  return swap(t, '<SelectTrigger className="w-32 h-9 border-gray-200 cursor-pointer">', '<SelectTrigger aria-label="Rows per page" className="w-32 h-9 border-gray-200 cursor-pointer">');
 });
 edit("pages/RoomStatus.tsx", (t) => {
   t = `import { Pagination } from "../components/Pagination";\n` + t;
@@ -2349,6 +2355,13 @@ edit("AppLayout.tsx", (t) => {
   const button = /(subtitle: "Manage your hotel's loyalty programs and rewards with ease",\s*)actions: \(\s*<Button[\s\S]*?Add New Program\s*<\/Button>\s*\),/;
   if (!button.test(t)) throw new Error("the Add New Program button was not found");
   return t.replace(button, `subtitle: "Points guests earn for their stays, the tiers they reach and the rewards they spend",\n          actions: null,`);
+});
+
+// Attendance reads the HR attendance records (project-x workflows/hospitality/attendance), a screen written by hand in src/staff. The prototype's
+// details pop-up, whose labels do not match its fields, is replaced by one that shows the record.
+edit("pages/Attendance.tsx", (t) => {
+  if (!t.includes("export default function Attendance()")) throw new Error("Attendance was not found");
+  return `export { default } from "../../staff/Attendance";\n`;
 });
 
 // Account Settings is the signed-in person's own details and password (src/settings), not the prototype's sample "Sophia Williams". The prototype's

@@ -47,6 +47,11 @@ const CHANGE_REFUSALS = [
   "NOT_A_MEMBER",
   "CANNOT_REDEEM",
   "NO_SUCH_REWARD",
+  // Clocking in and out.
+  "ALREADY_CLOCKED_IN",
+  "NOT_CLOCKED_IN",
+  "RANGE_TOO_LONG",
+  "BAD_RANGE",
   // Taking money for a booking.
   "MORE_THAN_OWED",
   "BOOKING_CANCELLED",

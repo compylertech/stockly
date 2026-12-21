@@ -563,6 +563,25 @@ export const saveLoyalty = (input: LoyaltyInput) => call<LoyaltyProgram>("POST",
 export const useBookingLoyalty = (id: string) => useList<BookingLoyalty>(`booking-loyalty?id=${encodeURIComponent(id)}`, true);
 export const redeemReward = (id: string, reward: string) => call<BookingLoyalty>("POST", "booking-loyalty-redeem", { id, reward });
 
+export interface AttendanceRow {
+  id: string;
+  userId: string;
+  staffId: string;
+  name: string;
+  email: string;
+  role: string;
+  day: string;
+  date: string;
+  checkIn: string;
+  checkOut: string;
+  stayTime: string;
+  status: string;
+  source: string;
+  notes: string;
+}
+export const useAttendance = (from: string, to: string) => useList<AttendanceRow>(from && to && from <= to ? `attendance?from=${from}&to=${to}` : null);
+export const clockStaff = (action: "in" | "out", user?: string) => call<{ ok: true }>("POST", "attendance-clock", { action, ...(user && { user }) });
+
 export const useRooms = () => useForProperty<Room>("rooms");
 export const useBookings = () => useForProperty<BookingRow>("bookings");
 

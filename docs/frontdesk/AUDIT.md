@@ -45,7 +45,7 @@ Each step is small enough to build, test and ship on its own. The first ones fix
 | 7 | ~~Revenue Overview and Reports~~ **Done 2026-12-17** | New: `GET /api/v1/workflows/statistics/hotel/{propertyId}/report?from=&to=` (revenue, occupancy, expenses). Screens are hand-written in `apps/frontdesk/src/reports`. Not yet tried against live data (tunnel was down) |
 | 8 | Organisation and Account Settings, in four parts (see Step 8 research). **8a Account Settings done 2026-12-18** (local, not yet live-checked); **8b Hotel Information done 2026-12-21** (checked live on Elysium; committed, not pushed); **8c Users and Roles done 2026-12-21** (pushed), **8d Room types and Rates built 2026-12-21** (live-checked, not pushed) | `users`, `roles`, `properties`, `property-rates` exist; new: phone and email on the property, a hotel user invite, a cancellation-policy page, rates in booking prices |
 | 9 | ~~Loyalty Programs~~ **Done 2026-12-21** | One programme; points at check-out; new `workflows/hospitality/loyalty` |
-| 10 | Screens not brought over: research done 2026-12-21, see below | Attendance and Staff have `hr/*`; maintenance has `work-orders`; housekeeping is the room's own status; shift scheduling has no backend |
+| 10 | Screens not brought over: research done 2026-12-21, see below. **10a Attendance built 2026-12-21** | Attendance and Staff have `hr/*`; maintenance has `work-orders`; housekeeping is the room's own status; shift scheduling has no backend |
 
 "Exists" means a controller is there, not that it has been tried against these screens.
 
@@ -303,3 +303,12 @@ The prototype has nine more screens. Five belong to the front desk's own work; f
 2. **Housekeeping:** add a priority and a note to rooms (two small fields in project-x), or show the status list without them?
 3. **Maintenance:** use work orders, and treat "blocked from/to" as the work order's scheduled date plus the room's out-of-service status, or build real date blocking (new backend, bookings would have to respect it)?
 4. **Staff:** keep the Users tab as the only place to add people, with this screen only listing them and editing job title, department and hire date?
+
+
+### 10a Attendance built (2026-12-21)
+
+- **project-x** `GET /api/v1/workflows/hotel-attendance?from=&to=` (needs `HR_ATTENDANCE_READ`): the HR attendance records for up to 92 days (500 rows) with each person's number, name, email and job (hotel role first, then the Stockly job). Clocking in and out stay on `POST /api/v1/hr/attendance/clock-in|clock-out`.
+- **Screen** (`apps/frontdesk/src/staff/Attendance.tsx`): search, role, status and date filters (last 7 days to start), paging, a details pop-up, "Clock me in/out", and "Clock out" on someone else's open stretch. Prototype's fake details pop-up replaced.
+- **Checked live** on Elysium (read; then one clock-in and clock-out of the test admin, removed afterwards): the 4 real records read correctly. Two of them (7 days and 13 days old, from the POS kiosk) were never clocked out; they read **Not closed** with no stay time, not "Working".
+- **Who sees it:** the sidebar shows Attendance to everyone, but only people holding `HR_ATTENDANCE_READ` (administrators today) get the data; others see "no access". The hotel roles have no HR area yet; adding a "Staff and attendance" area to them is the way to give the Hotel Manager access.
+- Also: the page-number buttons and rows-per-page picker (shared by every list) are now named for screen readers.

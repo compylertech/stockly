@@ -37,6 +37,7 @@ export function Pagination({
       {/* Center: Page navigation */}
       <div className="flex items-center gap-1 order-1 sm:order-2">
         <button 
+          aria-label="First page"
           className="w-9 h-9 flex items-center justify-center border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-white"
           disabled={currentPage === 1}
           onClick={() => onPageChange(1)}
@@ -44,6 +45,7 @@ export function Pagination({
           <ChevronsLeft className="w-4 h-4 text-gray-600" />
         </button>
         <button 
+          aria-label="Previous page"
           className="w-9 h-9 flex items-center justify-center border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-white"
           disabled={currentPage === 1}
           onClick={() => onPageChange(currentPage - 1)}
@@ -115,6 +117,7 @@ export function Pagination({
         })()}
 
         <button 
+          aria-label="Next page"
           className="w-9 h-9 flex items-center justify-center border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-white"
           disabled={currentPage === totalPages}
           onClick={() => onPageChange(currentPage + 1)}
@@ -122,6 +125,7 @@ export function Pagination({
           <ChevronRight className="w-4 h-4 text-gray-600" />
         </button>
         <button 
+          aria-label="Last page"
           className="w-9 h-9 flex items-center justify-center border border-gray-200 rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-white"
           disabled={currentPage === totalPages}
           onClick={() => onPageChange(totalPages)}
@@ -133,7 +137,7 @@ export function Pagination({
       {/* Right: Items per page selector */}
       {onItemsPerPageChange && <div className="flex items-center gap-2 order-2 sm:order-3">
         <Select value={itemsPerPage.toString()} onValueChange={(value) => onItemsPerPageChange(Number(value))}>
-          <SelectTrigger className="w-32 h-9 border-gray-200 cursor-pointer">
+          <SelectTrigger aria-label="Rows per page" className="w-32 h-9 border-gray-200 cursor-pointer">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

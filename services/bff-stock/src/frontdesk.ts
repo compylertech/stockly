@@ -1286,6 +1286,56 @@ export function bookingLoyalty(core: Json): BookingLoyalty {
   };
 }
 
+// ==================== ATTENDANCE ====================
+
+export interface AttendanceRow {
+  id: string;
+  userId: string;
+  staffId: string;
+  name: string;
+  email: string;
+  role: string;
+  /** The day, ISO, for sorting and the date filter. */
+  day: string;
+  date: string;
+  checkIn: string;
+  checkOut: string;
+  stayTime: string;
+  status: "Working" | "Not closed" | "Check Out" | "Absent" | "On leave" | "Late" | "Half day" | "Present";
+  source: string;
+  notes: string;
+}
+
+const clock = (iso: unknown) => (typeof iso === "string" && iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) : "--");
+const hoursMinutes = (minutes: unknown) => (typeof minutes === "number" && minutes >= 0 ? `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m` : "--");
+
+/** Attendance as the desk lists it: a stretch still open reads Working, a closed one Check Out, a day recorded as a whole reads as what it was. */
+export function attendanceRows(page: Json | null | undefined, today = day(new Date())): { truncated: boolean; rows: AttendanceRow[] } {
+  const rows = ((page?.rows ?? []) as Json[]).map((r): AttendanceRow => {
+    // A stretch still open on a day gone by was never closed: the person is not "working" now.
+    const open = Boolean(r.clockIn && !r.clockOut);
+    const worked = open ? (String(r.date) < today ? "Not closed" : "Working") : r.clockIn ? "Check Out" : words(String(r.status ?? "PRESENT"));
+    const number = String(r.number ?? "");
+    return {
+      id: String(r.id),
+      userId: String(r.userId),
+      staffId: number || String(r.userId).slice(0, 8),
+      name: String(r.name ?? ""),
+      email: String(r.email ?? ""),
+      role: String(r.role ?? ""),
+      day: String(r.date),
+      date: long(String(r.date)),
+      checkIn: clock(r.clockIn),
+      checkOut: r.clockOut ? clock(r.clockOut) : "--",
+      stayTime: r.clockIn && worked !== "Not closed" ? hoursMinutes(r.minutes) : "--",
+      status: worked as AttendanceRow["status"],
+      source: r.source ? words(String(r.source)) : "",
+      notes: String(r.notes ?? ""),
+    };
+  });
+  return { truncated: page?.truncated === true, rows };
+}
+
 export function bookingRows(bookings: Json[], today = day(new Date()), propertyUnits: Json[] = []): FrontdeskBooking[] {
   const byId = new Map(propertyUnits.map((u) => [String(u.id), u]));
   const typeName = (unitId: unknown) => {
@@ -1760,6 +1810,25 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       const said = (await body(req, 1_024)) ?? {};
       if (typeof said.id !== "string" || !UUID.test(said.id) || typeof said.reward !== "string" || !UUID.test(said.reward)) throw bad();
       return bookingLoyalty(await asUser(req, res, `/api/v1/workflows/hotel-loyalty/bookings/${said.id}/redeem`, { rewardId: said.reward }, "POST"));
+    },
+    "GET /api/bff/frontdesk/attendance": async (req: IncomingMessage, res: ServerResponse) => {
+      const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
+      const from = q.get("from");
+      const to = q.get("to");
+      if (!isoDay(from) || !isoDay(to) || to < from) throw bad();
+      if ((Date.parse(to) - Date.parse(from)) / 86_400_000 > 92) throw refuse(400, "BAD_REQUEST", "Choose at most 92 days at a time.");
+      return attendanceRows(await asUser(req, res, `/api/v1/workflows/hotel-attendance?from=${from}&to=${to}`));
+    },
+    /** Clocks someone in or out: the signed-in person unless a user is named. */
+    "POST /api/bff/frontdesk/attendance-clock": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 1_024)) ?? {};
+      if (said.action !== "in" && said.action !== "out") throw bad();
+      if (said.user !== undefined && (typeof said.user !== "string" || !UUID.test(said.user))) throw bad();
+      const user = said.user ?? (await asUser(req, res, "/api/v1/workflows/auth/me"))?.userId;
+      if (!user) throw refuse(401, "UNAUTHENTICATED", "Sign in again to clock in or out.");
+      await asUser(req, res, `/api/v1/hr/attendance/clock-${said.action}?userId=${user}`, {}, "POST");
+      return { ok: true };
     },
     "GET /api/bff/frontdesk/booking-options": async (req: IncomingMessage, res: ServerResponse) => {
       const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");

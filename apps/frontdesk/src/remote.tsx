@@ -19,6 +19,7 @@ import FrontDesk from "./proto/pages/FrontDesk";
 import GuestDetails from "./proto/pages/GuestDetails";
 import Guests from "./proto/pages/Guests";
 import AddNewProgram from "./proto/pages/AddNewProgram";
+import Attendance from "./proto/pages/Attendance";
 import LoyaltyProgramDetails from "./proto/pages/LoyaltyProgramDetails";
 import LoyaltyPrograms from "./proto/pages/LoyaltyPrograms";
 import PaymentsInvoices from "./proto/pages/PaymentsInvoices";
@@ -101,6 +102,7 @@ export default function FrontdeskApp({ suite }: RemoteProps) {
             <Route path="loyalty-programs" element={<LoyaltyPrograms />} />
             <Route path="loyalty-program/:programId" element={<LoyaltyProgramDetails />} />
             <Route path="add-new-program" element={<AddNewProgram />} />
+            <Route path="attendance" element={<Attendance />} />
             <Route path="revenue-overview" element={<RevenueOverview />} />
             <Route path="payments-invoices" element={<PaymentsInvoices />} />
             <Route path="reports" element={<Reports />} />

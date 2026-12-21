@@ -57,6 +57,12 @@ const STAY_LOYALTY = {
   rewards: [{ id: "00000000-0000-4000-8000-0000000000f1", name: "GH₵50 off", cost: 500, worthText: "GH₵50.00 off", canUse: true, why: "" }, { id: "00000000-0000-4000-8000-0000000000f2", name: "Free night", cost: 5000, worthText: "GH₵400.00 off", canUse: false, why: "Needs 4400 more points." }],
 };
 
+const ATTENDANCE = [
+  { id: "a1", userId: "u9", staffId: "798", name: "Pearl Adzoko", email: "pearl@elysium.example", role: "Hotel Manager", day: "2027-03-02", date: "Mar 2, 2027", checkIn: "08:00 AM", checkOut: "--", stayTime: "3h 10m", status: "Working", source: "Kiosk", notes: "" },
+  { id: "a2", userId: "u1", staffId: "801", name: "Ama Mensah", email: "ama@elysium.example", role: "Front Desk", day: "2027-03-02", date: "Mar 2, 2027", checkIn: "07:30 AM", checkOut: "04:00 PM", stayTime: "8h 30m", status: "Check Out", source: "Web", notes: "Covered a shift" },
+  { id: "a3", userId: "u8", staffId: "802", name: "Kofi Boateng", email: "kofi@elysium.example", role: "Housekeeping", day: "2027-03-01", date: "Mar 1, 2027", checkIn: "--", checkOut: "--", stayTime: "--", status: "On leave", source: "", notes: "" },
+];
+
 const REPORT = {
   from: "2027-03-01", to: "2027-03-31", year: 2027, currency: "GHS", rooms: 10,
   revenue: { total: "GH₵3,000.00", value: 3000, change: 50, months: [0, 0, 3000, 0, 0, 0, 0, 0, 0, 0, 0, 0], monthsLastYear: [0, 0, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0], channels: [{ name: "Booking.com", value: 2000 }, { name: "Direct", value: 1000 }], roomTypes: [{ name: "Studio Suites", value: 3000 }], adr: "GH₵19.35", revpar: "GH₵9.68" },
@@ -81,7 +87,7 @@ const DASHBOARD = {
 /** The BFF stood in for: who is signed in, and what the desk reads and does. `sent` collects what the screens ask it to do. */
 const ELYSIUM = { id: "p1", name: "Elysium Suites & Apartments", code: "ELYSIUM", kind: "Hotel" };
 
-async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string; asStaff?: boolean; admin?: boolean; refuseKindDelete?: boolean; noProgram?: boolean; refuseLoyalty?: string; guestLoyalty?: object } = {}) {
+async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string; asStaff?: boolean; admin?: boolean; refuseKindDelete?: boolean; noProgram?: boolean; refuseLoyalty?: string; guestLoyalty?: object; noAttendance?: boolean } = {}) {
   if (!desk.asStaff) await tab.addInitScript(() => window.localStorage.setItem("frontdesk:unfinished", "show"));
   let spent = false;
   await tab.route("**/api/bff/**", (route) => {
@@ -150,6 +156,15 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
       if (desk.refuseLoyalty) return json(409, { code: "CANNOT_REDEEM", message: desk.refuseLoyalty });
       spent = true;
       return json(200, afterSpending);
+    }
+    if (path === "frontdesk/attendance") {
+      desk.asked?.push(new URL(route.request().url()).search);
+      return desk.noAttendance ? json(403, { code: "FORBIDDEN", message: "You don't have access to this." }) : json(200, ATTENDANCE);
+    }
+    if (path === "frontdesk/attendance-clock") {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      if (desk.refuseLoyalty) return json(409, { code: "ALREADY_CLOCKED_IN", message: desk.refuseLoyalty });
+      return json(200, { ok: true });
     }
     if (path === "frontdesk/room-type-list") return json(200, KINDS);
     if (path === "frontdesk/rates") return json(200, RATES);
@@ -387,6 +402,7 @@ test("loyalty programs, revenue, payments and reports open from the sidebar", as
   await tab.goto("/#/frontdesk");
   for (const [name, url] of [
     ["Loyalty Programs", /#\/frontdesk\/loyalty-programs$/],
+    ["Attendance", /#\/frontdesk\/attendance$/],
     ["Revenue Overview", /#\/frontdesk\/revenue-overview$/],
     ["Payments & Invoices", /#\/frontdesk\/payments-invoices$/],
     ["Reports", /#\/frontdesk\/reports$/],
@@ -871,7 +887,7 @@ test("staff are offered the screens that read real data, settings included only 
   await serve(tab, ME, { asStaff: true });
   await tab.goto("/#/frontdesk");
   const menu = tab.locator("aside nav a");
-  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Loyalty Programs", "Room Status and Availability", "Room Assignments", "Revenue Overview", "Payments & Invoices", "Reports"]);
+  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Loyalty Programs", "Room Status and Availability", "Room Assignments", "Attendance", "Revenue Overview", "Payments & Invoices", "Reports"]);
   await tab.goto("/#/frontdesk/room-status");
   await expect(tab.getByRole("heading", { name: "Room Status and Availability" }).first()).toBeVisible();
   await expect(tab.getByRole("button", { name: "Add New Room" })).toBeVisible();
@@ -1223,4 +1239,46 @@ test("an administrator edits the words of the cancellation policy", async ({ pag
   await tab.getByRole("button", { name: "Save Policy" }).click();
   await expect(tab.getByText("The cancellation policy is saved.")).toBeVisible();
   expect(sent).toEqual([{ path: "frontdesk/cancellation-policy", body: { sections: [{ title: "Free cancellation", body: "Free until two days before you arrive." }] } }]);
+});
+
+test("attendance lists who was at work, filters it, shows a record's details and clocks people in and out", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  const asked: string[] = [];
+  await serve(tab, ME, { sent, asked });
+  await tab.goto("/#/frontdesk/attendance");
+  const body = tab.locator("tbody tr");
+  await expect(body).toHaveCount(3);
+  await expect(body.first()).toContainText("Pearl Adzoko");
+  await expect(body.first()).toContainText("3h 10m");
+  expect(asked.some((q) => /from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d/.test(q))).toBe(true);
+  await tab.getByLabel("Status").selectOption("Working");
+  await expect(body).toHaveCount(1);
+  await tab.getByLabel("Status").selectOption("all");
+  await tab.getByLabel("Role").selectOption("Front Desk");
+  await expect(body).toHaveCount(1);
+  await expect(body).toContainText("Ama Mensah");
+  await tab.getByLabel("Role").selectOption("all");
+  await tab.getByLabel("Search attendance").fill("kofi");
+  await expect(body).toHaveCount(1);
+  await tab.getByLabel("Search attendance").fill("");
+  await tab.getByRole("button", { name: "Details of Ama Mensah on Mar 2, 2027" }).click();
+  await expect(tab.getByRole("dialog").getByText("Covered a shift")).toBeVisible();
+  await tab.keyboard.press("Escape");
+  await tab.getByRole("button", { name: "Clock out Pearl Adzoko" }).click();
+  await expect(tab.getByText("Pearl Adzoko is clocked out.")).toBeVisible();
+  await tab.getByRole("button", { name: "Clock me in" }).click();
+  await expect(tab.getByText("You are clocked in.")).toBeVisible();
+  expect(sent).toEqual([{ path: "frontdesk/attendance-clock", body: { action: "out", user: "u9" } }, { path: "frontdesk/attendance-clock", body: { action: "in" } }]);
+  expect((await new AxeBuilder({ page: tab }).include("main").analyze()).violations).toEqual([]);
+});
+
+test("a refused clock-in and a person without access to attendance are told so", async ({ page: tab }) => {
+  await serve(tab, ME, { refuseLoyalty: "Already clocked in since 08:00." });
+  await tab.goto("/#/frontdesk/attendance");
+  await tab.getByRole("button", { name: "Clock me in" }).click();
+  await expect(tab.getByRole("alert")).toHaveText("Already clocked in since 08:00.");
+  const none = await tab.context().newPage();
+  await serve(none, ME, { noAttendance: true });
+  await none.goto("/#/frontdesk/attendance");
+  await expect(none.getByRole("alert")).toContainText("don't have access");
 });
