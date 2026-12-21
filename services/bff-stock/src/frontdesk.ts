@@ -1113,6 +1113,179 @@ export function policyInput(said: Json): { sections: { title: string; body: stri
   return { sections };
 }
 
+// ==================== LOYALTY ====================
+
+const points = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "point" : "points"}`;
+
+export interface LoyaltyView {
+  /** False until an administrator has saved the programme. */
+  set: boolean;
+  active: boolean;
+  name: string;
+  earningText: string;
+  terms: string;
+  currency: string;
+  perCurrency: number | null;
+  minSpend: number | null;
+  cap: number | null;
+  /** The earning rule in a sentence, worked out from the numbers above. */
+  earningLine: string;
+  tiers: { id: string; name: string; threshold: number; multiplier: number; perks: string }[];
+  rewards: { id: string; name: string; cost: number; worth: number | null; worthText: string; redeemed: number }[];
+  stats: { members: number; issued: number; redeemed: number; popular: string };
+}
+
+/** The hotel's one loyalty programme as the desk shows it, from the core API's view of it. */
+export function loyaltyView(core: Json | null | undefined): LoyaltyView {
+  const earn: Json = core?.earn ?? {};
+  const currency = String(earn.currency ?? "GHS");
+  const perCurrency = earn.pointsPerCurrency === null || earn.pointsPerCurrency === undefined ? null : Number(earn.pointsPerCurrency);
+  const minSpend = earn.minSpend === null || earn.minSpend === undefined ? null : Number(earn.minSpend);
+  const cap = earn.maxPoints === null || earn.maxPoints === undefined ? null : Number(earn.maxPoints);
+  const line = perCurrency && perCurrency > 0
+    ? `${points(perCurrency)} for every ${money(currency, 1).replace(/\.00$/, "")} paid for a stay${minSpend ? `, on stays of ${money(currency, minSpend)} or more` : ""}${cap ? `, up to ${points(cap)} a stay` : ""}.`
+    : "";
+  const stats: Json = core?.stats ?? {};
+  return {
+    set: core?.set === true,
+    active: core?.active === true,
+    name: String(core?.name ?? ""),
+    earningText: String(core?.earningText ?? ""),
+    terms: String(core?.terms ?? ""),
+    currency,
+    perCurrency,
+    minSpend,
+    cap,
+    earningLine: line,
+    tiers: ((core?.tiers ?? []) as Json[]).map((t) => ({ id: String(t.id), name: String(t.name ?? ""), threshold: Number(t.threshold ?? 0), multiplier: Number(t.multiplier ?? 1), perks: String(t.perks ?? "") })),
+    rewards: ((core?.rewards ?? []) as Json[]).map((r) => ({
+      id: String(r.id),
+      name: String(r.name ?? ""),
+      cost: Number(r.pointsCost ?? 0),
+      worth: r.value === null || r.value === undefined ? null : Number(r.value),
+      worthText: r.value === null || r.value === undefined ? "No discount" : `${money(String(r.currency ?? currency), r.value)} off`,
+      redeemed: Number(r.redeemed ?? 0),
+    })),
+    stats: { members: Number(stats.members ?? 0), issued: Number(stats.pointsIssued ?? 0), redeemed: Number(stats.pointsRedeemed ?? 0), popular: String(stats.mostPopularReward ?? "") },
+  };
+}
+
+const whole = (value: unknown) => (typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN);
+const optionalNumber = (value: unknown) => (value === undefined || value === null || value === "" ? null : Number(value));
+
+/** What the core API is asked to keep of the programme typed at the desk; or a sentence saying what is wrong. */
+export function loyaltyInput(said: Json): { ok: true; program: Json } | { ok: false; message: string } {
+  const name = typeof said.name === "string" ? said.name.trim() : "";
+  if (!name || name.length > 200) return { ok: false, message: "Give the programme a name of up to 200 characters." };
+  const earningText = typeof said.earningText === "string" ? said.earningText.trim() : "";
+  const terms = typeof said.terms === "string" ? said.terms.trim() : "";
+  if (earningText.length > 1000) return { ok: false, message: "The earning points text is up to 1,000 characters." };
+  if (terms.length > 5000) return { ok: false, message: "The terms are up to 5,000 characters." };
+  const perCurrency = optionalNumber(said.perCurrency);
+  const minSpend = optionalNumber(said.minSpend);
+  const cap = optionalNumber(said.cap);
+  const active = said.active === true;
+  if (perCurrency === null || !Number.isFinite(perCurrency) || perCurrency < 0 || perCurrency > 1000) return { ok: false, message: "Say how many points each cedi spent earns." };
+  if (active && perCurrency === 0) return { ok: false, message: "Say how many points each cedi spent earns, or switch the programme off." };
+  if (minSpend !== null && (!Number.isFinite(minSpend) || minSpend < 0)) return { ok: false, message: "The minimum spend can't be negative." };
+  if (cap !== null && (!Number.isInteger(cap) || cap < 0)) return { ok: false, message: "The most points a stay earns is a whole number." };
+  if (!Array.isArray(said.tiers) || !Array.isArray(said.rewards) || said.tiers.length > 20 || said.rewards.length > 50) return { ok: false, message: "The tiers and rewards couldn't be read." };
+  const tiers: Json[] = [];
+  for (const t of said.tiers as Json[]) {
+    const tierName = typeof t?.name === "string" ? t.name.trim() : "";
+    const threshold = whole(t?.threshold);
+    const multiplier = t?.multiplier === undefined || t?.multiplier === "" || t?.multiplier === null ? 1 : Number(t.multiplier);
+    const perks = typeof t?.perks === "string" ? t.perks.trim() : "";
+    if (!tierName || tierName.length > 200) return { ok: false, message: "Each tier needs a name." };
+    if (!Number.isInteger(threshold) || threshold < 0) return { ok: false, message: `${tierName} needs the points it takes to reach it, a whole number from 0.` };
+    if (!Number.isFinite(multiplier) || multiplier < 1 || multiplier > 20) return { ok: false, message: `${tierName}: the points multiplier is 1 or more.` };
+    if (perks.length > 500) return { ok: false, message: `${tierName}: the perks are up to 500 characters.` };
+    if (t?.id !== undefined && t.id !== "" && (typeof t.id !== "string" || !UUID.test(t.id))) return { ok: false, message: "The tiers couldn't be read." };
+    tiers.push({ ...(t?.id ? { id: t.id } : {}), name: tierName, threshold, multiplier, perks });
+  }
+  if (new Set(tiers.map((t) => t.threshold)).size !== tiers.length) return { ok: false, message: "Two tiers need the same number of points." };
+  if (new Set(tiers.map((t) => String(t.name).toLowerCase())).size !== tiers.length) return { ok: false, message: "Two tiers have the same name." };
+  const rewards: Json[] = [];
+  for (const r of said.rewards as Json[]) {
+    const rewardName = typeof r?.name === "string" ? r.name.trim() : "";
+    const cost = whole(r?.cost);
+    const worth = optionalNumber(r?.worth);
+    if (!rewardName || rewardName.length > 200) return { ok: false, message: "Each reward needs a name." };
+    if (!Number.isInteger(cost) || cost < 1) return { ok: false, message: `${rewardName} needs a points cost of 1 or more.` };
+    if (worth !== null && (!Number.isFinite(worth) || worth < 0 || worth > 10_000_000)) return { ok: false, message: `${rewardName}: what it takes off the bill can't be negative.` };
+    if (r?.id !== undefined && r.id !== "" && (typeof r.id !== "string" || !UUID.test(r.id))) return { ok: false, message: "The rewards couldn't be read." };
+    rewards.push({ ...(r?.id ? { id: r.id } : {}), name: rewardName, pointsCost: cost, value: worth });
+  }
+  const currency = typeof said.currency === "string" && /^[A-Za-z]{3}$/.test(said.currency) ? said.currency.toUpperCase() : "GHS";
+  return {
+    ok: true,
+    program: {
+      name,
+      earningText,
+      terms,
+      active,
+      earn: { pointsPerCurrency: perCurrency, minSpend, maxPoints: cap, currency },
+      tiers: tiers.map((t) => ({ ...(t.id ? { id: t.id } : {}), name: t.name, threshold: t.threshold, multiplier: t.multiplier, perks: t.perks })),
+      rewards: rewards.map((r) => ({ ...(r.id ? { id: r.id } : {}), name: r.name, pointsCost: r.pointsCost, value: r.value })),
+    },
+  };
+}
+
+export interface LoyaltyMember {
+  id: string;
+  name: string;
+  email: string;
+  tier: string;
+  points: number;
+  lifetime: number;
+  status: string;
+}
+
+export function memberRows(core: Json[]): LoyaltyMember[] {
+  return core.map((m) => ({ id: String(m.id), name: String(m.name ?? ""), email: String(m.email ?? ""), tier: String(m.tier ?? "-"), points: Number(m.points ?? 0), lifetime: Number(m.lifetime ?? 0), status: words(String(m.status ?? "ACTIVE")) }));
+}
+
+export interface BookingLoyalty {
+  bookingId: string;
+  guest: string;
+  programOn: boolean;
+  member: boolean;
+  points: number;
+  lifetime: number;
+  tier: string;
+  nextTier: string;
+  toNextTier: number | null;
+  willEarn: number;
+  earned: boolean;
+  rewards: { id: string; name: string; cost: number; worthText: string; canUse: boolean; why: string }[];
+}
+
+/** What a booking's guest has with the programme and what they could spend now. */
+export function bookingLoyalty(core: Json): BookingLoyalty {
+  const currency = String(core.currency ?? "GHS");
+  return {
+    bookingId: String(core.bookingId),
+    guest: String(core.guest ?? ""),
+    programOn: core.programOn === true,
+    member: core.member === true,
+    points: Number(core.points ?? 0),
+    lifetime: Number(core.lifetime ?? 0),
+    tier: String(core.tier ?? ""),
+    nextTier: String(core.nextTier ?? ""),
+    toNextTier: core.toNextTier === null || core.toNextTier === undefined ? null : Number(core.toNextTier),
+    willEarn: Number(core.willEarn ?? 0),
+    earned: core.earned === true,
+    rewards: ((core.rewards ?? []) as Json[]).map((r) => ({
+      id: String(r.id),
+      name: String(r.name ?? ""),
+      cost: Number(r.pointsCost ?? 0),
+      worthText: r.value === null || r.value === undefined ? "No discount" : `${money(currency, r.value)} off`,
+      canUse: r.canUse === true,
+      why: String(r.why ?? ""),
+    })),
+  };
+}
+
 export function bookingRows(bookings: Json[], today = day(new Date()), propertyUnits: Json[] = []): FrontdeskBooking[] {
   const byId = new Map(propertyUnits.map((u) => [String(u.id), u]));
   const typeName = (unitId: unknown) => {
@@ -1567,6 +1740,26 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       const input = policyInput((await body(req, 65_536)) ?? {});
       if (!input) throw refuse(400, "BAD_REQUEST", "Give each section a title and some text.");
       return policyPage(await asUser(req, res, "/api/v1/admin/storefront/pages/cancellation-policy", input, "PUT"));
+    },
+    "GET /api/bff/frontdesk/loyalty": async (req: IncomingMessage, res: ServerResponse) => loyaltyView(await asUser(req, res, "/api/v1/workflows/hotel-loyalty/program")),
+    /** Administrators only: the core API refuses anyone else. */
+    "POST /api/bff/frontdesk/loyalty": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const checked = loyaltyInput((await body(req, 65_536)) ?? {});
+      if (!checked.ok) throw refuse(400, "BAD_REQUEST", checked.message);
+      return loyaltyView(await asUser(req, res, "/api/v1/workflows/hotel-loyalty/program", checked.program, "PUT"));
+    },
+    "GET /api/bff/frontdesk/loyalty-members": async (req: IncomingMessage, res: ServerResponse) => memberRows((await asUser(req, res, "/api/v1/workflows/hotel-loyalty/members")) ?? []),
+    "GET /api/bff/frontdesk/booking-loyalty": async (req: IncomingMessage, res: ServerResponse) => {
+      const id = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("id") ?? "";
+      if (!UUID.test(id)) throw bad();
+      return bookingLoyalty(await asUser(req, res, `/api/v1/workflows/hotel-loyalty/bookings/${id}`));
+    },
+    "POST /api/bff/frontdesk/booking-loyalty-redeem": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 1_024)) ?? {};
+      if (typeof said.id !== "string" || !UUID.test(said.id) || typeof said.reward !== "string" || !UUID.test(said.reward)) throw bad();
+      return bookingLoyalty(await asUser(req, res, `/api/v1/workflows/hotel-loyalty/bookings/${said.id}/redeem`, { rewardId: said.reward }, "POST"));
     },
     "GET /api/bff/frontdesk/booking-options": async (req: IncomingMessage, res: ServerResponse) => {
       const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");

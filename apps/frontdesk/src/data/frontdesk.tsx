@@ -508,6 +508,61 @@ export const saveRate = (input: RateInput) => call<{ id: string }>("POST", "rate
 export const removeRate = (id: string) => call<{ ok: boolean }>("POST", "rate-delete", { id });
 export const savePolicy = (sections: { title: string; body: string }[]) => call<PolicyPage>("POST", "cancellation-policy", { sections });
 
+export interface LoyaltyProgram {
+  set: boolean;
+  active: boolean;
+  name: string;
+  earningText: string;
+  terms: string;
+  currency: string;
+  perCurrency: number | null;
+  minSpend: number | null;
+  cap: number | null;
+  earningLine: string;
+  tiers: { id: string; name: string; threshold: number; multiplier: number; perks: string }[];
+  rewards: { id: string; name: string; cost: number; worth: number | null; worthText: string; redeemed: number }[];
+  stats: { members: number; issued: number; redeemed: number; popular: string };
+}
+export interface LoyaltyMember {
+  id: string;
+  name: string;
+  email: string;
+  tier: string;
+  points: number;
+  lifetime: number;
+  status: string;
+}
+export interface LoyaltyInput {
+  name: string;
+  active: boolean;
+  perCurrency: number | "";
+  minSpend: number | "";
+  cap: number | "";
+  earningText: string;
+  terms: string;
+  tiers: { id?: string; name: string; threshold: number | ""; multiplier: number | ""; perks: string }[];
+  rewards: { id?: string; name: string; cost: number | ""; worth: number | "" }[];
+}
+export interface BookingLoyalty {
+  bookingId: string;
+  guest: string;
+  programOn: boolean;
+  member: boolean;
+  points: number;
+  lifetime: number;
+  tier: string;
+  nextTier: string;
+  toNextTier: number | null;
+  willEarn: number;
+  earned: boolean;
+  rewards: { id: string; name: string; cost: number; worthText: string; canUse: boolean; why: string }[];
+}
+export const useLoyalty = () => useList<LoyaltyProgram>("loyalty", true);
+export const useLoyaltyMembers = (load: boolean) => useList<LoyaltyMember>(load ? "loyalty-members" : null);
+export const saveLoyalty = (input: LoyaltyInput) => call<LoyaltyProgram>("POST", "loyalty", input);
+export const useBookingLoyalty = (id: string) => useList<BookingLoyalty>(`booking-loyalty?id=${encodeURIComponent(id)}`, true);
+export const redeemReward = (id: string, reward: string) => call<BookingLoyalty>("POST", "booking-loyalty-redeem", { id, reward });
+
 export const useRooms = () => useForProperty<Room>("rooms");
 export const useBookings = () => useForProperty<BookingRow>("bookings");
 

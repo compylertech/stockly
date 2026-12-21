@@ -44,6 +44,19 @@ const ROLES = {
   roles: [{ name: "HOTEL_FRONT_DESK", label: "Front Desk", levels: { bookings: "edit", settings: "none" }, people: 1 }],
 };
 
+const PROGRAM = {
+  set: true, active: true, name: "Elysium Rewards", earningText: "Earn on every stay.", terms: "Points expire after two years.", currency: "GHS", perCurrency: 0.1, minSpend: null, cap: null,
+  earningLine: "0.1 points for every GH₵1 paid for a stay.",
+  tiers: [{ id: "00000000-0000-4000-8000-0000000000e1", name: "Silver", threshold: 1000, multiplier: 1.5, perks: "Late check-out" }],
+  rewards: [{ id: "00000000-0000-4000-8000-0000000000f1", name: "GH₵50 off", cost: 500, worth: 50, worthText: "GH₵50.00 off", redeemed: 3 }],
+  stats: { members: 4, issued: 9000, redeemed: 1500, popular: "GH₵50 off" },
+};
+const MEMBERS = [{ id: "m1", name: "Ama Mensah", email: "ama@example.com", tier: "Silver", points: 600, lifetime: 1200, status: "Active" }, { id: "m2", name: "Kofi Boateng", email: "kofi@example.com", tier: "-", points: 50, lifetime: 50, status: "Active" }];
+const STAY_LOYALTY = {
+  bookingId: "00000000-0000-4000-8000-000000000001", guest: "Ama Mensah", programOn: true, member: true, points: 600, lifetime: 1200, tier: "Silver", nextTier: "", toNextTier: null, willEarn: 230, earned: false,
+  rewards: [{ id: "00000000-0000-4000-8000-0000000000f1", name: "GH₵50 off", cost: 500, worthText: "GH₵50.00 off", canUse: true, why: "" }, { id: "00000000-0000-4000-8000-0000000000f2", name: "Free night", cost: 5000, worthText: "GH₵400.00 off", canUse: false, why: "Needs 4400 more points." }],
+};
+
 const REPORT = {
   from: "2027-03-01", to: "2027-03-31", year: 2027, currency: "GHS", rooms: 10,
   revenue: { total: "GH₵3,000.00", value: 3000, change: 50, months: [0, 0, 3000, 0, 0, 0, 0, 0, 0, 0, 0, 0], monthsLastYear: [0, 0, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0], channels: [{ name: "Booking.com", value: 2000 }, { name: "Direct", value: 1000 }], roomTypes: [{ name: "Studio Suites", value: 3000 }], adr: "GH₵19.35", revpar: "GH₵9.68" },
@@ -68,8 +81,9 @@ const DASHBOARD = {
 /** The BFF stood in for: who is signed in, and what the desk reads and does. `sent` collects what the screens ask it to do. */
 const ELYSIUM = { id: "p1", name: "Elysium Suites & Apartments", code: "ELYSIUM", kind: "Hotel" };
 
-async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string; asStaff?: boolean; admin?: boolean; refuseKindDelete?: boolean } = {}) {
+async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string; asStaff?: boolean; admin?: boolean; refuseKindDelete?: boolean; noProgram?: boolean; refuseLoyalty?: string; guestLoyalty?: object } = {}) {
   if (!desk.asStaff) await tab.addInitScript(() => window.localStorage.setItem("frontdesk:unfinished", "show"));
+  let spent = false;
   await tab.route("**/api/bff/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -118,6 +132,24 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
         return json(200, { ...ACCOUNT, firstName: said.firstName, lastName: said.lastName, phone: said.phone });
       }
       return json(200, { ...ACCOUNT, admin: Boolean(desk.admin) });
+    }
+    if (path === "frontdesk/loyalty") {
+      if (route.request().method() === "POST") {
+        const said = route.request().postDataJSON();
+        desk.sent?.push({ path, body: said });
+        if (desk.refuseLoyalty) return json(409, { code: "DUPLICATE_TIER", message: desk.refuseLoyalty });
+        return json(200, PROGRAM);
+      }
+      return json(200, desk.noProgram ? { ...PROGRAM, set: false, active: false, name: "", tiers: [], rewards: [], earningLine: "", perCurrency: null } : PROGRAM);
+    }
+    if (path === "frontdesk/loyalty-members") return json(200, MEMBERS);
+    const afterSpending = { ...STAY_LOYALTY, points: 100, rewards: STAY_LOYALTY.rewards.map((r) => ({ ...r, canUse: false, why: "Needs 400 more points." })) };
+    if (path === "frontdesk/booking-loyalty") return json(200, spent ? afterSpending : (desk.guestLoyalty ?? STAY_LOYALTY));
+    if (path === "frontdesk/booking-loyalty-redeem") {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      if (desk.refuseLoyalty) return json(409, { code: "CANNOT_REDEEM", message: desk.refuseLoyalty });
+      spent = true;
+      return json(200, afterSpending);
     }
     if (path === "frontdesk/room-type-list") return json(200, KINDS);
     if (path === "frontdesk/rates") return json(200, RATES);
@@ -350,7 +382,7 @@ test("an organisation without Frontdesk is taken to the app it has, and one with
   expect((await new AxeBuilder({ page: all }).include("nav[aria-label=Apps]").analyze()).violations).toEqual([]);
 });
 
-test("loyalty programs, revenue, payments and reports open from the sidebar, and a program and a new program open from the list", async ({ page: tab }) => {
+test("loyalty programs, revenue, payments and reports open from the sidebar", async ({ page: tab }) => {
   await serve(tab);
   await tab.goto("/#/frontdesk");
   for (const [name, url] of [
@@ -363,12 +395,109 @@ test("loyalty programs, revenue, payments and reports open from the sidebar, and
     await expect(tab).toHaveURL(url);
     await expect(tab.locator("main").first()).toBeVisible();
   }
-  await side(tab).getByRole("link", { name: "Loyalty Programs" }).click();
-  await tab.locator("tbody tr").first().locator("span.cursor-pointer").first().click();
-  await expect(tab).toHaveURL(/#\/frontdesk\/loyalty-program\//);
-  await tab.goBack();
-  await tab.getByRole("button", { name: "Add New Program" }).click();
+});
+
+test("the loyalty programme shows its tiers, rewards, figures and members; only an administrator can change it", async ({ page: tab }) => {
+  await serve(tab);
+  await tab.goto("/#/frontdesk/loyalty-programs");
+  await expect(tab.getByText("Elysium Rewards").first()).toBeVisible();
+  await expect(tab.getByText("0.1 points for every GH₵1 paid for a stay.").first()).toBeVisible();
+  const tiers = tab.getByRole("region", { name: "Tier levels" });
+  await expect(tiers.getByText("Silver")).toBeVisible();
+  await expect(tiers.getByText("1,000")).toBeVisible();
+  await expect(tiers.getByText("1.5×")).toBeVisible();
+  const rewards = tab.getByRole("region", { name: "Rewards offered" });
+  await expect(rewards.getByText("GH₵50 off").first()).toBeVisible();
+  await expect(rewards.getByText("500 points")).toBeVisible();
+  await expect(tab.getByText("9,000")).toBeVisible();
+  await expect(tab.getByText("Points expire after two years.")).toBeVisible();
+  expect((await new AxeBuilder({ page: tab }).include("main").analyze()).violations).toEqual([]);
+  await expect(tab.getByRole("button", { name: "Edit programme" })).toHaveCount(0);
+  await tab.getByRole("button", { name: "Members" }).click();
+  await expect(tab.getByText("Ama Mensah")).toBeVisible();
+  await expect(tab.getByText("Kofi Boateng")).toBeVisible();
+  await tab.getByLabel("Search members").fill("kofi");
+  await expect(tab.getByText("Ama Mensah")).toHaveCount(0);
+  await tab.goto("/#/frontdesk/add-new-program");
+  await expect(tab.getByRole("alert")).toHaveText("Only an administrator can change the loyalty programme.");
+});
+
+test("an administrator sets up the loyalty programme when there is none", async ({ page: tab }) => {
+  await serve(tab, ME, { admin: true, noProgram: true });
+  await tab.goto("/#/frontdesk/loyalty-programs");
+  await expect(tab.getByText("No loyalty programme yet")).toBeVisible();
+  await tab.getByRole("button", { name: "Set up the programme" }).click();
   await expect(tab).toHaveURL(/#\/frontdesk\/add-new-program$/);
+  await expect(tab.getByRole("button", { name: "Save" })).toBeDisabled();
+  const readOnly = await tab.context().newPage();
+  await serve(readOnly, ME, { noProgram: true });
+  await readOnly.goto("/#/frontdesk/loyalty-programs");
+  await expect(readOnly.getByText("An administrator has not set one up yet.")).toBeVisible();
+  await expect(readOnly.getByRole("button", { name: "Set up the programme" })).toHaveCount(0);
+});
+
+test("an administrator edits the loyalty programme and what is sent is the programme as typed", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { admin: true, sent });
+  await tab.goto("/#/frontdesk/loyalty-programs");
+  await tab.getByRole("button", { name: "Edit programme" }).click();
+  await expect(tab).toHaveURL(/#\/frontdesk\/add-new-program$/);
+  await expect(tab.getByLabel("Programme Name")).toHaveValue("Elysium Rewards");
+  await tab.getByLabel("Programme Name").fill("Elysium Club");
+  await tab.getByLabel("Points for each GH₵1 paid for a stay").fill("0.2");
+  await tab.getByRole("button", { name: "Add a tier" }).click();
+  await tab.getByLabel("Tier Name").nth(1).fill("Gold");
+  await tab.getByLabel("Points Required").nth(1).fill("5000");
+  await tab.getByRole("button", { name: "Add a reward" }).click();
+  await tab.getByLabel("Reward", { exact: true }).nth(1).fill("Late check-out");
+  await tab.getByLabel("Points Required").nth(3).fill("200");
+  expect((await new AxeBuilder({ page: tab }).include("main").analyze()).violations).toEqual([]);
+  await tab.getByRole("button", { name: "Save" }).click();
+  await expect(tab).toHaveURL(/#\/frontdesk\/loyalty-programs$/);
+  expect(sent).toEqual([{
+    path: "frontdesk/loyalty",
+    body: {
+      name: "Elysium Club", active: true, perCurrency: 0.2, minSpend: "", cap: "", earningText: "Earn on every stay.", terms: "Points expire after two years.",
+      tiers: [{ id: "00000000-0000-4000-8000-0000000000e1", name: "Silver", threshold: 1000, multiplier: 1.5, perks: "Late check-out" }, { name: "Gold", threshold: 5000, multiplier: 1, perks: "" }],
+      rewards: [{ id: "00000000-0000-4000-8000-0000000000f1", name: "GH₵50 off", cost: 500, worth: 50 }, { name: "Late check-out", cost: 200, worth: "" }],
+    },
+  }]);
+});
+
+test("a refusal when saving the loyalty programme is shown and nothing is left behind", async ({ page: tab }) => {
+  await serve(tab, ME, { admin: true, refuseLoyalty: "Two tiers are called Silver." });
+  await tab.goto("/#/frontdesk/add-new-program");
+  await tab.getByLabel("Programme Name").fill("Elysium Club");
+  await tab.getByRole("button", { name: "Save" }).click();
+  await expect(tab.getByRole("alert")).toHaveText("Two tiers are called Silver.");
+  await expect(tab).toHaveURL(/#\/frontdesk\/add-new-program$/);
+});
+
+test("a booking shows its guest's points and spends a reward at the desk", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent });
+  await tab.goto("/#/frontdesk/booking/00000000-0000-4000-8000-000000000001");
+  const panel = tab.getByRole("region", { name: "Loyalty" });
+  await expect(panel.getByText("Ama Mensah has 600 points and is Silver.")).toBeVisible();
+  await expect(panel.getByText("This stay earns 230 points when the guest checks out.")).toBeVisible();
+  await expect(panel.getByText("Needs 4400 more points.")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Use Free night" })).toBeDisabled();
+  await panel.getByRole("button", { name: "Use GH₵50 off" }).click();
+  await expect(panel.getByText("GH₵50 off is taken off this booking.")).toBeVisible();
+  await expect(panel.getByText("Ama Mensah has 100 points and is Silver.")).toBeVisible();
+  expect(sent).toEqual([{ path: "frontdesk/booking-loyalty-redeem", body: { id: "00000000-0000-4000-8000-000000000001", reward: "00000000-0000-4000-8000-0000000000f1" } }]);
+});
+
+test("a refused reward shows why, and a booking shows nothing when the hotel has no programme switched on", async ({ page: tab }) => {
+  await serve(tab, ME, { refuseLoyalty: "Worth more than what is left to pay." });
+  await tab.goto("/#/frontdesk/booking/00000000-0000-4000-8000-000000000001");
+  await tab.getByRole("button", { name: "Use GH₵50 off" }).click();
+  await expect(tab.getByRole("region", { name: "Loyalty" }).getByRole("alert")).toHaveText("Worth more than what is left to pay.");
+  const off = await tab.context().newPage();
+  await serve(off, ME, { guestLoyalty: { ...STAY_LOYALTY, programOn: false } });
+  await off.goto("/#/frontdesk/booking/00000000-0000-4000-8000-000000000001");
+  await expect(off.getByText("Accommodation details")).toBeVisible();
+  await expect(off.getByRole("region", { name: "Loyalty" })).toHaveCount(0);
 });
 
 test("a room opens its details, and Add New Room opens the form", async ({ page: tab }) => {
@@ -738,11 +867,11 @@ for (const screen of ["bookings", "guests"]) {
   });
 }
 
-test("staff are not offered the screens that still show sample figures (loyalty, settings)", async ({ page: tab }) => {
+test("staff are offered the screens that read real data, settings included only once they are connected", async ({ page: tab }) => {
   await serve(tab, ME, { asStaff: true });
   await tab.goto("/#/frontdesk");
   const menu = tab.locator("aside nav a");
-  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Room Status and Availability", "Room Assignments", "Revenue Overview", "Payments & Invoices", "Reports"]);
+  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Loyalty Programs", "Room Status and Availability", "Room Assignments", "Revenue Overview", "Payments & Invoices", "Reports"]);
   await tab.goto("/#/frontdesk/room-status");
   await expect(tab.getByRole("heading", { name: "Room Status and Availability" }).first()).toBeVisible();
   await expect(tab.getByRole("button", { name: "Add New Room" })).toBeVisible();

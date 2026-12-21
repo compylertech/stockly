@@ -2,7 +2,7 @@
  * Screens still showing the prototype's sample figures are kept out of the way, so that nobody takes them for the hotel's own
  * (docs/frontdesk/AUDIT.md). Take a path off this list once its screen reads real data.
  */
-export const UNFINISHED = new Set(["/loyalty-programs"]);
+export const UNFINISHED = new Set<string>();
 
 /** To show them anyway, for a demonstration or while building one: localStorage.setItem("frontdesk:unfinished", "show"), then reload. */
 export function showUnfinished(): boolean {

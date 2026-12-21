@@ -39,6 +39,14 @@ const CHANGE_REFUSALS = [
   "NOT_UPCOMING",
   "NOT_CANCELLED",
   "EMAIL_FAILED",
+  // The hotel's loyalty programme and spending points at the desk.
+  "NO_EARNING_RATE",
+  "DUPLICATE_TIER_POINTS",
+  "DUPLICATE_TIER",
+  "NO_REWARD_COST",
+  "NOT_A_MEMBER",
+  "CANNOT_REDEEM",
+  "NO_SUCH_REWARD",
   // Taking money for a booking.
   "MORE_THAN_OWED",
   "BOOKING_CANCELLED",

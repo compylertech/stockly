@@ -120,7 +120,7 @@ edit("lib/status-tone.ts", (t) => {
 });
 edit("components/ui/badge.tsx", (t) => t.replace("rounded-md border px-2 py-0.5 text-xs font-medium w-fit whitespace-nowrap shrink-0 [&>svg]:size-3 gap-1", "rounded-[6px] border px-[8px] py-[2px] text-[12px] leading-[16px] font-medium w-fit whitespace-nowrap shrink-0 [&>svg]:size-3 gap-[6px]"));
 for (const rel of ["pages/Bookings.tsx", "pages/Guests.tsx"]) edit(rel, (t) => t.replace("} text-xs`}", "}`}"));
-for (const rel of ["pages/OrganisationSettings.tsx", "pages/BookingDetails.tsx", "pages/GuestDetails.tsx", "pages/Reports.tsx", "pages/LoyaltyProgramDetails.tsx"]) {
+for (const rel of ["pages/OrganisationSettings.tsx", "pages/BookingDetails.tsx", "pages/GuestDetails.tsx", "pages/Reports.tsx"]) {
   edit(rel, (t) => {
     let n = 0;
     t = t.replace(/className="([^"]*)"/g, (m, cls) => {
@@ -133,17 +133,6 @@ for (const rel of ["pages/OrganisationSettings.tsx", "pages/BookingDetails.tsx",
   });
 }
 
-edit("pages/LoyaltyPrograms.tsx", (t) => {
-  t = t.replace('"bg-green-50 text-green-600 border-green-200"', 'toneClass("success")').replace('"bg-red-50 text-red-600 border-red-200"', 'toneClass("neutral")').replace('"bg-gray-50 text-gray-600 border-gray-200"', 'toneClass("neutral")');
-  // The prototype prints program.name, but its data calls it programName: the name column was empty.
-  if (!t.includes("{program.name}")) throw new Error("the program name cell was not found");
-  return `import { toneClass } from "../lib/status-tone";\n` + t.replace("} text-xs`}", "}`}").replace("{program.name}", "{program.programName}");
-});
-edit("pages/LoyaltyProgramDetails.tsx", (t) => {
-  const pill = /className=\{`inline-flex items-center gap-1\.5 px-2\.5 py-1 rounded-full text-sm border \$\{\s*guest\.status === 'VIP'\s*\? '[^']*'\s*: '[^']*'\s*\}`\}/;
-  if (!pill.test(t)) throw new Error("the guest status pill was not found");
-  return t.replace(pill, "className={pillClass(guest.status === 'VIP' ? 'brand' : 'success')}");
-});
 // Live data: rooms, bookings and guests come from the core API (apps/frontdesk/src/data/frontdesk.tsx) instead of the prototype's sample arrays.
 // Each screen becomes a thin wrapper that loads, then hands the rows to the prototype's own screen unchanged.
 const sample = (t, name, type) => {
@@ -1361,6 +1350,8 @@ function BookingDetailsView({ booking: loaded, reload }) {
 
         <Payments bookingId={booking.id} cancelled={booking.status === "Cancelled"} onChange={reload} />
 
+        <BookingLoyalty bookingId={booking.id} cancelled={booking.status === "Cancelled"} onChange={reload} />
+
         <div className="bg-white rounded-lg p-6 border border-line">
           <h2 className="text-gray-900 mb-4">Accommodation details</h2>
           <div className="overflow-x-auto">
@@ -1407,7 +1398,7 @@ edit("pages/BookingDetails.tsx", (t) => {
   const head = "export default function BookingDetails() {";
   if (!t.includes(head)) throw new Error("BookingDetails was not found");
   return (
-    `import { CANCEL_REASONS, Pending, actionsFor, cancelBooking, doBooking, emailBooking, moveStay, useBookingDetail, checkPayment, createPaymentLink, recordPayment, useBookingPayments } from "../../data/frontdesk";\nimport { bookingTone } from "../lib/status-tone";\nimport { Button } from "../components/ui/button";\nimport { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";\nimport { ChevronLeft } from "lucide-react";\n` +
+    `import { CANCEL_REASONS, Pending, actionsFor, cancelBooking, doBooking, emailBooking, moveStay, useBookingDetail, checkPayment, createPaymentLink, recordPayment, useBookingPayments } from "../../data/frontdesk";\nimport { bookingTone } from "../lib/status-tone";\nimport BookingLoyalty from "../../loyalty/BookingLoyalty";\nimport { Button } from "../components/ui/button";\nimport { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";\nimport { ChevronLeft } from "lucide-react";\n` +
     t.slice(0, t.indexOf(head)) +
     BOOKING_PAGE
   );
@@ -2337,6 +2328,28 @@ edit("imports/Dropdown-2249-7936.tsx", (t) => {
   return t;
 });
 edit("AppLayout.tsx", (t) => swap(t, "useState('Select report')", "useState('Financial Report')"));
+
+// Loyalty Programs is the hotel's one programme (project-x workflows/hospitality/loyalty), written by hand in src/loyalty: the prototype's list of
+// programs, its details page and its Add New Program form all show or change that one programme.
+edit("pages/LoyaltyPrograms.tsx", (t) => {
+  if (!t.includes("export default function LoyaltyPrograms()")) throw new Error("LoyaltyPrograms was not found");
+  return `export { default } from "../../loyalty/Program";\n`;
+});
+edit("pages/LoyaltyProgramDetails.tsx", (t) => {
+  if (!t.includes("export default function LoyaltyProgramDetails()")) throw new Error("LoyaltyProgramDetails was not found");
+  return `export { default } from "../../loyalty/Program";\n`;
+});
+edit("pages/AddNewProgram.tsx", (t) => {
+  if (!t.includes("export default function AddNewProgram()")) throw new Error("AddNewProgram was not found");
+  return `export { default } from "../../loyalty/ProgramForm";\n`;
+});
+
+// The programme page carries its own Edit button (administrators only), so the header's "Add New Program" goes: there is only the one programme.
+edit("AppLayout.tsx", (t) => {
+  const button = /(subtitle: "Manage your hotel's loyalty programs and rewards with ease",\s*)actions: \(\s*<Button[\s\S]*?Add New Program\s*<\/Button>\s*\),/;
+  if (!button.test(t)) throw new Error("the Add New Program button was not found");
+  return t.replace(button, `subtitle: "Points guests earn for their stays, the tiers they reach and the rewards they spend",\n          actions: null,`);
+});
 
 // Account Settings is the signed-in person's own details and password (src/settings), not the prototype's sample "Sophia Williams". The prototype's
 // Notification tab and Delete Account have nothing behind them and are left out.

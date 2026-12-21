@@ -155,16 +155,8 @@ export default function AppLayout() {
       case "/loyalty-programs":
         return {
           title: "Loyalty Programs",
-          subtitle: "Manage your hotel's loyalty programs and rewards with ease",
-          actions: (
-            <Button 
-              onClick={() => navigate('/add-new-program')}
-              className="bg-teal-700 hover:bg-teal-800 text-white cursor-pointer h-9"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Add New Program
-            </Button>
-          ),
+          subtitle: "Points guests earn for their stays, the tiers they reach and the rewards they spend",
+          actions: null,
         };
       case "/room-status":
         return {

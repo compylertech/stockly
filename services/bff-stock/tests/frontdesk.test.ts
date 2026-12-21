@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput } from "../src/frontdesk.ts";
+import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty } from "../src/frontdesk.ts";
 import { stayPrice } from "../src/pricing.ts";
 import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
@@ -802,4 +802,86 @@ test("the cancellation policy page shows what is saved, or the desk's own wordin
   expect(policyInput({ sections: [] })).toBeUndefined();
   expect(policyInput({ sections: [{ title: "", body: "x" }] })).toBeUndefined();
   expect(policyInput({})).toBeUndefined();
+});
+
+// ==================== LOYALTY ====================
+
+const CORE_PROGRAM = {
+  set: true,
+  active: true,
+  name: "Elysium Rewards",
+  earningText: "Earn on every stay.",
+  terms: "Points expire after two years.",
+  earn: { pointsPerCurrency: 0.1, minSpend: 500, maxPoints: 2000, currency: "GHS" },
+  tiers: [{ id: "t1", name: "Silver", threshold: 1000, multiplier: 1.5, perks: "Late check-out" }],
+  rewards: [{ id: "r1", name: "GH₵50 off", pointsCost: 500, value: 50, currency: "GHS", redeemed: 3 }, { id: "r2", name: "Late check-out", pointsCost: 200, value: null, currency: "GHS", redeemed: 0 }],
+  stats: { members: 4, pointsIssued: 9000, pointsRedeemed: 1500, mostPopularReward: "GH₵50 off" },
+};
+
+test("the loyalty programme is shown with its earning rule in a sentence", () => {
+  const view = loyaltyView(CORE_PROGRAM);
+  expect(view.set).toBe(true);
+  expect(view.name).toBe("Elysium Rewards");
+  expect(view.earningLine).toBe("0.1 points for every GH₵1 paid for a stay, on stays of GH₵500.00 or more, up to 2,000 points a stay.");
+  expect(view.tiers).toEqual([{ id: "t1", name: "Silver", threshold: 1000, multiplier: 1.5, perks: "Late check-out" }]);
+  expect(view.rewards.map((r) => [r.name, r.cost, r.worthText, r.redeemed])).toEqual([["GH₵50 off", 500, "GH₵50.00 off", 3], ["Late check-out", 200, "No discount", 0]]);
+  expect(view.stats).toEqual({ members: 4, issued: 9000, redeemed: 1500, popular: "GH₵50 off" });
+});
+
+test("a programme nobody has set up is shown empty and off", () => {
+  const view = loyaltyView({ set: false, active: false, name: "", earn: { currency: "GHS" }, tiers: [], rewards: [], stats: { members: 0 } });
+  expect(view).toMatchObject({ set: false, active: false, perCurrency: null, earningLine: "", tiers: [], rewards: [] });
+});
+
+const SAID = { name: " Elysium Rewards ", active: true, perCurrency: "0.1", minSpend: "", cap: "", earningText: "Earn on stays", terms: "", tiers: [{ name: "Silver", threshold: "1000", multiplier: "1.5", perks: "Late check-out" }], rewards: [{ name: "GH₵50 off", cost: "500", worth: "50" }, { name: "Late check-out", cost: 200, worth: "" }] };
+
+test("the programme typed at the desk becomes what the core API keeps", () => {
+  const checked = loyaltyInput(SAID);
+  expect(checked.ok).toBe(true);
+  if (!checked.ok) return;
+  expect(checked.program).toEqual({
+    name: "Elysium Rewards",
+    earningText: "Earn on stays",
+    terms: "",
+    active: true,
+    earn: { pointsPerCurrency: 0.1, minSpend: null, maxPoints: null, currency: "GHS" },
+    tiers: [{ name: "Silver", threshold: 1000, multiplier: 1.5, perks: "Late check-out" }],
+    rewards: [{ name: "GH₵50 off", pointsCost: 500, value: 50 }, { name: "Late check-out", pointsCost: 200, value: null }],
+  });
+});
+
+test("a programme with nothing to earn, a bad tier or a bad reward is refused in words", () => {
+  const message = (change: object) => {
+    const checked = loyaltyInput({ ...SAID, ...change });
+    return checked.ok ? "ok" : checked.message;
+  };
+  expect(message({ name: " " })).toMatch(/name/);
+  expect(message({ perCurrency: "0" })).toMatch(/switch the programme off/);
+  expect(message({ perCurrency: "" })).toMatch(/how many points/);
+  expect(message({ perCurrency: "0", active: false })).toBe("ok");
+  expect(message({ tiers: [{ name: "A", threshold: "10" }, { name: "B", threshold: "10" }] })).toMatch(/same number of points/);
+  expect(message({ tiers: [{ name: "A", threshold: "10" }, { name: "a", threshold: "20" }] })).toMatch(/same name/);
+  expect(message({ tiers: [{ name: "A", threshold: "-1" }] })).toMatch(/whole number from 0/);
+  expect(message({ tiers: [{ name: "A", threshold: "5", multiplier: "0.5" }] })).toMatch(/multiplier/);
+  expect(message({ rewards: [{ name: "Free night", cost: "0" }] })).toMatch(/points cost/);
+  expect(message({ rewards: [{ name: "Free night", cost: "10", worth: "-5" }] })).toMatch(/can't be negative/);
+  expect(message({ rewards: [{ name: "x", cost: 5, id: "nope" }] })).toMatch(/couldn't be read/);
+  expect(message({ earningText: "x".repeat(1001) })).toMatch(/1,000/);
+});
+
+test("members are listed with their tier and points", () => {
+  expect(memberRows([{ id: "a1", name: "Ama Mensah", email: "ama@example.com", tier: null, points: 120, lifetime: 900, status: "ACTIVE" }]))
+    .toEqual([{ id: "a1", name: "Ama Mensah", email: "ama@example.com", tier: "-", points: 120, lifetime: 900, status: "Active" }]);
+});
+
+test("a booking's guest shows what they have and what they could spend", () => {
+  const view = bookingLoyalty({
+    bookingId: "b1", currency: "GHS", guest: "Ama Mensah", programOn: true, member: true, points: 600, lifetime: 600, tier: "Silver", nextTier: "Gold", toNextTier: 400, willEarn: 0, earned: true,
+    rewards: [{ id: "r1", name: "GH₵50 off", pointsCost: 500, value: 50, canUse: true, why: null }, { id: "r2", name: "Free night", pointsCost: 5000, value: 400, canUse: false, why: "Needs 4400 more points." }],
+  });
+  expect(view).toMatchObject({ member: true, points: 600, tier: "Silver", nextTier: "Gold", toNextTier: 400, earned: true });
+  expect(view.rewards).toEqual([
+    { id: "r1", name: "GH₵50 off", cost: 500, worthText: "GH₵50.00 off", canUse: true, why: "" },
+    { id: "r2", name: "Free night", cost: 5000, worthText: "GH₵400.00 off", canUse: false, why: "Needs 4400 more points." },
+  ]);
 });

@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { CANCEL_REASONS, Pending, actionsFor, cancelBooking, doBooking, emailBooking, moveStay, useBookingDetail, checkPayment, createPaymentLink, recordPayment, useBookingPayments } from "../../data/frontdesk";
 import { bookingTone } from "../lib/status-tone";
+import BookingLoyalty from "../../loyalty/BookingLoyalty";
 import { Button } from "../components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
 import { ChevronLeft } from "lucide-react";
@@ -399,6 +400,8 @@ function BookingDetailsView({ booking: loaded, reload }) {
         </div>
 
         <Payments bookingId={booking.id} cancelled={booking.status === "Cancelled"} onChange={reload} />
+
+        <BookingLoyalty bookingId={booking.id} cancelled={booking.status === "Cancelled"} onChange={reload} />
 
         <div className="bg-white rounded-lg p-6 border border-line">
           <h2 className="text-gray-900 mb-4">Accommodation details</h2>
