@@ -176,3 +176,28 @@ Organisation Settings now opens on Hotel Information (`apps/frontdesk/src/settin
 Checked live on Elysium: contact saved and read back, a malformed email refused (400), an address created, changed and deleted.
 
 **Deploy note (found while applying V217):** tenant migrations run as each tenant's own database role. In `tenant_ometsey` and `tenant_owusuwaa`, `collection_launches` had been created by `postgres`, so V215 failed there ("must be owner of table") and V216 and V217 could not follow. The owner was changed to the tenant role in both (2026-12-21, with the owner's go-ahead); V215-V217 then applied on ometsey, owusuwaa, gryd, lodge and elysium. About 22 other tables in each of those two databases are still owned by `postgres`, which will fail the same way when a future migration alters one of them. `acme` has no migration history table and fails every time (separate, older problem).
+
+## Step 8c research: Users and Roles (2026-12-21)
+
+**What Elysium has now** (live read): 15 users, all active, none of them guests yet. 14 hold one of the Stockly job roles (General Manager, Supervisor, Stores, Kitchen/Bar, Laundry, Housekeeping, Reception, Maintenance, Administrator); two are administrators. 39 roles exist: module roles (`PROPERTY_MODULE_*`, `TICKET_MODULE_*` and so on) and the nine `STOCKLY_*` job roles. Guests are stored as users too (a booking registers the guest as a user without a login), so the Users tab must list only people who hold a staff role, never every user.
+
+**The gap that matters:** the `STOCKLY_*` job roles carry inventory, POS and ticket permissions and **no booking, room or payment permissions**. `STOCKLY_REC` (Reception) has 11 permissions, none of them `BOOKING_*` or `PROPERTY_UNIT_*`. So today only administrators can actually work Frontdesk; a receptionist signed in to it would be refused on every screen. No role exists for the front desk.
+
+**The permission model is regular**, which makes a hotel-friendly roles screen possible: 904 permissions named `AREA_READ`, `_WRITE`, `_UPDATE`, `_DELETE`, `_ADMIN`. Areas the front desk cares about: `BOOKING_*` (35), `BOOKING_GUEST_*`, `BOOKING_CANCELLATION_*`, `BOOKING_PAYMENT_*`, `BILLING_PAYMENT_*`, `PROPERTY_UNIT_*` (rooms), `PROPERTY_RATE_*`, `PROPERTY_EXPENSE_*`, `PROPERTY_REVIEW_*`, `LOYALTY_*`, `AUTH_USER_*`.
+
+**The invite email today** is the password-reset email: subject "Password Reset Request", "We received a request to reset your password... If you did not ask for this, ignore this email", and the link **works for 1 hour**. A new hire who opens it the next morning finds it dead. The resend button in the Stockly staff screen sends the same reset email.
+
+| Piece | Source | Gap |
+|---|---|---|
+| Users list: name, email, roles, active | `GET /api/v1/users` (filter to staff roles) | "Last Active" has no data; leave it out |
+| Change a person's roles | `POST/DELETE /api/v1/users/{id}/roles` | None |
+| Deactivate / activate | `PATCH /api/v1/users/{id}/deactivate`, `/activate` | None. A person must not be able to deactivate themselves or the last administrator |
+| Invite | `POST /api/v1/users` by a signed-in admin makes the person with a temporary password and emails a reset link | **Enrich:** a dedicated invitation email (hotel name, "you have been invited", link valid 3 days) and a Resend that sends the same. Backend change: new template, longer-lived link, one new resend endpoint |
+| Roles list and permissions | `/api/v1/roles`, `/api/v1/permissions` | No hotel roles. A roles screen by area and level (None, View, Edit, Full) maps onto the permission names above |
+
+### Decisions needed
+
+1. **Hotel roles:** create three starting roles, **Front Desk** (bookings, guests, payments, rooms: view and edit), **Hotel Manager** (those, plus rates, expenses, reports, reviews, users: full) and **Housekeeping** (rooms view, housekeeping status), each editable by area and level from this screen? Or only let administrators use Frontdesk for now?
+2. **Existing staff** keep their Stockly role; to give one of them Frontdesk access they are given a hotel role as well (a person can hold several). Agreed?
+3. **The invite email change reaches every tenant** (storefront staff invites too), because it is one shared code path: "You have been invited to <shop name>", link valid 3 days. Agreed, or hotel-only?
+4. **Who may see the Users and Roles tabs:** administrators only (the roles and users permissions), or hotel managers too?
