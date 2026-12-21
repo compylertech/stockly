@@ -201,3 +201,17 @@ Checked live on Elysium: contact saved and read back, a malformed email refused 
 2. **Existing staff** keep their Stockly role; to give one of them Frontdesk access they are given a hotel role as well (a person can hold several). Agreed?
 3. **The invite email change reaches every tenant** (storefront staff invites too), because it is one shared code path: "You have been invited to <shop name>", link valid 3 days. Agreed, or hotel-only?
 4. **Who may see the Users and Roles tabs:** administrators only (the roles and users permissions), or hotel managers too?
+
+### Step 8c decisions (owner, 2026-12-21) and what was built
+
+Decisions: create the three hotel roles; existing staff keep their Stockly role and get a hotel role as well; the new invite email is **hotel-only** (other tenants' admin-created users still get the password-reset email); the Users and Roles tabs are **administrators only**.
+
+**project-x** (workflow `workflows/hospitality/staff`, `GET/POST /api/v1/workflows/hotel-staff/...`, all `hasRole('ADMIN')`):
+- `UserCreationMode.HOTEL_INVITE`: same as `ADMIN_INVITE` (temporary password, flagged), but sends `UserCredentialService.generateInviteToken` and the new "Welcome aboard" email (`email/staff-invite-email`, subject "You're invited to {shop name}"), link good for **3 days** (reset links stay 1 hour). Same 60 s cooldown against refilling an inbox.
+- The three roles `HOTEL_FRONT_DESK`, `HOTEL_MANAGER`, `HOTEL_HOUSEKEEPING` are created the first time the roles are asked for (not by a migration, so storefront tenants do not get them). Starting levels are in `HotelRoles`. A role's reach is a level per area (None, View, Edit, Full; Hotel settings has no View): Bookings, Guests, Payments, Rooms, Rates, Expenses, Reviews, Hotel settings. Edit = read, write, update; Full adds delete and admin. The screen only adds or removes the permission names it controls, so anything added to a role by hand stays.
+- The people list shows users holding any role other than the base role, so guests never appear. Roles given from the screen are the hotel roles and the `STOCKLY_*` job roles; anything else (Administrator) is left as it is.
+- A person with a hotel role (and switched on) gets an active place on the hotel (Hotel Manager is a property manager, the others property staff), which the property rules need for non-administrators; with no hotel role, or switched off, it is switched off.
+- Guards: you cannot switch yourself off, nor the last active administrator.
+- Tests: `HotelRolesTest` (6), invite template test; BFF 115 tests; e2e 48.
+
+**Frontdesk:** Organisation Settings gains **Users** (list, Invite User, Edit roles, Resend invite, Switch off/on) and **Roles and Permissions** (a level per area for each hotel role), both shown to administrators only (`admin` on the account).
