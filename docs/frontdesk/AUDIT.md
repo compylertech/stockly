@@ -215,3 +215,19 @@ Decisions: create the three hotel roles; existing staff keep their Stockly role 
 - Tests: `HotelRolesTest` (6), invite template test; BFF 115 tests; e2e 48.
 
 **Frontdesk:** Organisation Settings gains **Users** (list, Invite User, Edit roles, Resend invite, Switch off/on) and **Roles and Permissions** (a level per area for each hotel role), both shown to administrators only (`admin` on the account).
+
+## Step 8d research: Room types and Rates (2026-12-21)
+
+**Room types today.** A room type is a property unit of type `ROOM_TYPE` with the rooms under it (`parent_unit_id`). Elysium has 8: six real (1-Bedroom Classic 1,500; Deluxe (Balcony) 2,600; Premier 1,900; 2-Bedroom Suite 3,300; Penthouse 5,500; Studio Suites 1,200, all GHS) and two test ones ("Test Executive" with 3 rooms, "Test Suite" with 2, no price). The desk already edits a type's description, rate, guests, bed, highlights and amenities from Edit room; what is new here is adding, renaming and removing a type, and seeing the number of rooms under it (the prototype's table).
+
+**Rates today.** `property_rates`: name, dates, days of the week, price, per night/week/month, minimum stay, priority, active; either for the whole property or for one room type. Elysium has 2, both named "Test" (16 Dec to 14 Feb, 4,321 on Test Executive and 8,765 on Test Suite). **Nothing in booking uses them.** The only reader is the channel manager's calendar (`AiosellCalendar.price`), which already has a rule: of the active nightly rates covering a date (and its day of the week), the highest priority wins, then the one starting latest; a room type's own rate first, then a property-wide rate, then the type's base price. The desk prices a stay from the room's (or type's) base price only, so today the desk and the channel manager can disagree.
+
+**Proposed pricing design (needs go-ahead before it is switched on).** Use the channel manager's rule for the desk too, so both agree: price each night by that rule, and the booking's room total is the sum of its nights. A stay stores one `ratePerNight`; with varying nights it would store the average and keep the exact total in the stay's base price. A minimum stay on a rate would refuse bookings shorter than it. The booking form would show the total with a line when a rate applies. Weekly/monthly rates stay informational.
+
+**Not built from the prototype:** Meals (no module) and the Cancellation policies sub-tab, which becomes a written page on the storefront pages module (`cancellation-policy`), as decided; the refund arithmetic stays in the BFF.
+
+### Questions for the owner
+
+1. The two "Test" rates and the "Test Executive" and "Test Suite" room types look like test data on the real hotel. Remove them, or leave them?
+2. Removing a room type: refuse while it has rooms (recommended), or also remove its rooms?
+3. Switch rates on for desk pricing as designed above, or build the screens first and switch pricing on later?
