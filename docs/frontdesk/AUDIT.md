@@ -44,8 +44,8 @@ Each step is small enough to build, test and ship on its own. The first ones fix
 | 6 | ~~Dashboard~~ **Done 2026-12-17** | New statistics workflow in project-x, `modules/workflows/statistics` (owner, 2026-12-16): counts from rooms and bookings, reviews from `property-reviews`; tasks need a decision. `GET /api/v1/workflows/statistics/hotel/{propertyId}`; tasks are tickets of type TASK. Research below |
 | 7 | ~~Revenue Overview and Reports~~ **Done 2026-12-17** | New: `GET /api/v1/workflows/statistics/hotel/{propertyId}/report?from=&to=` (revenue, occupancy, expenses). Screens are hand-written in `apps/frontdesk/src/reports`. Not yet tried against live data (tunnel was down) |
 | 8 | Organisation and Account Settings, in four parts (see Step 8 research). **8a Account Settings done 2026-12-18** (local, not yet live-checked); **8b Hotel Information done 2026-12-21** (checked live on Elysium; committed, not pushed); **8c Users and Roles done 2026-12-21** (pushed), **8d Room types and Rates built 2026-12-21** (live-checked, not pushed) | `users`, `roles`, `properties`, `property-rates` exist; new: phone and email on the property, a hotel user invite, a cancellation-policy page, rates in booking prices |
-| 9 | Loyalty Programs | `loyalty/*` exists; **check it matches the screens' tiers and rewards** |
-| 10 | Screens not brought over | Staff and attendance have `hr/*`; housekeeping and maintenance have no dedicated module |
+| 9 | ~~Loyalty Programs~~ **Done 2026-12-21** | One programme; points at check-out; new `workflows/hospitality/loyalty` |
+| 10 | Screens not brought over: research done 2026-12-21, see below | Attendance and Staff have `hr/*`; maintenance has `work-orders`; housekeeping is the room's own status; shift scheduling has no backend |
 
 "Exists" means a controller is there, not that it has been tried against these screens.
 
@@ -273,3 +273,33 @@ Owner decisions: one programme; points for stays.
 - **Stockly**: Loyalty Programs is the one programme (details, members) with an admin-only editor (Add New Program route); the booking page has a Loyalty panel (points, tier, what the stay will earn, Use reward).
 - **Checked live** on Elysium with throwaway data (all removed, loyalty tables empty again): save, duplicate-tier refusal, 3-night stay of GH₵3,000 earned 300 points at check-out and made the account and tier, a second check-out gave nothing more, rewards spent (discount lines on the booking), too-big and too-few-points refusals, a reward with no amount.
 - **Notes:** `loyalty_ledger_entries.source` has a database check (ORDER, MANUAL, REFUND, PROMOTION), so stay points are recorded as MANUAL with `kind: STAY` in the entry's metadata. Rewards in the form are "amount off the bill" only; no free-night or expiry date yet. A reward can be spent after check-out too. Cancelling a booking does not take back points already given.
+
+
+## Step 10 research: the screens not brought over (2026-12-21)
+
+The prototype has nine more screens. Five belong to the front desk's own work; four do not.
+
+| Screen | What it shows | What project-x has | Gap |
+|---|---|---|---|
+| **Attendance** | staff id, name, role, date, check in, check out, time on site, Working / Check Out | `hr/attendance` (clock-in, clock-out, by user, search): date, clock-in and clock-out times, worked minutes, status Present/Absent/Late/Half day/On leave. Elysium has 4 records, all from the POS till kiosk | Matches. Roles come from the staff roles (step 8c) |
+| **Staff** | id, name, email, role, hire date, active, add and edit form | `hr/employment-profiles` (job title, department, type, status, hire date) plus users. Elysium has 13 profiles in 6 departments (Housekeeping 2, Kitchen 2, Laundry 1, Reception 1, Restaurant & Bar 2, Spa 0), none with a job title or hire date | Overlaps the Users tab (who may sign in). This screen would be the HR side: job title, department, hire date. Adding a person should reuse the hotel invite |
+| **Housekeeping** | per room: housekeeping status, priority High/Low, booking status, a note | A room's housekeeping state (clean, cleaning, dirty, inspected) is kept and the desk already sets it; check-out makes a room dirty. All 22 Elysium rooms read clean. Booking status can be worked out | **Priority** and **note** have no place today |
+| **Tasks & Maintenance** | Tasks tab: housekeeping and guest-service tasks with room, assignee, priority, status, comments. Maintenance tab: a room blocked from a date to a date, with a type, description, status, closing notes | Tasks are tickets of type TASK (the Dashboard's Add Task already makes them). Maintenance fits `work-orders` (property, room, priority, scheduled, assignee, open/assign/start/hold/complete/cancel, items, photos). Elysium has none yet | **Blocking a room between two dates** has no equivalent: a work order has one scheduled time and a room can only be set out of service now. The prototype's comments on tasks need a check |
+| **Shift Scheduling** | week grid of staff by Morning / Afternoon / Evening shifts | Nothing: the only "shift" in project-x is the POS till shift | New backend (a roster) |
+| Channels, Reviews | empty pages (a few lines each) | Reviews: `property-reviews` (already on the Dashboard); channels: the Aiosell channel manager | Nothing to bring over; reviews could become a real screen later |
+| Inventory Management, POS Terminal | stock and a till | Stockly and POS are their own apps in the suite | Not Frontdesk's; leave out |
+
+### Proposed order (each its own step, each needs the owner's go-ahead)
+
+1. **10a Attendance**, then **10b Staff**: the data and endpoints are there; no backend work except, perhaps, a clock-in button for staff on the screen.
+2. **10c Housekeeping**: the room's status list; priority and note need two small fields (or leave those columns out).
+3. **10d Tasks & Maintenance**: tasks as tickets, maintenance as work orders; "block a room from/to" needs a decision.
+4. **10e Shift Scheduling**: a roster is new backend; build only if the hotel will use it.
+5. Channels, Reviews, Inventory, POS: not brought over.
+
+### Decisions needed
+
+1. Is this order right, and should shift scheduling be built at all (new backend), or left out?
+2. **Housekeeping:** add a priority and a note to rooms (two small fields in project-x), or show the status list without them?
+3. **Maintenance:** use work orders, and treat "blocked from/to" as the work order's scheduled date plus the room's out-of-service status, or build real date blocking (new backend, bookings would have to respect it)?
+4. **Staff:** keep the Users tab as the only place to add people, with this screen only listing them and editing job title, department and hire date?
