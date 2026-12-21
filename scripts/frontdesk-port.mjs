@@ -12,7 +12,7 @@ const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "apps/frontdesk/
 /** The screens brought over, and the page chrome around them. Everything they import comes with them. */
 const ENTRY = [
   "AppLayout.tsx",
-  ...["Dashboard", "FrontDesk", "Bookings", "Guests", "RoomStatus", "RoomAssignments", "AddNewBooking", "BookingDetails", "GuestDetails", "RoomDetails", "AddNewRoom", "LoyaltyPrograms", "LoyaltyProgramDetails", "AddNewProgram", "Attendance", "Staff", "PaymentsInvoices", "RevenueOverview", "Reports", "AccountSettings", "OrganisationSettings"].map((p) => `pages/${p}.tsx`),
+  ...["Dashboard", "FrontDesk", "Bookings", "Guests", "RoomStatus", "RoomAssignments", "AddNewBooking", "BookingDetails", "GuestDetails", "RoomDetails", "AddNewRoom", "LoyaltyPrograms", "LoyaltyProgramDetails", "AddNewProgram", "Attendance", "Staff", "Housekeeping", "PaymentsInvoices", "RevenueOverview", "Reports", "AccountSettings", "OrganisationSettings"].map((p) => `pages/${p}.tsx`),
 ];
 
 const EXT = ["", ".tsx", ".ts", "/index.tsx", "/index.ts"];
@@ -63,7 +63,7 @@ for (const a of assets) {
 }
 // What the suite changes about the prototype's chrome: the signed-in person instead of one made-up one, the app switcher, sign-out,
 // and a sidebar that lists only the screens brought over.
-const PORTED = ["/", "/front-desk", "/bookings", "/guests", "/loyalty-programs", "/room-status", "/room-assignments", "/staff", "/attendance", "/revenue-overview", "/payments-invoices", "/reports"];
+const PORTED = ["/", "/front-desk", "/bookings", "/guests", "/loyalty-programs", "/room-status", "/room-assignments", "/staff", "/attendance", "/housekeeping", "/revenue-overview", "/payments-invoices", "/reports"];
 const edit = (rel, fn) => {
   const to = join(OUT, rel);
   const before = readFileSync(to, "utf8").replace(/^\/\/ @ts-nocheck\n/, "");
@@ -2369,6 +2369,13 @@ edit("pages/Attendance.tsx", (t) => {
 edit("pages/Staff.tsx", (t) => {
   if (!t.includes("export default function Staff()")) throw new Error("Staff was not found");
   return `export { default } from "../../staff/Staff";\n`;
+});
+
+// Housekeeping is every room's cleaning state with what is due in or out today (the rooms and bookings already read), a screen written by hand in
+// src/housekeeping. The prototype's priority and note columns have no place in project-x yet, so they are not drawn.
+edit("pages/Housekeeping.tsx", (t) => {
+  if (!t.includes("export default function Housekeeping()")) throw new Error("Housekeeping was not found");
+  return `export { default } from "../../housekeeping/Housekeeping";\n`;
 });
 
 // Account Settings is the signed-in person's own details and password (src/settings), not the prototype's sample "Sophia Williams". The prototype's

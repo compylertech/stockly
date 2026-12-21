@@ -320,3 +320,9 @@ The prototype has nine more screens. Five belong to the front desk's own work; f
 - **Screen** (`apps/frontdesk/src/staff/Staff.tsx`): search, department and status filters (including "No HR details yet"), paging; administrators get an edit pencil and an "Invite Staff" link to Organisation Settings, the one place people are added.
 - **Not checked live** against Elysium (tests and mocks only).
 - **Known limits:** a department, job title or hire date that is set cannot be cleared (the core HR update ignores empty values). The Hotel Manager role has no HR area, so only administrators see this data.
+
+### 10c Housekeeping built (2026-12-21)
+
+- **No backend change.** The screen (`apps/frontdesk/src/housekeeping/Housekeeping.tsx`) reads the rooms and bookings the desk already reads: every room's cleaning state (Cleaning, Cleaned, Inspected, Dirty, or Out of service for a room taken out of use), what is due in or out of it today (Check in, Check out, In house, Vacant), and the guest. Search and room type, housekeeping status and booking status filters; paging.
+- **Changing a room:** "Cleaning started", "Marked clean" or "Inspected", the same housekeeping call the room's page uses (a room is made Dirty by check-out, never by hand; a room out of service has no change menu).
+- **Left out:** the prototype's **Priority** and **Comment/Note** columns, because project-x has no place to keep them. Decision 2 above is still open: two small fields on a room would bring them back.

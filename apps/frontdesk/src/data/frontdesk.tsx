@@ -8,6 +8,7 @@ export interface Room {
   type: string;
   floor: number;
   status: "available" | "occupied" | "maintenance" | "cleaning";
+  housekeeping?: "CLEAN" | "DIRTY" | "CLEANING" | "INSPECTED";
   guest?: string;
   checkoutDate?: string;
 }

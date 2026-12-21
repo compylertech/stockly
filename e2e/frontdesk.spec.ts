@@ -251,7 +251,7 @@ test("the dashboard is the prototype's, in the suite's teal, for the person sign
   // The person, not the prototype's made-up one; and only the screens that are here.
   await expect(side(tab)).toContainText("Esi Owusu");
   await expect(side(tab)).not.toContainText("Pearl");
-  await expect(side(tab).getByRole("link", { name: "Housekeeping" })).toHaveCount(0);
+  await expect(side(tab).getByRole("link", { name: "Shift Scheduling" })).toHaveCount(0);
   const look = await side(tab).getByRole("link", { name: "Dashboard" }).evaluate((el) => ({ background: getComputedStyle(el).backgroundColor, inRoot: !!el.closest('[data-app="frontdesk"]') }));
   expect(look).toEqual({ background: "rgb(15, 110, 110)", inRoot: true });
   await expect(tab.locator(".recharts-pie-sector").first()).toBeVisible();
@@ -416,6 +416,7 @@ test("loyalty programs, revenue, payments and reports open from the sidebar", as
   await tab.goto("/#/frontdesk");
   for (const [name, url] of [
     ["Loyalty Programs", /#\/frontdesk\/loyalty-programs$/],
+    ["Housekeeping", /#\/frontdesk\/housekeeping$/],
     ["Staff", /#\/frontdesk\/staff$/],
     ["Attendance", /#\/frontdesk\/attendance$/],
     ["Revenue Overview", /#\/frontdesk\/revenue-overview$/],
@@ -902,7 +903,7 @@ test("staff are offered the screens that read real data, settings included only 
   await serve(tab, ME, { asStaff: true });
   await tab.goto("/#/frontdesk");
   const menu = tab.locator("aside nav a");
-  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Loyalty Programs", "Room Status and Availability", "Room Assignments", "Staff", "Attendance", "Revenue Overview", "Payments & Invoices", "Reports"]);
+  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Loyalty Programs", "Room Status and Availability", "Room Assignments", "Housekeeping", "Staff", "Attendance", "Revenue Overview", "Payments & Invoices", "Reports"]);
   await tab.goto("/#/frontdesk/room-status");
   await expect(tab.getByRole("heading", { name: "Room Status and Availability" }).first()).toBeVisible();
   await expect(tab.getByRole("button", { name: "Add New Room" })).toBeVisible();
@@ -1351,4 +1352,33 @@ test("someone who is not an administrator cannot edit staff, an administrator ca
   await admin.getByRole("button", { name: "Edit Ama Mensah" }).click();
   await admin.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await expect(admin.getByRole("alert")).toHaveText("Choose the day they started, no later than today.");
+});
+
+test("housekeeping lists each room's cleaning state with what is due today, filters it, and sets a room's state", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  const rooms = [
+    { id: "r1", number: "Suite 101", type: "Luxury suite", floor: 1, status: "occupied", housekeeping: "CLEAN", guest: "John Smith" },
+    { id: "r2", number: "Room 102", type: "Standard room", floor: 1, status: "cleaning", housekeeping: "DIRTY" },
+    { id: "r3", number: "Room 103", type: "Standard room", floor: 1, status: "maintenance", housekeeping: "CLEAN" },
+    { id: "r4", number: "Room 104", type: "Standard room", floor: 1, status: "available", housekeeping: "INSPECTED" },
+  ];
+  const bookings = [row({ status: "Due out", roomId: "r1" }), row({ id: "12273", bookingId: "00000000-0000-4000-8000-000000000004", status: "Due in", roomId: "r2" })];
+  await serve(tab, ME, { sent, rooms, bookings });
+  await tab.goto("/#/frontdesk/housekeeping");
+  const body = tab.locator("tbody tr");
+  await expect(body).toHaveCount(4);
+  await expect(body.nth(0)).toContainText("Check out");
+  await expect(body.nth(1)).toContainText("Dirty");
+  await expect(body.nth(1)).toContainText("Check in");
+  await expect(body.nth(2)).toContainText("Out of service");
+  await expect(body.nth(2).getByRole("combobox")).toHaveCount(0);
+  await expect(body.nth(3)).toContainText("Vacant");
+  await tab.getByLabel("Housekeeping status").selectOption("Dirty");
+  await expect(body).toHaveCount(1);
+  await tab.getByLabel("Set room Room 102").selectOption("CLEANING");
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/housekeeping", body: { id: "r2", status: "CLEANING" } });
+  await tab.getByLabel("Housekeeping status").selectOption("all");
+  await tab.getByLabel("Booking status").selectOption("Vacant");
+  await expect(body).toHaveCount(2);
+  expect((await new AxeBuilder({ page: tab }).include("main").analyze()).violations).toEqual([]);
 });
