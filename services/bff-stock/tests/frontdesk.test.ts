@@ -1,4 +1,6 @@
 import { expect, test } from "vitest";
+import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput } from "../src/frontdesk.ts";
+import { stayPrice } from "../src/pricing.ts";
 import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
 const unit = (over: object = {}) => ({ id: "u1", name: "Suite 101", code: "101", unitType: "ROOM", floorNumber: 1, status: "AVAILABLE", active: true, ...over });
@@ -326,8 +328,8 @@ test("the booking sent to the core API: a stay in each room at that room's rate,
     propertyId: "p1", guestId: "g1", checkInDate: "2027-03-11", checkOutDate: "2027-03-13", adults: 3, status: "CONFIRMED", source: "DIRECT", currency: "GHS", specialRequests: "Quiet",
     cancellationPolicy: "Free until 48 hours before check-in", cancellationDeadline: "2027-03-09T14:00:00.000Z",
     units: [
-      { unitId: U1, checkInDate: "2027-03-11", checkOutDate: "2027-03-13", adults: 2, ratePerNight: 1200, currency: "GHS" },
-      { unitId: U2, checkInDate: "2027-03-11", checkOutDate: "2027-03-13", adults: 1, ratePerNight: 1200, currency: "GHS" },
+      { unitId: U1, checkInDate: "2027-03-11", checkOutDate: "2027-03-13", adults: 2, ratePerNight: 1200, basePrice: 2400, currency: "GHS" },
+      { unitId: U2, checkInDate: "2027-03-11", checkOutDate: "2027-03-13", adults: 1, ratePerNight: 1200, basePrice: 2400, currency: "GHS" },
     ],
     guests: [{ userId: "g1", guestType: "PRIMARY", primaryGuest: true, firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "024" }],
   });
@@ -346,7 +348,7 @@ test("taking a booking finds or adds the guest, makes the booking, and confirms 
   const result = await at(pending.routes, "POST /api/bff/frontdesk/booking-new");
   expect(result).toEqual({ id: "b1", number: "12345", guest: "Ama Mensah", newGuest: true });
   expect(pending.calls.map((c) => [c.method ?? (c.send ? "POST" : "GET"), c.path])).toEqual([
-    ["GET", "/api/v1/properties?size=50"], ["GET", "/api/v1/property-units/by-property/p1"], ["GET", "/api/v1/bookings/property/p1"],
+    ["GET", "/api/v1/properties?size=50"], ["GET", "/api/v1/property-units/by-property/p1"], ["GET", "/api/v1/bookings/property/p1"], ["GET", "/api/v1/property-rates/by-property/p1/active"],
     ["POST", "/api/v1/bookings/guests"], ["POST", "/api/v1/bookings"], ["POST", "/api/v1/bookings/b1/confirm"],
   ]);
   const confirmed = desk(mk("CONFIRMED"), said);
@@ -718,4 +720,86 @@ test("roleNames and roleLevels refuse anything that is not a role list or a set 
   expect(roleLevels({ bookings: "edit", settings: "none" })).toEqual({ bookings: "edit", settings: "none" });
   expect(roleLevels({ bookings: "admin" })).toBeUndefined();
   expect(roleLevels([])).toBeUndefined();
+});
+
+const RATE = (o: Record<string, unknown>) => ({ active: true, priceUnit: "per_night", priority: 0, startDate: "2027-03-01T00:00:00Z", endDate: "2027-03-31T00:00:00Z", applicableDays: [], ...o });
+
+test("a night is priced by the rate that covers it: higher priority first, then the later start; a room's, then its type's, then the property's, then the base", () => {
+  const rates = [
+    RATE({ unitId: null, price: 900, name: "hotel-wide" }),
+    RATE({ unitId: "kind", price: 1000, priority: 1 }),
+    RATE({ unitId: "kind", price: 1100, priority: 1, startDate: "2027-03-10T00:00:00Z" }),
+    RATE({ unitId: "room", price: 1500, startDate: "2027-03-20T00:00:00Z", endDate: "2027-03-20T00:00:00Z" }),
+    RATE({ unitId: "kind", price: 5, active: false }),
+    RATE({ unitId: "kind", price: 7000, priceUnit: "per_week" }),
+  ];
+  const p = stayPrice(rates, { room: "room", kind: "kind" }, 800, "2027-03-09", "2027-03-12");
+  expect(p.nights).toEqual([1000, 1100, 1100]);
+  expect(p.total).toBe(3200);
+  expect(p.average).toBe(1066.67);
+  expect(p.fromRates).toBe(true);
+  expect(stayPrice(rates, { room: "room", kind: "kind" }, 800, "2027-03-20", "2027-03-21").nights).toEqual([1500]);
+  expect(stayPrice(rates, { kind: "other" }, 800, "2027-03-05", "2027-03-06").nights).toEqual([900]);
+  const none = stayPrice([], { kind: "kind" }, 800, "2027-03-05", "2027-03-07");
+  expect(none).toMatchObject({ nights: [800, 800], total: 1600, fromRates: false, minStay: 0 });
+});
+
+test("a rate for certain days applies only on them, and its minimum stay is the first night's", () => {
+  const weekend = RATE({ unitId: "kind", price: 2000, priority: 5, applicableDays: ["FRIDAY", "SATURDAY"], minStayNights: 2 });
+  // 2027-03-05 is a Friday.
+  const p = stayPrice([weekend], { kind: "kind" }, 1000, "2027-03-04", "2027-03-07");
+  expect(p.nights).toEqual([1000, 2000, 2000]);
+  expect(p.minStay).toBe(0);
+  expect(stayPrice([weekend], { kind: "kind" }, 1000, "2027-03-05", "2027-03-06").minStay).toBe(2);
+  expect(bookingProblem(newBooking({ checkIn: "2099-03-05", checkOut: "2099-03-06", rooms: [{ unitId: U1, adults: 1 }], guest: { firstName: "A", lastName: "B", email: "a@b.co" } })!, rooms, [], "p1", [RATE({ unitId: null, price: 1, startDate: "2099-01-01T00:00:00Z", endDate: "2099-12-31T00:00:00Z", minStayNights: 3 })])).toBe("Chara I needs at least 3 nights from 2099-03-05.");
+});
+
+test("the room types offered with dates carry what the rates make of them", () => {
+  const kinds = bookingOptions(rooms, [], { from: "2027-03-11", to: "2027-03-13" }, [RATE({ unitId: null, price: 1500 })]);
+  expect(kinds[0]).toMatchObject({ rate: 1500, total: 3000 });
+  expect(bookingOptions(rooms, [])[0]).toMatchObject({ rate: 1200 });
+});
+
+const TYPES = [
+  { id: "k1", unitType: "ROOM_TYPE", name: "Studio Suites", code: "RS1", basePrice: 1200, currency: "GHS", maxGuests: 2 },
+  { id: "k2", unitType: "ROOM_TYPE", name: "Penthouse", code: "RS2", basePrice: 5500, currency: "GHS", maxGuests: 4 },
+  { id: "r1", unitType: "STUDIO", name: "Chara I", code: "C1", parentUnitId: "k1" },
+  { id: "r2", unitType: "STUDIO", name: "Old", code: "C2", parentUnitId: "k1", active: false },
+];
+
+test("room types are listed with the rooms under them, not counting removed ones", () => {
+  expect(kindRows(TYPES)).toEqual([
+    { id: "k2", name: "Penthouse", rooms: 0, rate: 5500, currency: "GHS", maxGuests: 4 },
+    { id: "k1", name: "Studio Suites", rooms: 1, rate: 1200, currency: "GHS", maxGuests: 2 },
+  ]);
+});
+
+test("a new room type needs a name, a rate and guests, and a name no other type has; its code is made from the name", () => {
+  const ok = newKind("p1", { name: " Garden  Suite ", rate: 2100, maxGuests: 3 }, TYPES);
+  expect(ok).toEqual({ ok: true, unit: { propertyId: "p1", code: "GARDEN-SUITE", name: "Garden Suite", unitType: "ROOM_TYPE", status: "AVAILABLE", basePrice: 2100, currency: "GHS", priceUnit: "NIGHT", maxGuests: 3 } });
+  expect(newKind("p1", { name: "penthouse", rate: 1, maxGuests: 1 }, TYPES)).toMatchObject({ ok: false });
+  expect(newKind("p1", { name: "X", rate: 0, maxGuests: 1 }, TYPES)).toMatchObject({ ok: false });
+  expect(newKind("p1", { name: "X", rate: 10, maxGuests: 1.5 }, TYPES)).toMatchObject({ ok: false });
+  expect(newKind("p1", { name: "", rate: 10, maxGuests: 1 }, TYPES)).toMatchObject({ ok: false });
+});
+
+test("rates are listed with the type they are for, and typed rates are checked before they are kept", () => {
+  const rows = rateRows([{ id: "a", name: "Peak", unitId: "k1", startDate: "2027-12-01T00:00:00Z", endDate: "2027-12-31T00:00:00Z", applicableDays: ["SATURDAY", "FRIDAY"], price: 1800, currency: "GHS", priceUnit: "per_night", minStayNights: 1, priority: 2, active: true }, { id: "b", name: "Hotel", price: 900, startDate: "2027-01-01T00:00:00Z", endDate: "2027-01-31T00:00:00Z", priceUnit: "per_week" }], TYPES);
+  expect(rows[0]).toMatchObject({ id: "b", kindName: "All rooms", nightly: false, days: [], minStay: 0 });
+  expect(rows[1]).toMatchObject({ id: "a", kind: "k1", kindName: "Studio Suites", from: "2027-12-01", to: "2027-12-31", days: ["FRIDAY", "SATURDAY"], minStay: 0, nightly: true });
+  const said = { name: "Peak", kind: "k1", from: "2027-12-01", to: "2027-12-31", price: 1800, days: ["FRIDAY"], minStay: 2, priority: 3 };
+  expect(rateInput("p1", said, TYPES)).toEqual({ ok: true, rate: { propertyId: "p1", unitId: "k1", name: "Peak", startDate: "2027-12-01T00:00:00Z", endDate: "2027-12-31T00:00:00Z", applicableDays: ["FRIDAY"], price: 1800, currency: "GHS", priceUnit: "per_night", minStayNights: 2, priority: 3, active: true } });
+  expect(rateInput("p1", { ...said, kind: "" , days: [] }, TYPES)).toMatchObject({ ok: true, rate: { applicableDays: [], minStayNights: 2 } });
+  for (const bad of [{ name: "" }, { to: "2027-11-30" }, { price: 0 }, { kind: "nope" }, { days: ["FUNDAY"] }, { minStay: 0 }, { priority: 1.5 }, { from: "2027-02-30" }])
+    expect(rateInput("p1", { ...said, ...bad }, TYPES)).toMatchObject({ ok: false });
+});
+
+test("the cancellation policy page shows what is saved, or the desk's own wording; only titled sections are kept", () => {
+  expect(policyPage(null)).toMatchObject({ saved: false });
+  expect(policyPage(undefined).sections[0].body).toContain("48 hours");
+  expect(policyPage({ sections: [{ title: "A", body: "B" }] })).toEqual({ saved: true, sections: [{ title: "A", body: "B" }] });
+  expect(policyInput({ sections: [{ title: " A ", body: " B " }] })).toEqual({ sections: [{ title: "A", body: "B" }] });
+  expect(policyInput({ sections: [] })).toBeUndefined();
+  expect(policyInput({ sections: [{ title: "", body: "x" }] })).toBeUndefined();
+  expect(policyInput({})).toBeUndefined();
 });

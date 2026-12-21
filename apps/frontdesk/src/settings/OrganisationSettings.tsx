@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { Pending, saveHotel, useAccount, useHotel, type Hotel } from "../data/frontdesk";
 import RolesTab from "./RolesTab";
+import RoomsAndRatesTab from "./RoomsAndRatesTab";
 import UsersTab from "./UsersTab";
 import { Button } from "../proto/components/ui/button";
 
 const field = "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-brand";
-const TABS = ["Hotel Information", "Users", "Roles and Permissions"] as const;
+const TABS = ["Hotel Information", "Room type & Rate", "Users", "Roles and Permissions"] as const;
 /** Who sees the Users and Roles tabs: administrators, because they decide who gets in. */
 const ADMIN_ONLY: readonly string[] = ["Users", "Roles and Permissions"];
 
@@ -32,6 +33,7 @@ export default function OrganisationSettings() {
       </div>
       <Pending live={live} what="the hotel's details">
         {live.data[0] && tab === "Hotel Information" && <HotelInformation hotel={live.data[0]} saved={live.reload} />}
+        {live.data[0] && tab === "Room type & Rate" && <RoomsAndRatesTab admin={Boolean(account.data[0]?.admin)} />}
         {live.data[0] && tab === "Users" && tabs.includes("Users") && <UsersTab property={live.data[0].id} />}
         {tab === "Roles and Permissions" && tabs.includes("Roles and Permissions") && <RolesTab />}
       </Pending>

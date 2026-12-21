@@ -674,6 +674,8 @@ export default function AddNewBooking() {
   const options = useBookingOptions(nights > 0 ? checkInDate : "", nights > 0 ? checkOutDate : "");
   const kinds = options.data;
   const kindOf = (id) => kinds.find((k) => k.id === id);
+  // With dates the room type carries what the rates make of the stay; without, its base rate a night.
+  const costOf = (id) => (kindOf(id) ? (kindOf(id).total ?? kindOf(id).rate * nights) : 0);
   const roomOf = (row) => kindOf(row.kind)?.rooms.find((r) => r.id === row.unitId);
   const wantedRoom = useRef(asked.get("room"));
   useEffect(() => {
@@ -709,7 +711,7 @@ export default function AddNewBooking() {
     setMade(null);
   };
 
-  const subtotal = rooms.reduce((sum, r) => sum + (kindOf(r.kind) && r.unitId ? kindOf(r.kind).rate * nights : 0), 0);
+  const subtotal = rooms.reduce((sum, r) => sum + (kindOf(r.kind) && r.unitId ? costOf(r.kind) : 0), 0);
   const currency = (kinds.find((k) => k.currency) || {}).currency;
   const guests = rooms.reduce((sum, r) => sum + (parseInt(r.adults, 10) || 0), 0);
 
@@ -718,6 +720,7 @@ export default function AddNewBooking() {
     if (checkInDate < todayIso()) return "The check-in date can't be in the past.";
     if (nights < 1) return "Check-out must be after check-in.";
     if (nights > 60) return "A stay can be up to 60 nights.";
+    for (const r of rooms) if (r.unitId && kindOf(r.kind)?.minStay > nights) return roomOf(r).name + " needs at least " + kindOf(r.kind).minStay + " nights from " + checkInDate + ".";
     for (const r of rooms) {
       if (!r.unitId) return "Choose a room for each row.";
       const adults = parseInt(r.adults, 10);
@@ -934,7 +937,7 @@ export default function AddNewBooking() {
               {rooms.filter((r) => r.unitId && kindOf(r.kind)).map((r) => (
                 <div key={r.key} className="flex justify-between text-sm">
                   <span className="text-gray-600">{roomOf(r).name + " x " + nights + " night" + (nights === 1 ? "" : "s")}</span>
-                  <span className="text-gray-900">{money(kindOf(r.kind).currency, kindOf(r.kind).rate * nights)}</span>
+                  <span className="text-gray-900">{money(kindOf(r.kind).currency, costOf(r.kind))}</span>
                 </div>
               ))}
               <div className="border-t pt-2 mt-2">

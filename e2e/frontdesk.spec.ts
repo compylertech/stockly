@@ -33,6 +33,11 @@ const STAFF = {
   ],
   assignable: [{ name: "HOTEL_FRONT_DESK", label: "Front Desk" }, { name: "HOTEL_MANAGER", label: "Hotel Manager" }, { name: "STOCKLY_HK", label: "Housekeeping lead" }],
 };
+const KINDS = [
+  { id: "00000000-0000-4000-8000-0000000000c1", name: "Penthouse", rooms: 0, rate: 5500, currency: "GHS", maxGuests: 4 },
+  { id: "00000000-0000-4000-8000-0000000000c2", name: "Studio Suites", rooms: 2, rate: 1200, currency: "GHS", maxGuests: 2 },
+];
+const RATES = [{ id: "00000000-0000-4000-8000-0000000000d1", name: "Peak season", kind: KINDS[1].id, kindName: "Studio Suites", from: "2027-12-01", to: "2027-12-31", days: ["FRIDAY", "SATURDAY"], price: 1800, currency: "GHS", minStay: 2, priority: 1, active: true, nightly: true }];
 const LEVELS = ["none", "view", "edit", "full"];
 const ROLES = {
   areas: [{ key: "bookings", label: "Bookings", levels: LEVELS }, { key: "settings", label: "Hotel settings", levels: ["none", "edit", "full"] }],
@@ -63,7 +68,7 @@ const DASHBOARD = {
 /** The BFF stood in for: who is signed in, and what the desk reads and does. `sent` collects what the screens ask it to do. */
 const ELYSIUM = { id: "p1", name: "Elysium Suites & Apartments", code: "ELYSIUM", kind: "Hotel" };
 
-async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string; asStaff?: boolean; admin?: boolean } = {}) {
+async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string; asStaff?: boolean; admin?: boolean; refuseKindDelete?: boolean } = {}) {
   if (!desk.asStaff) await tab.addInitScript(() => window.localStorage.setItem("frontdesk:unfinished", "show"));
   await tab.route("**/api/bff/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
@@ -113,6 +118,20 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
         return json(200, { ...ACCOUNT, firstName: said.firstName, lastName: said.lastName, phone: said.phone });
       }
       return json(200, { ...ACCOUNT, admin: Boolean(desk.admin) });
+    }
+    if (path === "frontdesk/room-type-list") return json(200, KINDS);
+    if (path === "frontdesk/rates") return json(200, RATES);
+    if (path === "frontdesk/cancellation-policy") {
+      if (route.request().method() === "POST") {
+        desk.sent?.push({ path, body: route.request().postDataJSON() });
+        return json(200, { saved: true, sections: route.request().postDataJSON().sections });
+      }
+      return json(200, { saved: false, sections: [{ title: "Free cancellation", body: "Free until 48 hours before check-in." }] });
+    }
+    if (["room-type-new", "room-type-rename", "room-type-delete", "rate-save", "rate-delete"].some((p) => path === "frontdesk/" + p)) {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      if (desk.refuseKindDelete && path === "frontdesk/room-type-delete") return json(409, { code: "IN_USE", message: "Studio Suites still has 2 rooms. Move or remove them first." });
+      return json(200, { id: "x", ok: true });
     }
     if (path === "frontdesk/staff") return json(200, STAFF);
     if (path === "frontdesk/hotel-roles") return json(200, ROLES);
@@ -947,7 +966,7 @@ test("Hotel Information shows the hotel, previews edits as they are typed, and s
   await expect(tab.getByLabel("Hotel Name")).toHaveValue("Elysium Suites & Apartments");
   await expect(tab.getByLabel("Phone Number")).toHaveValue("+233 30 000 0000");
   await expect(tab.getByText("Sophia Williams")).toHaveCount(0);
-  await expect(tab.getByRole("button", { name: "Room type & Rate" })).toHaveCount(0);
+  await expect(tab.getByRole("button", { name: "General Settings" })).toHaveCount(0);
   await expect(tab.getByRole("button", { name: "Save Changes" })).toBeDisabled();
   const preview = tab.getByLabel("Hotel Preview");
   await tab.getByLabel("Hotel Name").fill("Elysium Suites");
@@ -1009,4 +1028,70 @@ test("Roles and Permissions shows each role by area and saves changed levels", a
   await tab.getByRole("button", { name: "Save Changes" }).click();
   await expect(tab.getByText("Front Desk is saved.")).toBeVisible();
   expect(sent).toEqual([{ path: "frontdesk/hotel-role", body: { name: "HOTEL_FRONT_DESK", levels: { bookings: "view", settings: "none" } } }]);
+});
+
+test("Room type & Rate adds, renames and removes room types, and refuses to remove one that holds rooms", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { asStaff: true, sent, refuseKindDelete: true });
+  await tab.goto("/#/frontdesk/organisation-settings");
+  await tab.getByRole("button", { name: "Room type & Rate" }).click();
+  await expect(tab.getByText("Studio Suites")).toBeVisible();
+  await tab.getByRole("button", { name: "Add Room type" }).click();
+  await tab.getByLabel(/^Room type name/).fill("Garden Suite");
+  await tab.getByLabel(/^Rate a night/).fill("2100");
+  await tab.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(tab.getByText("Garden Suite is added.")).toBeVisible();
+  await tab.getByRole("button", { name: "Rename Penthouse" }).click();
+  await tab.getByLabel("New name for Penthouse").fill("Grand Penthouse");
+  await tab.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(tab.getByText("Grand Penthouse is saved.")).toBeVisible();
+  await tab.getByRole("button", { name: "Remove Studio Suites" }).click();
+  await tab.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(tab.getByRole("alert")).toContainText("still has 2 rooms");
+  expect(sent.map((x) => x.path)).toEqual(["frontdesk/room-type-new", "frontdesk/room-type-rename", "frontdesk/room-type-delete"]);
+  expect(sent[0].body).toEqual({ property: "p1", name: "Garden Suite", rate: 2100, maxGuests: 2 });
+});
+
+test("Rates are listed, added, edited and removed; the cancellation words are for administrators", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { asStaff: true, sent });
+  await tab.goto("/#/frontdesk/organisation-settings");
+  await tab.getByRole("button", { name: "Room type & Rate" }).click();
+  await expect(tab.getByRole("button", { name: "Cancellation policy" })).toHaveCount(0);
+  await tab.getByRole("button", { name: "Rate", exact: true }).click();
+  await expect(tab.getByText("Peak season")).toBeVisible();
+  await expect(tab.getByText("fri, sat")).toBeVisible();
+  await tab.getByRole("button", { name: "Add Room Rate" }).click();
+  const form = tab.getByLabel("Rate", { exact: true });
+  await form.getByLabel(/^Rate name/).fill("Easter");
+  await form.getByLabel("Applies to").selectOption({ label: "Penthouse" });
+  await form.getByLabel(/^Price a night/).fill("6000");
+  await form.getByLabel(/^First day/).fill("2027-03-26");
+  await form.getByLabel(/^Last day/).fill("2027-03-29");
+  await form.getByRole("button", { name: "Save Rate" }).click();
+  await expect(tab.getByText("Easter is saved.")).toBeVisible();
+  await tab.getByRole("button", { name: "Edit Peak season" }).click();
+  await expect(form.getByLabel("Applies to")).toBeDisabled();
+  await form.getByLabel(/^Price a night/).fill("1900");
+  await form.getByRole("button", { name: "Save Rate" }).click();
+  await expect(tab.getByText("Peak season is saved.")).toBeVisible();
+  await tab.getByRole("button", { name: "Remove Peak season" }).click();
+  await tab.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(tab.getByText("Peak season is removed.")).toBeVisible();
+  expect(sent[0]).toEqual({ path: "frontdesk/rate-save", body: { property: "p1", name: "Easter", kind: "00000000-0000-4000-8000-0000000000c1", from: "2027-03-26", to: "2027-03-29", days: [], price: 6000, minStay: 1, priority: 0, active: true } });
+  expect(sent[1].body).toMatchObject({ id: "00000000-0000-4000-8000-0000000000d1", price: 1900, days: ["FRIDAY", "SATURDAY"], minStay: 2 });
+  expect(sent[2]).toEqual({ path: "frontdesk/rate-delete", body: { id: "00000000-0000-4000-8000-0000000000d1" } });
+});
+
+test("an administrator edits the words of the cancellation policy", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { asStaff: true, admin: true, sent });
+  await tab.goto("/#/frontdesk/organisation-settings");
+  await tab.getByRole("button", { name: "Room type & Rate" }).click();
+  await tab.getByRole("button", { name: "Cancellation policy" }).click();
+  await expect(tab.getByLabel("Section 1 title")).toHaveValue("Free cancellation");
+  await tab.getByLabel("Section 1 text").fill("Free until two days before you arrive.");
+  await tab.getByRole("button", { name: "Save Policy" }).click();
+  await expect(tab.getByText("The cancellation policy is saved.")).toBeVisible();
+  expect(sent).toEqual([{ path: "frontdesk/cancellation-policy", body: { sections: [{ title: "Free cancellation", body: "Free until two days before you arrive." }] } }]);
 });

@@ -1,5 +1,6 @@
 // What Frontdesk's screens read and do, in the shapes the screens already use (the prototype's own), from the core API's properties, rooms and bookings.
 // The mapping is plain functions of the core API's replies, so it is tested without a server; the routes at the bottom call the core API as the signed-in person.
+import { stayPrice } from "./pricing.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { roleTitle } from "./roles.ts";
 type Json = Record<string, any>;
@@ -302,14 +303,27 @@ export interface BookingOptionRoom {
 export interface BookingOptionKind {
   id: string;
   name: string;
+  /** The rate a night: the base rate, or with dates the average over them. */
   rate: number;
+  /** With dates: what a room of this type costs for the whole stay, by the rates. */
+  total?: number;
+  /** With dates: the fewest nights the rate on the first night asks for. */
+  minStay?: number;
   currency: string;
   maxGuests: number;
   rooms: BookingOptionRoom[];
 }
 
+/** A room type's rate for the form: its base rate, or with dates what the rates make of them. */
+function priced(kind: Json, dates: { from: string; to: string } | undefined, rates: Json[]): { rate: number; total?: number; minStay?: number } {
+  const base = Number(kind.basePrice ?? 0);
+  if (!dates) return { rate: base };
+  const p = stayPrice(rates, { kind: String(kind.id) }, base, dates.from, dates.to);
+  return { rate: p.average, total: p.total, minStay: p.minStay };
+}
+
 /** What the new-booking form offers: each room type with its rooms, and which of them are free in the dates. */
-export function bookingOptions(units: Json[], bookings: Json[], dates?: { from: string; to: string }): BookingOptionKind[] {
+export function bookingOptions(units: Json[], bookings: Json[], dates?: { from: string; to: string }, rates: Json[] = []): BookingOptionKind[] {
   const kinds = units.filter((u) => u.unitType === "ROOM_TYPE" && u.active !== false);
   const byKind = new Map<string, Json[]>();
   const loose: Json[] = [];
@@ -321,7 +335,7 @@ export function bookingOptions(units: Json[], bookings: Json[], dates?: { from: 
   const room = (u: Json): BookingOptionRoom => ({ id: String(u.id), name: String(u.name ?? u.code), free: !dates || !isTaken(bookings, String(u.id), dates.from, dates.to) });
   const out: BookingOptionKind[] = kinds
     .filter((k) => byKind.has(String(k.id)))
-    .map((k) => ({ id: String(k.id), name: String(k.name ?? k.code), rate: Number(k.basePrice ?? 0), currency: String(k.currency ?? ""), maxGuests: Number(k.maxGuests ?? 0), rooms: byKind.get(String(k.id))!.map(room).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })) }));
+    .map((k) => ({ id: String(k.id), name: String(k.name ?? k.code), ...priced(k, dates, rates), currency: String(k.currency ?? ""), maxGuests: Number(k.maxGuests ?? 0), rooms: byKind.get(String(k.id))!.map(room).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })) }));
   if (loose.length)
     out.push({ id: "none", name: "Other rooms", rate: 0, currency: String(loose[0].currency ?? ""), maxGuests: 0, rooms: loose.map(room).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })) });
   return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -736,7 +750,7 @@ export function newBooking(input: Json | null, today = day(new Date())): NewBook
 }
 
 /** Why a booking cannot be made as asked, in words for the person at the desk; undefined if it can. */
-export function bookingProblem(booking: NewBooking, units: Json[], bookings: Json[], propertyId: string): string | undefined {
+export function bookingProblem(booking: NewBooking, units: Json[], bookings: Json[], propertyId: string, rates: Json[] = []): string | undefined {
   for (const pick of booking.rooms) {
     const unit = units.find((u) => String(u.id) === pick.unitId);
     if (!unit || String(unit.propertyId) !== propertyId || !takesBookings(unit)) return "One of the rooms can't be booked.";
@@ -744,16 +758,21 @@ export function bookingProblem(booking: NewBooking, units: Json[], bookings: Jso
     const sleeps = Number(unit.maxGuests ?? kind?.maxGuests ?? 0);
     if (sleeps > 0 && pick.adults > sleeps) return `${unit.name ?? unit.code} sleeps ${sleeps}.`;
     if (isTaken(bookings, pick.unitId, booking.checkIn, booking.checkOut)) return `${unit.name ?? unit.code} is already booked in those dates.`;
+    const nights = nightsBetween(booking.checkIn, booking.checkOut);
+    const minStay = stayPrice(rates, { room: pick.unitId, kind: kind ? String(kind.id) : undefined }, 0, booking.checkIn, booking.checkOut).minStay;
+    if (minStay > nights) return `${unit.name ?? unit.code} needs at least ${minStay} nights from ${booking.checkIn}.`;
   }
   return undefined;
 }
 
 /** What the core API is sent to make the booking: the booking, a stay in each room at that room's rate, and the guest. */
-export function bookingPayload(booking: NewBooking, units: Json[], propertyId: string, guestId: string): Json {
+export function bookingPayload(booking: NewBooking, units: Json[], propertyId: string, guestId: string, rates: Json[] = []): Json {
   const stays = booking.rooms.map((pick) => {
     const unit = units.find((u) => String(u.id) === pick.unitId)!;
     const kind = units.find((k) => String(k.id) === String(unit.parentUnitId));
-    return { unitId: pick.unitId, checkInDate: booking.checkIn, checkOutDate: booking.checkOut, adults: pick.adults, ratePerNight: unit.basePrice ?? kind?.basePrice ?? 0, currency: unit.currency ?? kind?.currency };
+    // Each night is priced by the rates; the stay carries their sum, and the average a night for display.
+    const price = stayPrice(rates, { room: pick.unitId, kind: kind ? String(kind.id) : undefined }, Number(unit.basePrice ?? kind?.basePrice ?? 0), booking.checkIn, booking.checkOut);
+    return { unitId: pick.unitId, checkInDate: booking.checkIn, checkOutDate: booking.checkOut, adults: pick.adults, ratePerNight: price.average, basePrice: price.total, currency: unit.currency ?? kind?.currency };
   });
   return {
     propertyId,
@@ -982,6 +1001,118 @@ export function newRoom(propertyId: string, kind: Json, units: Json[], name: str
   };
 }
 
+
+export interface FrontdeskKindRow {
+  id: string;
+  name: string;
+  /** Rooms filed under the type. */
+  rooms: number;
+  rate: number;
+  currency: string;
+  maxGuests: number;
+}
+
+/** The property's room types with how many rooms each holds, for the Room type tab. */
+export function kindRows(units: Json[]): FrontdeskKindRow[] {
+  return units
+    .filter((u) => u.unitType === "ROOM_TYPE" && u.active !== false)
+    .map((k) => ({ id: String(k.id), name: String(k.name ?? k.code), rooms: units.filter((u) => String(u.parentUnitId) === String(k.id) && u.active !== false).length, rate: Number(k.basePrice ?? 0), currency: String(k.currency ?? ""), maxGuests: Number(k.maxGuests ?? 0) }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+/** What the core API is asked to make of a new room type; or a sentence saying what is wrong. */
+export function newKind(propertyId: string, said: Json, units: Json[]): { ok: true; unit: Json } | { ok: false; message: string } {
+  const name = typeof said.name === "string" ? said.name.trim().replace(/\s+/g, " ") : "";
+  const rate = Number(said.rate);
+  const guests = Number(said.maxGuests);
+  if (!name || name.length > 150) return { ok: false, message: "Give the room type a name of up to 150 characters." };
+  if (!Number.isFinite(rate) || rate <= 0 || rate > 10_000_000) return { ok: false, message: "Give the rate a night, more than zero." };
+  if (!Number.isInteger(guests) || guests < 1 || guests > 50) return { ok: false, message: "Give how many guests it sleeps, 1 to 50." };
+  if (units.some((u) => u.unitType === "ROOM_TYPE" && u.active !== false && String(u.name).toLowerCase() === name.toLowerCase())) return { ok: false, message: `There is already a room type called ${name}.` };
+  const taken = new Set(units.map((u) => String(u.code).toUpperCase()));
+  const stem = name.toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 45) || "TYPE";
+  let code = stem;
+  for (let n = 2; taken.has(code); n++) code = `${stem}-${n}`;
+  const currency = String(units.find((u) => u.unitType === "ROOM_TYPE" && u.currency)?.currency ?? "GHS");
+  return { ok: true, unit: { propertyId, code, name, unitType: "ROOM_TYPE", status: "AVAILABLE", basePrice: rate, currency, priceUnit: "NIGHT", maxGuests: guests } };
+}
+
+const WEEKDAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
+
+export interface FrontdeskRateRow {
+  id: string;
+  name: string;
+  /** The room type it is for, or empty for every room. */
+  kind: string;
+  kindName: string;
+  from: string;
+  to: string;
+  days: string[];
+  price: number;
+  currency: string;
+  minStay: number;
+  priority: number;
+  active: boolean;
+  /** Whether the desk prices from it: only nightly rates do. */
+  nightly: boolean;
+}
+
+/** The rates as the Rate tab lists them. */
+export function rateRows(rates: Json[], units: Json[]): FrontdeskRateRow[] {
+  const names = new Map(units.map((u) => [String(u.id), String(u.name ?? u.code)]));
+  return rates
+    .map((r) => ({
+      id: String(r.id), name: String(r.name ?? ""), kind: r.unitId ? String(r.unitId) : "", kindName: r.unitId ? names.get(String(r.unitId)) ?? String(r.unitName ?? "") : "All rooms",
+      from: String(r.startDate ?? "").slice(0, 10), to: String(r.endDate ?? "").slice(0, 10), days: WEEKDAYS.filter((d) => ((r.applicableDays ?? []) as string[]).includes(d)),
+      price: Number(r.price ?? 0), currency: String(r.currency ?? ""), minStay: Number(r.minStayNights ?? 0) > 1 ? Number(r.minStayNights) : 0, priority: Number(r.priority ?? 0), active: r.active !== false,
+      nightly: !r.priceUnit || String(r.priceUnit).toLowerCase() === "per_night",
+    }))
+    .sort((a, b) => a.kindName.localeCompare(b.kindName) || b.from.localeCompare(a.from));
+}
+
+/** What the core API is asked to keep of a rate typed at the desk; or a sentence saying what is wrong. */
+export function rateInput(propertyId: string, said: Json, units: Json[]): { ok: true; rate: Json } | { ok: false; message: string } {
+  const name = typeof said.name === "string" ? said.name.trim() : "";
+  const price = Number(said.price);
+  const kind = said.kind === undefined || said.kind === "" || said.kind === null ? undefined : String(said.kind);
+  const days = Array.isArray(said.days) ? (said.days as unknown[]) : undefined;
+  const minStay = said.minStay === undefined || said.minStay === "" || said.minStay === null ? 1 : Number(said.minStay);
+  const priority = said.priority === undefined || said.priority === "" ? 0 : Number(said.priority);
+  if (!name || name.length > 100) return { ok: false, message: "Give the rate a name of up to 100 characters." };
+  if (!isoDay(said.from) || !isoDay(said.to)) return { ok: false, message: "Choose the first and last day of the rate." };
+  if (said.to < said.from) return { ok: false, message: "The last day can't be before the first." };
+  if (!Number.isFinite(price) || price <= 0 || price > 10_000_000) return { ok: false, message: "Give a price a night, more than zero." };
+  if (kind !== undefined && !units.some((u) => String(u.id) === kind && u.unitType === "ROOM_TYPE")) return { ok: false, message: "That room type doesn't exist." };
+  if (!days || !days.every((d) => typeof d === "string" && WEEKDAYS.includes(d))) return { ok: false, message: "The days couldn't be read." };
+  if (!Number.isInteger(minStay) || minStay < 1 || minStay > 60) return { ok: false, message: "The minimum stay is 1 to 60 nights." };
+  if (!Number.isInteger(priority) || priority < 0 || priority > 100) return { ok: false, message: "The priority is a whole number from 0 to 100." };
+  const currency = String(units.find((u) => u.unitType === "ROOM_TYPE" && u.currency)?.currency ?? "GHS");
+  return {
+    ok: true,
+    rate: { propertyId, ...(kind && { unitId: kind }), name, startDate: `${said.from}T00:00:00Z`, endDate: `${said.to}T00:00:00Z`, applicableDays: [...new Set(days as string[])], price, currency, priceUnit: "per_night", minStayNights: minStay, priority, active: said.active !== false },
+  };
+}
+
+/** The wording of the cancellation policy before anyone edits it: what the desk actually does (see CANCELLATION_POLICY). */
+export const DEFAULT_POLICY_SECTIONS = [
+  { title: "Free cancellation", body: "You can cancel free of charge until 48 hours before check-in. Anything you have paid is refunded in full." },
+  { title: "Late cancellation", body: "If you cancel less than 48 hours before check-in, half of what you have paid is refunded and the rest is kept." },
+];
+
+/** The policy page as the desk shows it: what is saved, or the wording above if nothing is. */
+export function policyPage(page: Json | undefined | null): { saved: boolean; sections: { title: string; body: string }[] } {
+  const sections = ((page?.sections ?? []) as Json[]).map((x) => ({ title: String(x.title ?? ""), body: String(x.body ?? "") }));
+  return sections.length ? { saved: true, sections } : { saved: false, sections: DEFAULT_POLICY_SECTIONS };
+}
+
+/** What is sent to keep the policy page; or undefined if it is not a list of titled sections. */
+export function policyInput(said: Json): { sections: { title: string; body: string }[] } | undefined {
+  if (!Array.isArray(said.sections) || said.sections.length < 1 || said.sections.length > 20) return undefined;
+  const sections = said.sections.map((x: Json) => ({ title: typeof x?.title === "string" ? x.title.trim() : "", body: typeof x?.body === "string" ? x.body.trim() : "" }));
+  if (sections.some((x) => !x.title || !x.body || x.title.length > 150 || x.body.length > 20_000)) return undefined;
+  return { sections };
+}
+
 export function bookingRows(bookings: Json[], today = day(new Date()), propertyUnits: Json[] = []): FrontdeskBooking[] {
   const byId = new Map(propertyUnits.map((u) => [String(u.id), u]));
   const typeName = (unitId: unknown) => {
@@ -1052,6 +1183,8 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
     if (typeof said.property !== "string" || !UUID.test(said.property)) throw bad();
     return said.property;
   };
+  /** The property's active rates; a desk that may not read them prices from base rates. */
+  const ratesOf = async (req: IncomingMessage, res: ServerResponse, id: string, _units: Json[] = []): Promise<Json[]> => (await asUser(req, res, `/api/v1/property-rates/by-property/${id}/active`).catch(() => [])) ?? [];
   const bookingsOf = async (req: IncomingMessage, res: ServerResponse, id: string): Promise<Json[]> => (await asUser(req, res, `/api/v1/bookings/property/${id}`)) ?? [];
 
   return {
@@ -1365,6 +1498,76 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (typeof said.name !== "string" || !/^HOTEL_[A-Z_]{2,40}$/.test(said.name) || !levels) throw bad();
       return asUser(req, res, `/api/v1/workflows/hotel-staff/roles/${said.name}`, { levels }, "PUT");
     },
+    "GET /api/bff/frontdesk/room-type-list": async (req: IncomingMessage, res: ServerResponse) => kindRows((await asUser(req, res, `/api/v1/property-units/by-property/${await property(req, res)}`)) ?? []),
+    "POST /api/bff/frontdesk/room-type-new": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 4_096)) ?? {};
+      const id = await propertyOf(req, res, said);
+      const units: Json[] = (await asUser(req, res, `/api/v1/property-units/by-property/${id}`)) ?? [];
+      const checked = newKind(id, said, units);
+      if (!checked.ok) throw refuse(400, "BAD_REQUEST", checked.message);
+      return { id: String((await asUser(req, res, "/api/v1/property-units", checked.unit))?.id ?? "") };
+    },
+    "POST /api/bff/frontdesk/room-type-rename": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 4_096)) ?? {};
+      const name = typeof said.name === "string" ? said.name.trim().replace(/\s+/g, " ") : "";
+      if (typeof said.id !== "string" || !UUID.test(said.id) || !name || name.length > 150) throw bad();
+      const units: Json[] = (await asUser(req, res, `/api/v1/property-units/by-property/${await propertyOf(req, res, said)}`)) ?? [];
+      if (!units.some((u) => String(u.id) === said.id && u.unitType === "ROOM_TYPE")) throw refuse(404, "NOT_FOUND", "That room type doesn't exist.");
+      if (units.some((u) => u.unitType === "ROOM_TYPE" && String(u.id) !== said.id && u.active !== false && String(u.name).toLowerCase() === name.toLowerCase())) throw refuse(409, "ROOM_EXISTS", `There is already a room type called ${name}.`);
+      await asUser(req, res, `/api/v1/property-units/${said.id}`, { name }, "PUT");
+      return { ok: true };
+    },
+    /** Removes a room type that holds no rooms, with the rates kept for it. */
+    "POST /api/bff/frontdesk/room-type-delete": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 1_024)) ?? {};
+      if (typeof said.id !== "string" || !UUID.test(said.id)) throw bad();
+      const propertyOfKind = await propertyOf(req, res, said);
+      const units: Json[] = (await asUser(req, res, `/api/v1/property-units/by-property/${propertyOfKind}`)) ?? [];
+      const kind = units.find((u) => String(u.id) === said.id && u.unitType === "ROOM_TYPE");
+      if (!kind) throw refuse(404, "NOT_FOUND", "That room type doesn't exist.");
+      const held = units.filter((u) => String(u.parentUnitId) === said.id && u.active !== false).length;
+      if (held > 0) throw refuse(409, "IN_USE", `${kind.name} still has ${held} room${held === 1 ? "" : "s"}. Move or remove ${held === 1 ? "it" : "them"} first.`);
+      for (const r of (((await asUser(req, res, `/api/v1/property-rates/by-property/${propertyOfKind}`).catch(() => [])) ?? []) as Json[]).filter((x) => String(x.unitId) === said.id)) await asUser(req, res, `/api/v1/property-rates/${r.id}`, undefined, "DELETE");
+      await asUser(req, res, `/api/v1/property-units/${said.id}`, undefined, "DELETE");
+      return { ok: true };
+    },
+    "GET /api/bff/frontdesk/rates": async (req: IncomingMessage, res: ServerResponse) => {
+      const id = await property(req, res);
+      const units: Json[] = (await asUser(req, res, `/api/v1/property-units/by-property/${id}`)) ?? [];
+      // Rates made here always carry the property, so one read finds them all.
+      return rateRows((await asUser(req, res, `/api/v1/property-rates/by-property/${id}`)) ?? [], units);
+    },
+    "POST /api/bff/frontdesk/rate-save": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 4_096)) ?? {};
+      if (said.id !== undefined && (typeof said.id !== "string" || !UUID.test(said.id))) throw bad();
+      const id = await propertyOf(req, res, said);
+      const units: Json[] = (await asUser(req, res, `/api/v1/property-units/by-property/${id}`)) ?? [];
+      const checked = rateInput(id, said, units);
+      if (!checked.ok) throw refuse(400, "BAD_REQUEST", checked.message);
+      // A rate keeps the room type it was made for; to change that, make a new one.
+      const { propertyId: _p, unitId: _u, ...change } = checked.rate;
+      const saved = said.id ? await asUser(req, res, `/api/v1/property-rates/${said.id}`, change, "PUT") : await asUser(req, res, "/api/v1/property-rates", checked.rate);
+      return { id: String(saved?.id ?? said.id) };
+    },
+    "POST /api/bff/frontdesk/rate-delete": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 1_024)) ?? {};
+      if (typeof said.id !== "string" || !UUID.test(said.id)) throw bad();
+      await asUser(req, res, `/api/v1/property-rates/${said.id}`, undefined, "DELETE");
+      return { ok: true };
+    },
+    "GET /api/bff/frontdesk/cancellation-policy": async (req: IncomingMessage, res: ServerResponse) => policyPage(((await asUser(req, res, "/api/v1/admin/storefront/pages")) ?? []).find((x: Json) => x.slug === "cancellation-policy")),
+    /** The words only: what is refunded stays the rule above, whatever the page says. */
+    "POST /api/bff/frontdesk/cancellation-policy": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const input = policyInput((await body(req, 65_536)) ?? {});
+      if (!input) throw refuse(400, "BAD_REQUEST", "Give each section a title and some text.");
+      return policyPage(await asUser(req, res, "/api/v1/admin/storefront/pages/cancellation-policy", input, "PUT"));
+    },
     "GET /api/bff/frontdesk/booking-options": async (req: IncomingMessage, res: ServerResponse) => {
       const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
       const from = q.get("checkIn");
@@ -1372,7 +1575,7 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if ((from || to) && !(isoDay(from) && isoDay(to) && to > from)) throw bad();
       const id = await property(req, res);
       const [units, bookings] = await Promise.all([asUser(req, res, `/api/v1/property-units/by-property/${id}`), bookingsOf(req, res, id)]);
-      return bookingOptions(units ?? [], bookings, from && to ? { from, to } : undefined);
+      return bookingOptions(units ?? [], bookings, from && to ? { from, to } : undefined, from && to ? await ratesOf(req, res, id, units ?? []) : []);
     },
     /** Takes a booking: finds or adds the guest, then makes the booking with a stay in each room. The core API refuses a clash again if one slipped in. */
     "POST /api/bff/frontdesk/booking-new": async (req: IncomingMessage, res: ServerResponse) => {
@@ -1385,10 +1588,11 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (!chosen) throw refuse(404, "NOT_FOUND", "No property has been set up for this hotel yet.");
       const propertyId = String(chosen.id);
       const [units, bookings] = await Promise.all([asUser(req, res, `/api/v1/property-units/by-property/${propertyId}`), bookingsOf(req, res, propertyId)]);
-      const problem = bookingProblem(booking, units ?? [], bookings, propertyId);
+      const rates = await ratesOf(req, res, propertyId, units ?? []);
+      const problem = bookingProblem(booking, units ?? [], bookings, propertyId, rates);
       if (problem) throw refuse(409, "NOT_AVAILABLE", problem);
       const guest = await asUser(req, res, "/api/v1/bookings/guests", { ...booking.guest, phoneNumber: booking.guest.phone });
-      const made = await asUser(req, res, "/api/v1/bookings", bookingPayload(booking, units ?? [], propertyId, String(guest.id)));
+      const made = await asUser(req, res, "/api/v1/bookings", bookingPayload(booking, units ?? [], propertyId, String(guest.id), rates));
       // A booking the desk takes is confirmed; if the core API kept it pending, confirm it.
       if (made?.status !== "CONFIRMED") await asUser(req, res, `/api/v1/bookings/${made.id}/confirm`, {}, "POST");
       return { id: String(made.id), number: String(made.bookingNumber ?? ""), guest: `${booking.guest.firstName} ${booking.guest.lastName}`, newGuest: guest.created === true };

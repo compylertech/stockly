@@ -276,7 +276,12 @@ export const useBookingDetail = (id: string | undefined) => useList<BookingDetai
 export interface BookingOptionKind {
   id: string;
   name: string;
+  /** The rate a night; with dates, the average over them. */
   rate: number;
+  /** With dates: the whole stay's cost for a room of this type, by the rates. */
+  total?: number;
+  /** With dates: the fewest nights the first night's rate asks for. */
+  minStay?: number;
   currency: string;
   maxGuests: number;
   rooms: { id: string; name: string; free: boolean }[];
@@ -452,6 +457,56 @@ export const resendInvite = (user: string) => call<{ sent: boolean }>("POST", "s
 export const setStaffRoles = (input: { user: string; roles: string[]; property: string }) => call<StaffPerson>("POST", "staff-roles", input);
 export const setStaffActive = (input: { user: string; active: boolean; property: string }) => call<StaffPerson>("POST", "staff-active", input);
 export const saveHotelRole = (input: { name: string; levels: Record<string, Level> }) => call<HotelRoles>("POST", "hotel-role", input);
+
+export interface KindRow {
+  id: string;
+  name: string;
+  rooms: number;
+  rate: number;
+  currency: string;
+  maxGuests: number;
+}
+export interface RateRow {
+  id: string;
+  name: string;
+  kind: string;
+  kindName: string;
+  from: string;
+  to: string;
+  days: string[];
+  price: number;
+  currency: string;
+  minStay: number;
+  priority: number;
+  active: boolean;
+  nightly: boolean;
+}
+export interface PolicyPage {
+  saved: boolean;
+  sections: { title: string; body: string }[];
+}
+export const useKinds = () => useForProperty<KindRow>("room-type-list");
+export const useRates = () => useForProperty<RateRow>("rates");
+export const usePolicy = () => useList<PolicyPage>("cancellation-policy", true);
+export const addKind = (input: { property: string; name: string; rate: number; maxGuests: number }) => call<{ id: string }>("POST", "room-type-new", input);
+export const renameKind = (input: { property: string; id: string; name: string }) => call<{ ok: boolean }>("POST", "room-type-rename", input);
+export const removeKind = (input: { property: string; id: string }) => call<{ ok: boolean }>("POST", "room-type-delete", input);
+export interface RateInput {
+  property: string;
+  id?: string;
+  name: string;
+  kind: string;
+  from: string;
+  to: string;
+  days: string[];
+  price: number;
+  minStay: number;
+  priority: number;
+  active: boolean;
+}
+export const saveRate = (input: RateInput) => call<{ id: string }>("POST", "rate-save", input);
+export const removeRate = (id: string) => call<{ ok: boolean }>("POST", "rate-delete", { id });
+export const savePolicy = (sections: { title: string; body: string }[]) => call<PolicyPage>("POST", "cancellation-policy", { sections });
 
 export const useRooms = () => useForProperty<Room>("rooms");
 export const useBookings = () => useForProperty<BookingRow>("bookings");
