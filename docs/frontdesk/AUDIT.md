@@ -43,7 +43,7 @@ Each step is small enough to build, test and ship on its own. The first ones fix
 | 5 | ~~Record payments on a booking, then Payments & Invoices~~ **Done 2026-12-16** | New: `/api/v1/booking-payments` (`modules/workflows/booking`) |
 | 6 | ~~Dashboard~~ **Done 2026-12-17** | New statistics workflow in project-x, `modules/workflows/statistics` (owner, 2026-12-16): counts from rooms and bookings, reviews from `property-reviews`; tasks need a decision. `GET /api/v1/workflows/statistics/hotel/{propertyId}`; tasks are tickets of type TASK. Research below |
 | 7 | ~~Revenue Overview and Reports~~ **Done 2026-12-17** | New: `GET /api/v1/workflows/statistics/hotel/{propertyId}/report?from=&to=` (revenue, occupancy, expenses). Screens are hand-written in `apps/frontdesk/src/reports`. Not yet tried against live data (tunnel was down) |
-| 8 | Organisation and Account Settings, in four parts (see Step 8 research). **8a Account Settings done 2026-12-18** (local, not yet live-checked); 8b Hotel Information, 8c Users and Roles, 8d Room types and Rates to do | `users`, `roles`, `properties`, `property-rates` exist; new: phone and email on the property, a hotel user invite, a cancellation-policy page, rates in booking prices |
+| 8 | Organisation and Account Settings, in four parts (see Step 8 research). **8a Account Settings done 2026-12-18** (local, not yet live-checked); **8b Hotel Information done 2026-12-21** (checked live on Elysium; committed, not pushed); 8c Users and Roles, 8d Room types and Rates to do | `users`, `roles`, `properties`, `property-rates` exist; new: phone and email on the property, a hotel user invite, a cancellation-policy page, rates in booking prices |
 | 9 | Loyalty Programs | `loyalty/*` exists; **check it matches the screens' tiers and rewards** |
 | 10 | Screens not brought over | Staff and attendance have `hr/*`; housekeeping and maintenance have no dedicated module |
 
@@ -168,3 +168,11 @@ Both screens are hidden and fully sample: the forms start filled with "Sophia Wi
 ### 8a as built (2026-12-18)
 
 Account Settings (`apps/frontdesk/src/settings`) shows the signed-in person from `GET /api/v1/users/me`, saves first name, last name and phone (`PUT /api/v1/users/{id}`, sending only those), and changes the password (`/api/v1/credentials/user/{id}/change-password`). Email and role are read-only. The Notification tab and Delete Account are gone. After saving, the top bar still shows the old name until the page is reloaded.
+
+### 8b as built (2026-12-21)
+
+Organisation Settings now opens on Hotel Information (`apps/frontdesk/src/settings/OrganisationSettings.tsx`): name, description, address and contact, with a live preview. The prototype's other tabs stay hidden until 8c and 8d. project-x gained `properties.contact_phone` and `contact_email` (migration V217, on the entity and the create, update and read DTOs). Saving changes the property and its address in place, or creates the address if the hotel has none. The prototype's phone country code and "contact street address" are gone: one phone field, and the address is the hotel's.
+
+Checked live on Elysium: contact saved and read back, a malformed email refused (400), an address created, changed and deleted.
+
+**Deploy note (found while applying V217):** tenant migrations run as each tenant's own database role. In `tenant_ometsey` and `tenant_owusuwaa`, `collection_launches` had been created by `postgres`, so V215 failed there ("must be owner of table") and V216 and V217 could not follow. The owner was changed to the tenant role in both (2026-12-21, with the owner's go-ahead); V215-V217 then applied on ometsey, owusuwaa, gryd, lodge and elysium. About 22 other tables in each of those two databases are still owned by `postgres`, which will fail the same way when a future migration alters one of them. `acme` has no migration history table and fails every time (separate, older problem).
