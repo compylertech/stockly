@@ -1,15 +1,21 @@
 import { useEffect, useState } from "react";
 import { Mail, MapPin, Phone } from "lucide-react";
-import { Pending, saveHotel, useHotel, type Hotel } from "../data/frontdesk";
+import { Pending, saveHotel, useAccount, useHotel, type Hotel } from "../data/frontdesk";
+import RolesTab from "./RolesTab";
+import UsersTab from "./UsersTab";
 import { Button } from "../proto/components/ui/button";
 
 const field = "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-brand";
-const TABS = ["Hotel Information"] as const;
+const TABS = ["Hotel Information", "Users", "Roles and Permissions"] as const;
+/** Who sees the Users and Roles tabs: administrators, because they decide who gets in. */
+const ADMIN_ONLY: readonly string[] = ["Users", "Roles and Permissions"];
 
 /** The hotel's own settings. Tabs come back here as each is connected (docs/frontdesk/AUDIT.md, step 8). */
 export default function OrganisationSettings() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Hotel Information");
   const live = useHotel();
+  const account = useAccount();
+  const tabs = TABS.filter((t) => !ADMIN_ONLY.includes(t) || account.data[0]?.admin);
   return (
     <div className="min-h-full bg-white p-6">
       <div className="mb-8">
@@ -17,7 +23,7 @@ export default function OrganisationSettings() {
         <p className="text-sm text-gray-500">Manage your hotel's details.</p>
       </div>
       <div className="mb-8 flex gap-8 border-b border-gray-200">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button key={t} type="button" onClick={() => setTab(t)} className={`relative cursor-pointer pb-3 text-sm ${tab === t ? "text-brand" : "text-gray-500 hover:text-gray-700"}`}>
             {t}
             {tab === t && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand" />}
@@ -25,7 +31,9 @@ export default function OrganisationSettings() {
         ))}
       </div>
       <Pending live={live} what="the hotel's details">
-        {live.data[0] && <HotelInformation hotel={live.data[0]} saved={live.reload} />}
+        {live.data[0] && tab === "Hotel Information" && <HotelInformation hotel={live.data[0]} saved={live.reload} />}
+        {live.data[0] && tab === "Users" && tabs.includes("Users") && <UsersTab property={live.data[0].id} />}
+        {tab === "Roles and Permissions" && tabs.includes("Roles and Permissions") && <RolesTab />}
       </Pending>
     </div>
   );

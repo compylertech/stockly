@@ -548,13 +548,15 @@ export interface FrontdeskAccount {
   email: string;
   phone: string;
   role: string;
+  /** Administrators also see Users and Roles in the organisation settings. */
+  admin: boolean;
 }
 
 /** The signed-in person as the Account Settings screen shows them. */
 export function accountOf(u: Json): FrontdeskAccount {
   // Everyone also holds the base role AUTH_REGULAR_USER; it says nothing about their job, so it is not listed.
   const roles = ((u.roleIds ?? []) as Json[]).map((r) => String(r.name ?? "")).filter((name) => name && name !== "AUTH_REGULAR_USER").map((name) => roleTitle(name));
-  return { id: String(u.id ?? ""), firstName: String(u.firstName ?? ""), lastName: String(u.lastName ?? ""), email: String(u.email ?? ""), phone: String(u.phoneNumber ?? ""), role: roles.join(", ") };
+  return { id: String(u.id ?? ""), firstName: String(u.firstName ?? ""), lastName: String(u.lastName ?? ""), email: String(u.email ?? ""), phone: String(u.phoneNumber ?? ""), role: roles.join(", "), admin: ((u.roleIds ?? []) as Json[]).some((r) => r.name === "ADMIN") };
 }
 
 const given = (value: unknown, max: number): string | undefined => (typeof value === "string" && value.trim() && value.trim().length <= max ? value.trim() : undefined);
@@ -623,6 +625,39 @@ export function hotelChange(said: Json): { ok: true; property: Json; address: Js
     property: { name: f.name, description: f.description, contactPhone: f.phone, contactEmail: f.email },
     address: anyAddress ? { address1: f.address1, address2: f.address2, postalCode: f.postalCode, cityName: f.city, regionName: f.state, countryName: f.country } : undefined,
   };
+}
+
+const ROLE_NAME = /^[A-Z][A-Z0-9_]{1,80}$/;
+
+/** A list of role names as the Users tab sends them, or undefined if it isn't one. */
+export function roleNames(v: unknown): string[] | undefined {
+  if (!Array.isArray(v) || v.length > 20 || !v.every((n) => typeof n === "string" && ROLE_NAME.test(n))) return undefined;
+  return [...new Set(v as string[])];
+}
+
+/** What is asked of the core API to invite a person to the hotel's staff; or a sentence saying what is wrong. */
+export function staffInvite(said: Json): { ok: true; invite: Json } | { ok: false; message: string } {
+  const firstName = given(said.firstName, 100);
+  const lastName = given(said.lastName, 100);
+  const email = given(said.email, 255)?.toLowerCase();
+  const phone = said.phone === undefined || said.phone === "" || said.phone === null ? "" : given(said.phone, 20);
+  const roles = roleNames(said.roles);
+  if (!firstName || !lastName) return { ok: false, message: "Give a first and last name." };
+  if (!email || !EMAIL.test(email)) return { ok: false, message: "Give a valid email address." };
+  if (phone === undefined) return { ok: false, message: "A phone number is up to 20 characters." };
+  if (!roles || roles.length === 0) return { ok: false, message: "Choose at least one role." };
+  return { ok: true, invite: { firstName, lastName, email, phone, roles } };
+}
+
+/** Level names the Roles tab may send. */
+const LEVELS = new Set(["none", "view", "edit", "full"]);
+
+/** The areas and levels of a role as the Roles tab sends them, or undefined if they aren't. */
+export function roleLevels(v: unknown): Record<string, string> | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const entries = Object.entries(v as Record<string, unknown>);
+  if (entries.length > 20 || !entries.every(([k, l]) => /^[a-z]{2,20}$/.test(k) && typeof l === "string" && LEVELS.has(l))) return undefined;
+  return Object.fromEntries(entries) as Record<string, string>;
 }
 
 export const TASK_PRIORITIES: Record<string, string> = { low: "LOW", medium: "MEDIUM", high: "HIGH" };
@@ -1011,6 +1046,12 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
     if (!found) throw refuse(404, "NOT_FOUND", "No property has been set up for this hotel yet.");
     return String(found.id);
   };
+  /** The property a change is meant for: the one the screen names, or the desk's own. */
+  const propertyOf = async (req: IncomingMessage, res: ServerResponse, said: Json) => {
+    if (said.property === undefined) return property(req, res);
+    if (typeof said.property !== "string" || !UUID.test(said.property)) throw bad();
+    return said.property;
+  };
   const bookingsOf = async (req: IncomingMessage, res: ServerResponse, id: string): Promise<Json[]> => (await asUser(req, res, `/api/v1/bookings/property/${id}`)) ?? [];
 
   return {
@@ -1287,6 +1328,42 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
         else addressId = String((await asUser(req, res, "/api/v1/addresses", { ...checked.address, addressType: "WORK", primaryAddress: true }))?.id ?? "") || undefined;
       }
       return hotelOf(await asUser(req, res, `/api/v1/properties/${id}`, { ...checked.property, ...(addressId && { addressId }) }, "PUT"));
+    },
+    "GET /api/bff/frontdesk/staff": async (req: IncomingMessage, res: ServerResponse) => asUser(req, res, "/api/v1/workflows/hotel-staff"),
+    "POST /api/bff/frontdesk/staff-invite": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 4_096)) ?? {};
+      const checked = staffInvite(said);
+      if (!checked.ok) throw refuse(400, "BAD_REQUEST", checked.message);
+      return asUser(req, res, `/api/v1/workflows/hotel-staff/${await propertyOf(req, res, said)}/invite`, checked.invite);
+    },
+    "POST /api/bff/frontdesk/staff-resend": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 1_024)) ?? {};
+      if (typeof said.user !== "string" || !UUID.test(said.user)) throw bad();
+      await asUser(req, res, `/api/v1/workflows/hotel-staff/users/${said.user}/resend-invite`, {});
+      return { sent: true };
+    },
+    "POST /api/bff/frontdesk/staff-roles": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 4_096)) ?? {};
+      const roles = roleNames(said.roles);
+      if (typeof said.user !== "string" || !UUID.test(said.user) || !roles) throw bad();
+      return asUser(req, res, `/api/v1/workflows/hotel-staff/${await propertyOf(req, res, said)}/users/${said.user}/roles`, { roles }, "PUT");
+    },
+    "POST /api/bff/frontdesk/staff-active": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 1_024)) ?? {};
+      if (typeof said.user !== "string" || !UUID.test(said.user) || typeof said.active !== "boolean") throw bad();
+      return asUser(req, res, `/api/v1/workflows/hotel-staff/${await propertyOf(req, res, said)}/users/${said.user}/active`, { active: said.active }, "PUT");
+    },
+    "GET /api/bff/frontdesk/hotel-roles": async (req: IncomingMessage, res: ServerResponse) => asUser(req, res, "/api/v1/workflows/hotel-staff/roles"),
+    "POST /api/bff/frontdesk/hotel-role": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 4_096)) ?? {};
+      const levels = roleLevels(said.levels);
+      if (typeof said.name !== "string" || !/^HOTEL_[A-Z_]{2,40}$/.test(said.name) || !levels) throw bad();
+      return asUser(req, res, `/api/v1/workflows/hotel-staff/roles/${said.name}`, { levels }, "PUT");
     },
     "GET /api/bff/frontdesk/booking-options": async (req: IncomingMessage, res: ServerResponse) => {
       const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");

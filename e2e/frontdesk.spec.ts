@@ -25,7 +25,19 @@ const PAYMENT = { id: "00000000-0000-4000-8000-0000000000a1", number: "PAY-9", b
 const SUMMARY = (payments: object[]) => ({ balance: "GH₵1,300.00", owed: 1300, currency: "GHS", onlineEnabled: true, payments });
 
 const HOTEL = { id: "p1", name: "Elysium Suites & Apartments", description: "A quiet stay", address1: "5 Palm Rd", address2: "", city: "Accra", state: "Greater Accra", country: "Ghana", postalCode: "GA1", phone: "+233 30 000 0000", email: "desk@elysium.example", hasAddress: true };
-const ACCOUNT = { id: "u1", firstName: "Ama", lastName: "Mensah", email: "ama@elysium.example", phone: "0244 000 000", role: "Reception" };
+const ACCOUNT = { id: "u1", firstName: "Ama", lastName: "Mensah", email: "ama@elysium.example", phone: "0244 000 000", role: "Reception", admin: false };
+const STAFF = {
+  people: [
+    { id: "00000000-0000-4000-8000-0000000000b1", firstName: "Kofi", lastName: "Boateng", email: "kofi@elysium.example", phone: "", active: true, roles: [{ name: "HOTEL_FRONT_DESK", label: "Front Desk" }] },
+    { id: "00000000-0000-4000-8000-0000000000b2", firstName: "Esi", lastName: "Owusu", email: "esi@elysium.example", phone: "", active: false, roles: [{ name: "STOCKLY_HK", label: "Housekeeping lead" }] },
+  ],
+  assignable: [{ name: "HOTEL_FRONT_DESK", label: "Front Desk" }, { name: "HOTEL_MANAGER", label: "Hotel Manager" }, { name: "STOCKLY_HK", label: "Housekeeping lead" }],
+};
+const LEVELS = ["none", "view", "edit", "full"];
+const ROLES = {
+  areas: [{ key: "bookings", label: "Bookings", levels: LEVELS }, { key: "settings", label: "Hotel settings", levels: ["none", "edit", "full"] }],
+  roles: [{ name: "HOTEL_FRONT_DESK", label: "Front Desk", levels: { bookings: "edit", settings: "none" }, people: 1 }],
+};
 
 const REPORT = {
   from: "2027-03-01", to: "2027-03-31", year: 2027, currency: "GHS", rooms: 10,
@@ -51,7 +63,7 @@ const DASHBOARD = {
 /** The BFF stood in for: who is signed in, and what the desk reads and does. `sent` collects what the screens ask it to do. */
 const ELYSIUM = { id: "p1", name: "Elysium Suites & Apartments", code: "ELYSIUM", kind: "Hotel" };
 
-async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string; asStaff?: boolean } = {}) {
+async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string; asStaff?: boolean; admin?: boolean } = {}) {
   if (!desk.asStaff) await tab.addInitScript(() => window.localStorage.setItem("frontdesk:unfinished", "show"));
   await tab.route("**/api/bff/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/bff/", "");
@@ -100,7 +112,13 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
         desk.sent?.push({ path, body: said });
         return json(200, { ...ACCOUNT, firstName: said.firstName, lastName: said.lastName, phone: said.phone });
       }
-      return json(200, ACCOUNT);
+      return json(200, { ...ACCOUNT, admin: Boolean(desk.admin) });
+    }
+    if (path === "frontdesk/staff") return json(200, STAFF);
+    if (path === "frontdesk/hotel-roles") return json(200, ROLES);
+    if (["staff-invite", "staff-resend", "staff-roles", "staff-active", "hotel-role"].some((p) => path === "frontdesk/" + p)) {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      return json(200, path === "frontdesk/hotel-role" ? ROLES : path === "frontdesk/staff-resend" ? { sent: true } : STAFF.people[0]);
     }
     if (path === "frontdesk/account-password") {
       desk.sent?.push({ path, body: route.request().postDataJSON() });
@@ -939,4 +957,56 @@ test("Hotel Information shows the hotel, previews edits as they are typed, and s
   await tab.getByRole("button", { name: "Save Changes" }).click();
   await expect(tab.getByText("The hotel's details are saved.")).toBeVisible();
   expect(sent).toEqual([{ path: "frontdesk/hotel", body: expect.objectContaining({ property: "p1", name: "Elysium Suites", email: "reservations@elysium.example", address1: "5 Palm Rd", city: "Accra", country: "Ghana", phone: "+233 30 000 0000" }) }]);
+});
+
+test("Users and Roles tabs are only for administrators", async ({ page: tab }) => {
+  await serve(tab, ME, { asStaff: true });
+  await tab.goto("/#/frontdesk/organisation-settings");
+  await expect(tab.getByLabel("Hotel Name")).toHaveValue("Elysium Suites & Apartments");
+  await expect(tab.getByRole("button", { name: "Users", exact: true })).toHaveCount(0);
+  await expect(tab.getByRole("button", { name: "Roles and Permissions" })).toHaveCount(0);
+});
+
+test("Users lists staff, invites a person, edits roles and switches people off", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { asStaff: true, admin: true, sent });
+  await tab.goto("/#/frontdesk/organisation-settings");
+  await tab.getByRole("button", { name: "Users", exact: true }).click();
+  await expect(tab.getByText("Kofi Boateng")).toBeVisible();
+  await expect(tab.getByText("Switched off")).toBeVisible();
+  await tab.getByRole("button", { name: "Invite User" }).click();
+  const invite = tab.getByLabel("Invite a user");
+  await expect(invite.getByRole("button", { name: "Send Invitation" })).toBeDisabled();
+  await invite.getByLabel(/^First Name/).fill("Yaw");
+  await invite.getByLabel(/^Last Name/).fill("Asare");
+  await invite.getByLabel(/^Email/).fill("yaw@elysium.example");
+  await invite.getByLabel("Hotel Manager").check();
+  await invite.getByRole("button", { name: "Send Invitation" }).click();
+  await expect(tab.getByText("Invitation sent to yaw@elysium.example.")).toBeVisible();
+  await tab.getByRole("button", { name: "Edit roles of Kofi Boateng" }).click();
+  await tab.getByLabel("Hotel Manager").check();
+  await tab.getByRole("button", { name: "Save roles" }).click();
+  await expect(tab.getByText("Kofi Boateng's roles are saved.")).toBeVisible();
+  await tab.getByRole("button", { name: "Resend invite to Kofi Boateng" }).click();
+  await expect(tab.getByText("A new invitation was sent to kofi@elysium.example.")).toBeVisible();
+  await tab.getByRole("button", { name: "Switch off Kofi Boateng" }).click();
+  await expect(tab.getByText("Kofi Boateng is switched off.")).toBeVisible();
+  expect(sent.map((x) => x.path)).toEqual(["frontdesk/staff-invite", "frontdesk/staff-roles", "frontdesk/staff-resend", "frontdesk/staff-active"]);
+  expect(sent[0].body).toEqual({ firstName: "Yaw", lastName: "Asare", email: "yaw@elysium.example", phone: "", roles: ["HOTEL_MANAGER"], property: "p1" });
+  expect(sent[1].body).toEqual({ user: "00000000-0000-4000-8000-0000000000b1", roles: ["HOTEL_FRONT_DESK", "HOTEL_MANAGER"], property: "p1" });
+  expect(sent[3].body).toEqual({ user: "00000000-0000-4000-8000-0000000000b1", active: false, property: "p1" });
+});
+
+test("Roles and Permissions shows each role by area and saves changed levels", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { asStaff: true, admin: true, sent });
+  await tab.goto("/#/frontdesk/organisation-settings");
+  await tab.getByRole("button", { name: "Roles and Permissions" }).click();
+  await expect(tab.getByLabel("Front Desk: Bookings")).toHaveValue("edit");
+  await expect(tab.getByLabel("Front Desk: Hotel settings").locator("option")).toHaveText(["No access", "Edit", "Full"]);
+  await expect(tab.getByRole("button", { name: "Save Changes" })).toBeDisabled();
+  await tab.getByLabel("Front Desk: Bookings").selectOption("view");
+  await tab.getByRole("button", { name: "Save Changes" }).click();
+  await expect(tab.getByText("Front Desk is saved.")).toBeVisible();
+  expect(sent).toEqual([{ path: "frontdesk/hotel-role", body: { name: "HOTEL_FRONT_DESK", levels: { bookings: "view", settings: "none" } } }]);
 });

@@ -397,6 +397,7 @@ export interface Account {
   email: string;
   phone: string;
   role: string;
+  admin: boolean;
 }
 /** The signed-in person; `data` holds them as the only row. */
 export const useAccount = () => useList<Account>("account", true);
@@ -420,6 +421,37 @@ export interface Hotel {
 /** The hotel the desk is working in, as Hotel Information shows it; `data` holds it as the only row. */
 export const useHotel = () => useForProperty<Hotel>("hotel", true);
 export const saveHotel = (input: Omit<Hotel, "hasAddress"> & { property: string }) => call<Hotel>("POST", "hotel", input);
+
+export interface RoleRef {
+  name: string;
+  label: string;
+}
+export interface StaffPerson {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  active: boolean;
+  roles: RoleRef[];
+}
+export interface Staff {
+  people: StaffPerson[];
+  /** The roles a person can be given from the Users tab. */
+  assignable: RoleRef[];
+}
+export type Level = "none" | "view" | "edit" | "full";
+export interface HotelRoles {
+  areas: { key: string; label: string; levels: Level[] }[];
+  roles: { name: string; label: string; levels: Record<string, Level>; people: number }[];
+}
+export const useStaff = () => useList<Staff>("staff", true);
+export const useHotelRoles = () => useList<HotelRoles>("hotel-roles", true);
+export const inviteStaff = (input: { firstName: string; lastName: string; email: string; phone: string; roles: string[]; property: string }) => call<StaffPerson>("POST", "staff-invite", input);
+export const resendInvite = (user: string) => call<{ sent: boolean }>("POST", "staff-resend", { user });
+export const setStaffRoles = (input: { user: string; roles: string[]; property: string }) => call<StaffPerson>("POST", "staff-roles", input);
+export const setStaffActive = (input: { user: string; active: boolean; property: string }) => call<StaffPerson>("POST", "staff-active", input);
+export const saveHotelRole = (input: { name: string; levels: Record<string, Level> }) => call<HotelRoles>("POST", "hotel-role", input);
 
 export const useRooms = () => useForProperty<Room>("rooms");
 export const useBookings = () => useForProperty<BookingRow>("bookings");
