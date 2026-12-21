@@ -242,3 +242,25 @@ Decisions: remove the test data (it was already removed on 17 December, nothing 
 - **Cancellation policy tab** (administrators): edits the storefront page `cancellation-policy` (new slug in project-x), read through the admin pages list because Elysium has no storefront enabled (the public read is refused). Refunds still follow the fixed rule. Meals is not built.
 - Tests: BFF 122, e2e 51. Live on Elysium (throwaway "Zz" room type, room, rates and booking, all removed after): 3-7 June with a 1,500 base rate and a 2,000 Friday-Saturday rate priced 7,000 in the options and on the booking; a 1-night stay was refused for a 2-night minimum; a room type with a room was refused; the policy page saved and was reverted. A removed booking leaves its guest's email taken (soft delete).
 - The live test backend is slow over the tunnel (3 to 7 s a call), so a request making many core calls can time out locally.
+
+## Step 9 research: Loyalty Programs (2026-12-21)
+
+**The screens** (hidden: `/loyalty-programs`): a list of programs (name, tier levels, points required, rewards offered, status), a details page (overview, tier table, rewards table, member and redemption counts, earning-points text, terms, a list of member guests) and Add New Program (name and details, tier rows of name, points and perks, reward rows of name and points, an earning-points text, terms).
+
+**What project-x has** (`/api/v1/loyalty/*`): **no "program"**. It has one flat set per organisation: tiers (name, points threshold, multiplier, active), earn/redeem rules (points per currency spent, minimum spend, cap), rewards (name, type coupon/voucher/gift card/discount, points cost, value, expiry, active), accounts (a customer's balance, lifetime points and tier), a ledger of points in and out, and redemptions. Elysium has none of these yet (all six tables empty).
+
+| Prototype | project-x | Gap |
+|---|---|---|
+| Program (list, status, terms, earning text) | none | No program record: one set of tiers, rules and rewards per organisation |
+| Tier rows (name, points, perks) | tiers: name, threshold, multiplier, description | Matches; "perks" fit the description |
+| Reward rows (name, points) | rewards: name, type, points cost, value | Matches; type and value must be chosen |
+| Members, points redeemed, most popular reward | accounts, redemptions | Computable, but `customerId` points at a storefront customer, not a hotel guest |
+| Earning points text | rules (points per currency) | The text could be made from the rule |
+
+**The real gap:** nothing awards points for a hotel stay. Points are earned only through the storefront order path (`ORDER`, `MANUAL`, `REFUND`, `PROMOTION` ledger sources), and accounts hang off storefront customers; a hotel guest is a user with a booking. So the screens could be connected to the tiers, rewards and rules, but no guest would ever earn or spend a point at the desk.
+
+### Decisions needed
+
+1. **One program or many?** Show the hotel's single program (its tiers, rewards and earning rule, edited on one page) instead of a list of programs, since project-x has no program record. Or add a program record in project-x (new backend, then tiers and rewards would belong to a program).
+2. **Awarding points for stays:** award points when a booking is paid or checked out (new backend: a rule applied to the room total, with the guest's account made on first stay), and let the desk redeem a reward against a booking? Or only manage tiers, rewards and rules for now, with no points moving?
+3. **Members:** is a hotel guest's loyalty account to be linked to the guest's user, which needs `customerId` to accept a user, or is the loyalty feature left for the website's customers only?
