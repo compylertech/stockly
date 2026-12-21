@@ -666,8 +666,9 @@ test("the hotel report works out rates, changes and profit, and an empty one is 
 });
 
 test("the account shows the signed-in person, and only a name and phone can be changed about them", () => {
-  expect(accountOf({ id: "u1", firstName: "Ama", lastName: "Mensah", email: "ama@elysium.example", phoneNumber: "0244", roleIds: [{ id: "r0", name: "AUTH_REGULAR_USER" }, { id: "r1", name: "STOCKLY_REC" }, { id: "r2", name: "ADMIN" }] })).toEqual({ id: "u1", firstName: "Ama", lastName: "Mensah", email: "ama@elysium.example", phone: "0244", role: "Reception, Administrator", admin: true });
-  expect(accountOf({})).toEqual({ id: "", firstName: "", lastName: "", email: "", phone: "", role: "", admin: false });
+  expect(accountOf({ id: "u1", firstName: "Ama", lastName: "Mensah", email: "ama@elysium.example", phoneNumber: "0244", roleIds: [{ id: "r0", name: "AUTH_REGULAR_USER" }, { id: "r1", name: "STOCKLY_REC" }, { id: "r2", name: "ADMIN" }] })).toEqual({ id: "u1", firstName: "Ama", lastName: "Mensah", email: "ama@elysium.example", phone: "0244", role: "Reception, Administrator", admin: true, manager: false });
+  expect(accountOf({ roleIds: [{ name: "HOTEL_MANAGER" }] }).manager).toBe(true);
+  expect(accountOf({})).toEqual({ id: "", firstName: "", lastName: "", email: "", phone: "", role: "", admin: false, manager: false });
   expect(profileChange({ firstName: " Ama ", lastName: "Mensah", phone: "", email: "x@y.z", roleIds: ["r"] })).toEqual({ firstName: "Ama", lastName: "Mensah", phoneNumber: "" });
   expect(profileChange({ firstName: "", lastName: "Mensah" })).toBeUndefined();
   expect(profileChange({ firstName: "Ama", lastName: "Mensah", phone: "1".repeat(21) })).toBeUndefined();
@@ -910,6 +911,8 @@ test("attendance reads Working while a stretch is open, Check Out once it is clo
 
 test("no attendance is an empty list", () => {
   expect(attendanceRows(null)).toEqual({ truncated: false, rows: [] });
+  // The route hands the screen the list itself, which is what its hook reads.
+  expect(Array.isArray(attendanceRows({ rows: [] }).rows)).toBe(true);
 });
 
 // ==================== STAFF ====================

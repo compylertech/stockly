@@ -40,7 +40,7 @@ export default function Staff() {
   const pages = Math.max(1, Math.ceil(shown.length / perPage));
   const current = Math.min(page, pages);
   const rows = shown.slice((current - 1) * perPage, current * perPage);
-  const can = Boolean(account.data[0]?.admin);
+  const can = Boolean(account.data[0]?.admin || account.data[0]?.manager);
 
   return (
     <div className="flex h-full flex-col overflow-auto bg-surface-subtle">
@@ -63,7 +63,7 @@ export default function Staff() {
           </div>
           <div className="flex items-center gap-3">
             <p className="text-sm text-ink-muted">Who may sign in is set in Organisation Settings.</p>
-            {can && <Link to="/organisation-settings" className="inline-flex h-9 items-center rounded-md bg-brand px-4 text-sm text-white hover:bg-brand/90">Invite Staff</Link>}
+            {account.data[0]?.admin && <Link to="/organisation-settings" className="inline-flex h-9 items-center rounded-md bg-brand px-4 text-sm text-white hover:bg-brand/90">Invite Staff</Link>}
           </div>
         </div>
         {notice && <p role="status" className="text-sm text-brand">{notice}</p>}

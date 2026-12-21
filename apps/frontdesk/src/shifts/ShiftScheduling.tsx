@@ -22,7 +22,8 @@ export default function ShiftScheduling() {
   const from = iso(year, month, 1);
   const to = iso(year, month, days);
   const live = useShifts(from, to);
-  const admin = Boolean(useAccount().data[0]?.admin);
+  const account = useAccount().data[0];
+  const admin = Boolean(account?.admin || account?.manager);
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("all");
   const [adding, setAdding] = useState<{ user: string; day: string } | null>(null);

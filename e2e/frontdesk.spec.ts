@@ -111,7 +111,7 @@ const DASHBOARD = {
 /** The BFF stood in for: who is signed in, and what the desk reads and does. `sent` collects what the screens ask it to do. */
 const ELYSIUM = { id: "p1", name: "Elysium Suites & Apartments", code: "ELYSIUM", kind: "Hotel" };
 
-async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string; asStaff?: boolean; admin?: boolean; refuseKindDelete?: boolean; noProgram?: boolean; refuseLoyalty?: string; guestLoyalty?: object; noAttendance?: boolean } = {}) {
+async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string; asStaff?: boolean; admin?: boolean; manager?: boolean; refuseKindDelete?: boolean; noProgram?: boolean; refuseLoyalty?: string; guestLoyalty?: object; noAttendance?: boolean } = {}) {
   if (!desk.asStaff) await tab.addInitScript(() => window.localStorage.setItem("frontdesk:unfinished", "show"));
   let spent = false;
   await tab.route("**/api/bff/**", (route) => {
@@ -161,7 +161,7 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
         desk.sent?.push({ path, body: said });
         return json(200, { ...ACCOUNT, firstName: said.firstName, lastName: said.lastName, phone: said.phone });
       }
-      return json(200, { ...ACCOUNT, admin: Boolean(desk.admin) });
+      return json(200, { ...ACCOUNT, admin: Boolean(desk.admin), manager: Boolean(desk.manager) });
     }
     if (path === "frontdesk/loyalty") {
       if (route.request().method() === "POST") {
@@ -1547,4 +1547,13 @@ test("someone who is not an administrator sees the roster but cannot change it; 
   await admin.getByRole("button", { name: `Morning shift of Kofi Boateng on ${dayThisMonth(3)}` }).click();
   await admin.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await expect(admin.getByRole("dialog").getByRole("alert")).toContainText("already have that shift");
+});
+
+test("a hotel manager is offered the roster's and the staff list's changes, but not the invite", async ({ page: tab }) => {
+  await serve(tab, ME, { manager: true });
+  await tab.goto("/#/frontdesk/shift-scheduling");
+  await expect(tab.getByRole("button", { name: "Add Shift" })).toBeVisible();
+  await tab.goto("/#/frontdesk/staff");
+  await expect(tab.getByRole("link", { name: "Invite Staff" })).toHaveCount(0);
+  await expect(tab.getByRole("button", { name: /^Edit / }).first()).toBeVisible();
 });

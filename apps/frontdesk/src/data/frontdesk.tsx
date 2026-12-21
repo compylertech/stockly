@@ -404,6 +404,7 @@ export interface Account {
   phone: string;
   role: string;
   admin: boolean;
+  manager?: boolean;
 }
 /** The signed-in person; `data` holds them as the only row. */
 export const useAccount = () => useList<Account>("account", true);

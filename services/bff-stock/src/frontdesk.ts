@@ -564,13 +564,15 @@ export interface FrontdeskAccount {
   role: string;
   /** Administrators also see Users and Roles in the organisation settings. */
   admin: boolean;
+  /** Holds the Hotel Manager role: the desk offers them the screens' changes (the server still decides what they may do). */
+  manager: boolean;
 }
 
 /** The signed-in person as the Account Settings screen shows them. */
 export function accountOf(u: Json): FrontdeskAccount {
   // Everyone also holds the base role AUTH_REGULAR_USER; it says nothing about their job, so it is not listed.
   const roles = ((u.roleIds ?? []) as Json[]).map((r) => String(r.name ?? "")).filter((name) => name && name !== "AUTH_REGULAR_USER").map((name) => roleTitle(name));
-  return { id: String(u.id ?? ""), firstName: String(u.firstName ?? ""), lastName: String(u.lastName ?? ""), email: String(u.email ?? ""), phone: String(u.phoneNumber ?? ""), role: roles.join(", "), admin: ((u.roleIds ?? []) as Json[]).some((r) => r.name === "ADMIN") };
+  return { id: String(u.id ?? ""), firstName: String(u.firstName ?? ""), lastName: String(u.lastName ?? ""), email: String(u.email ?? ""), phone: String(u.phoneNumber ?? ""), role: roles.join(", "), admin: ((u.roleIds ?? []) as Json[]).some((r) => r.name === "ADMIN"), manager: ((u.roleIds ?? []) as Json[]).some((r) => r.name === "HOTEL_MANAGER") };
 }
 
 const given = (value: unknown, max: number): string | undefined => (typeof value === "string" && value.trim() && value.trim().length <= max ? value.trim() : undefined);
@@ -2195,7 +2197,8 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       const to = q.get("to");
       if (!isoDay(from) || !isoDay(to) || to < from) throw bad();
       if ((Date.parse(to) - Date.parse(from)) / 86_400_000 > 92) throw refuse(400, "BAD_REQUEST", "Choose at most 92 days at a time.");
-      return attendanceRows(await asUser(req, res, `/api/v1/workflows/hotel-attendance?from=${from}&to=${to}`));
+      // The screen reads a list; whether the core API cut it short is not shown yet.
+      return attendanceRows(await asUser(req, res, `/api/v1/workflows/hotel-attendance?from=${from}&to=${to}`)).rows;
     },
     /** Clocks someone in or out: the signed-in person unless a user is named. */
     "POST /api/bff/frontdesk/attendance-clock": async (req: IncomingMessage, res: ServerResponse) => {
