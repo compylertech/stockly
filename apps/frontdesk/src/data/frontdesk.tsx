@@ -582,6 +582,33 @@ export interface AttendanceRow {
 export const useAttendance = (from: string, to: string) => useList<AttendanceRow>(from && to && from <= to ? `attendance?from=${from}&to=${to}` : null);
 export const clockStaff = (action: "in" | "out", user?: string) => call<{ ok: true }>("POST", "attendance-clock", { action, ...(user && { user }) });
 
+export interface StaffPerson {
+  userId: string;
+  profileId: string;
+  staffId: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  signIn: boolean;
+  departmentId: string;
+  department: string;
+  jobTitle: string;
+  type: string;
+  typeName: string;
+  status: string;
+  statusName: string;
+  hireDate: string;
+  hired: string;
+}
+export interface StaffDirectory {
+  departments: { id: string; name: string }[];
+  people: StaffPerson[];
+}
+/** `data` holds the directory as the only row. */
+export const useStaffDirectory = () => useList<StaffDirectory>("staff-directory", true);
+export const saveStaffProfile = (input: { user: string; profile?: string; department?: string; jobTitle?: string; type?: string; status?: string; hireDate?: string }) => call<{ ok: true }>("POST", "staff-profile", input);
+
 export const useRooms = () => useForProperty<Room>("rooms");
 export const useBookings = () => useForProperty<BookingRow>("bookings");
 

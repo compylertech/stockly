@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows } from "../src/frontdesk.ts";
+import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput } from "../src/frontdesk.ts";
 import { stayPrice } from "../src/pricing.ts";
 import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
@@ -910,4 +910,40 @@ test("attendance reads Working while a stretch is open, Check Out once it is clo
 
 test("no attendance is an empty list", () => {
   expect(attendanceRows(null)).toEqual({ truncated: false, rows: [] });
+});
+
+// ==================== STAFF ====================
+
+test("staff are listed with their HR details, and someone with none is said to have none", () => {
+  const { departments, people } = staffDirectory({
+    departments: [{ id: "d1", name: "Housekeeping" }],
+    people: [
+      { userId: "11111111-1111-4111-8111-111111111111", profileId: "p1", number: "003", name: "Ama Mensah", email: "a@x.com", phone: "024", role: "General Manager", active: true, departmentId: "d1", department: "Housekeeping", jobTitle: "Head", type: "FULL_TIME", status: "ON_LEAVE", hireDate: "2026-01-05" },
+      { userId: "22222222-2222-4222-8222-222222222222", profileId: null, number: null, name: "Kofi Boateng", email: "k@x.com", phone: null, role: "", active: false, departmentId: null, department: null, jobTitle: null, type: null, status: null, hireDate: null },
+    ],
+  });
+  expect(departments).toEqual([{ id: "d1", name: "Housekeeping" }]);
+  expect(people[0]).toMatchObject({ profileId: "p1", staffId: "003", department: "Housekeeping", jobTitle: "Head", typeName: "Full time", status: "ON_LEAVE", statusName: "On leave", hired: "Jan 5, 2026", signIn: true });
+  expect(people[1]).toMatchObject({ profileId: "", staffId: "22222222", statusName: "No HR details yet", hired: "-", signIn: false, department: "", jobTitle: "" });
+});
+
+test("HR details typed at the desk become what the core API keeps; empty fields are left alone", () => {
+  const departments = [{ id: "11111111-1111-4111-8111-111111111111" }];
+  const ok = staffProfileInput({ user: "x", department: "11111111-1111-4111-8111-111111111111", jobTitle: " Head cleaner ", type: "PART_TIME", status: "ON_LEAVE", hireDate: "2026-01-05" }, departments, "2026-12-21");
+  expect(ok).toEqual({ ok: true, change: { departmentId: "11111111-1111-4111-8111-111111111111", jobTitle: "Head cleaner", employmentType: "PART_TIME", employmentStatus: "ON_LEAVE", hireDate: "2026-01-05" } });
+  expect(staffProfileInput({ user: "x", jobTitle: "" }, departments, "2026-12-21")).toEqual({ ok: true, change: {} });
+  expect(staffProfileInput({ user: "x", status: "TERMINATED" }, departments, "2026-12-21")).toEqual({ ok: true, change: { employmentStatus: "TERMINATED", terminationDate: "2026-12-21" } });
+});
+
+test("HR details that make no sense are refused in words", () => {
+  const message = (said: object) => {
+    const checked = staffProfileInput({ user: "x", ...said }, [{ id: "11111111-1111-4111-8111-111111111111" }], "2026-12-21");
+    return checked.ok ? "ok" : checked.message;
+  };
+  expect(message({ department: "22222222-2222-4222-8222-222222222222" })).toMatch(/department/);
+  expect(message({ type: "SLAVE" })).toMatch(/kind of work/);
+  expect(message({ status: "FIRED" })).toMatch(/status/);
+  expect(message({ hireDate: "2027-01-01" })).toMatch(/no later than today/);
+  expect(message({ hireDate: "yesterday" })).toMatch(/no later than today/);
+  expect(message({ jobTitle: "x".repeat(151) })).toMatch(/150/);
 });

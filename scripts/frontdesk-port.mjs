@@ -12,7 +12,7 @@ const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "apps/frontdesk/
 /** The screens brought over, and the page chrome around them. Everything they import comes with them. */
 const ENTRY = [
   "AppLayout.tsx",
-  ...["Dashboard", "FrontDesk", "Bookings", "Guests", "RoomStatus", "RoomAssignments", "AddNewBooking", "BookingDetails", "GuestDetails", "RoomDetails", "AddNewRoom", "LoyaltyPrograms", "LoyaltyProgramDetails", "AddNewProgram", "Attendance", "PaymentsInvoices", "RevenueOverview", "Reports", "AccountSettings", "OrganisationSettings"].map((p) => `pages/${p}.tsx`),
+  ...["Dashboard", "FrontDesk", "Bookings", "Guests", "RoomStatus", "RoomAssignments", "AddNewBooking", "BookingDetails", "GuestDetails", "RoomDetails", "AddNewRoom", "LoyaltyPrograms", "LoyaltyProgramDetails", "AddNewProgram", "Attendance", "Staff", "PaymentsInvoices", "RevenueOverview", "Reports", "AccountSettings", "OrganisationSettings"].map((p) => `pages/${p}.tsx`),
 ];
 
 const EXT = ["", ".tsx", ".ts", "/index.tsx", "/index.ts"];
@@ -63,7 +63,7 @@ for (const a of assets) {
 }
 // What the suite changes about the prototype's chrome: the signed-in person instead of one made-up one, the app switcher, sign-out,
 // and a sidebar that lists only the screens brought over.
-const PORTED = ["/", "/front-desk", "/bookings", "/guests", "/loyalty-programs", "/room-status", "/room-assignments", "/attendance", "/revenue-overview", "/payments-invoices", "/reports"];
+const PORTED = ["/", "/front-desk", "/bookings", "/guests", "/loyalty-programs", "/room-status", "/room-assignments", "/staff", "/attendance", "/revenue-overview", "/payments-invoices", "/reports"];
 const edit = (rel, fn) => {
   const to = join(OUT, rel);
   const before = readFileSync(to, "utf8").replace(/^\/\/ @ts-nocheck\n/, "");
@@ -2362,6 +2362,13 @@ edit("AppLayout.tsx", (t) => {
 edit("pages/Attendance.tsx", (t) => {
   if (!t.includes("export default function Attendance()")) throw new Error("Attendance was not found");
   return `export { default } from "../../staff/Attendance";\n`;
+});
+
+// Staff lists the people with what HR holds on them (project-x workflows/hospitality/directory), a screen written by hand in src/staff. Adding a person
+// and who may sign in are the Users tab's work (Organisation Settings), which the screen points to, and the prototype's attendance tab is the Attendance screen.
+edit("pages/Staff.tsx", (t) => {
+  if (!t.includes("export default function Staff()")) throw new Error("Staff was not found");
+  return `export { default } from "../../staff/Staff";\n`;
 });
 
 // Account Settings is the signed-in person's own details and password (src/settings), not the prototype's sample "Sophia Williams". The prototype's

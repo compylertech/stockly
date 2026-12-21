@@ -1336,6 +1336,84 @@ export function attendanceRows(page: Json | null | undefined, today = day(new Da
   return { truncated: page?.truncated === true, rows };
 }
 
+// ==================== STAFF ====================
+
+const EMPLOYMENT_TYPES = ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERN", "TEMPORARY"];
+const EMPLOYMENT_STATUSES = ["ACTIVE", "ON_LEAVE", "SUSPENDED", "TERMINATED"];
+
+export interface StaffPerson {
+  userId: string;
+  /** The HR profile's id; empty for someone HR has no details on yet. */
+  profileId: string;
+  staffId: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  /** Whether they may sign in (the Users tab switches this). */
+  signIn: boolean;
+  departmentId: string;
+  department: string;
+  jobTitle: string;
+  type: string;
+  typeName: string;
+  status: string;
+  statusName: string;
+  hireDate: string;
+  hired: string;
+}
+
+/** Staff as the desk lists them, with the departments they can be put in. */
+export function staffDirectory(core: Json | null | undefined): { departments: { id: string; name: string }[]; people: StaffPerson[] } {
+  return {
+    departments: ((core?.departments ?? []) as Json[]).map((d) => ({ id: String(d.id), name: String(d.name ?? "") })),
+    people: ((core?.people ?? []) as Json[]).map((p): StaffPerson => ({
+      userId: String(p.userId),
+      profileId: p.profileId ? String(p.profileId) : "",
+      staffId: p.number ? String(p.number) : String(p.userId).slice(0, 8),
+      name: String(p.name ?? ""),
+      email: String(p.email ?? ""),
+      phone: String(p.phone ?? ""),
+      role: String(p.role ?? ""),
+      signIn: p.active !== false,
+      departmentId: p.departmentId ? String(p.departmentId) : "",
+      department: String(p.department ?? ""),
+      jobTitle: String(p.jobTitle ?? ""),
+      type: String(p.type ?? ""),
+      typeName: p.type ? words(String(p.type)) : "",
+      status: String(p.status ?? ""),
+      statusName: p.status ? words(String(p.status)) : "No HR details yet",
+      hireDate: String(p.hireDate ?? ""),
+      hired: p.hireDate ? long(String(p.hireDate)) : "-",
+    })),
+  };
+}
+
+/** What the core API is asked to keep of a person's HR details; or a sentence saying what is wrong. Empty fields are left as they are. */
+export function staffProfileInput(said: Json, departments: Json[], today = day(new Date())): { ok: true; change: Json } | { ok: false; message: string } {
+  const jobTitle = typeof said.jobTitle === "string" ? said.jobTitle.trim() : "";
+  if (jobTitle.length > 150) return { ok: false, message: "The job title is up to 150 characters." };
+  const department = typeof said.department === "string" && said.department !== "" ? said.department : undefined;
+  if (department !== undefined && (!UUID.test(department) || !departments.some((d) => String(d.id) === department))) return { ok: false, message: "That department doesn't exist." };
+  const type = typeof said.type === "string" && said.type !== "" ? said.type : undefined;
+  if (type !== undefined && !EMPLOYMENT_TYPES.includes(type)) return { ok: false, message: "That kind of work isn't offered." };
+  const status = typeof said.status === "string" && said.status !== "" ? said.status : undefined;
+  if (status !== undefined && !EMPLOYMENT_STATUSES.includes(status)) return { ok: false, message: "That status isn't offered." };
+  const hireDate = typeof said.hireDate === "string" && said.hireDate !== "" ? said.hireDate : undefined;
+  if (hireDate !== undefined && (!isoDay(hireDate) || hireDate > today)) return { ok: false, message: "Choose the day they started, no later than today." };
+  return {
+    ok: true,
+    change: {
+      ...(department && { departmentId: department }),
+      ...(jobTitle && { jobTitle }),
+      ...(type && { employmentType: type }),
+      ...(status && { employmentStatus: status }),
+      ...(status === "TERMINATED" && { terminationDate: today }),
+      ...(hireDate && { hireDate }),
+    },
+  };
+}
+
 export function bookingRows(bookings: Json[], today = day(new Date()), propertyUnits: Json[] = []): FrontdeskBooking[] {
   const byId = new Map(propertyUnits.map((u) => [String(u.id), u]));
   const typeName = (unitId: unknown) => {
@@ -1810,6 +1888,23 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       const said = (await body(req, 1_024)) ?? {};
       if (typeof said.id !== "string" || !UUID.test(said.id) || typeof said.reward !== "string" || !UUID.test(said.reward)) throw bad();
       return bookingLoyalty(await asUser(req, res, `/api/v1/workflows/hotel-loyalty/bookings/${said.id}/redeem`, { rewardId: said.reward }, "POST"));
+    },
+    "GET /api/bff/frontdesk/staff-directory": async (req: IncomingMessage, res: ServerResponse) => staffDirectory(await asUser(req, res, "/api/v1/workflows/hotel-directory")),
+    /** A person's HR details: made the first time, changed after. Who may is the core API's to say. */
+    "POST /api/bff/frontdesk/staff-profile": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 2_048)) ?? {};
+      if (typeof said.user !== "string" || !UUID.test(said.user)) throw bad();
+      if (said.profile !== undefined && said.profile !== "" && (typeof said.profile !== "string" || !UUID.test(said.profile))) throw bad();
+      const directory = await asUser(req, res, "/api/v1/workflows/hotel-directory");
+      const person = ((directory?.people ?? []) as Json[]).find((p) => String(p.userId) === said.user);
+      if (!person) throw refuse(404, "NOT_FOUND", "That person isn't on the staff list.");
+      const checked = staffProfileInput(said, directory?.departments ?? []);
+      if (!checked.ok) throw refuse(400, "BAD_REQUEST", checked.message);
+      // The profile the core API holds is the one that counts, whatever the page said.
+      if (person.profileId) await asUser(req, res, `/api/v1/hr/employment-profiles/${person.profileId}`, checked.change, "PUT");
+      else await asUser(req, res, "/api/v1/hr/employment-profiles", { userId: said.user, employmentStatus: "ACTIVE", ...checked.change });
+      return { ok: true };
     },
     "GET /api/bff/frontdesk/attendance": async (req: IncomingMessage, res: ServerResponse) => {
       const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");

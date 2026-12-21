@@ -63,6 +63,14 @@ const ATTENDANCE = [
   { id: "a3", userId: "u8", staffId: "802", name: "Kofi Boateng", email: "kofi@elysium.example", role: "Housekeeping", day: "2027-03-01", date: "Mar 1, 2027", checkIn: "--", checkOut: "--", stayTime: "--", status: "On leave", source: "", notes: "" },
 ];
 
+const DIRECTORY = {
+  departments: [{ id: "00000000-0000-4000-8000-0000000000d1", name: "Housekeeping" }, { id: "00000000-0000-4000-8000-0000000000d2", name: "Reception" }],
+  people: [
+    { userId: "00000000-0000-4000-8000-0000000000a1", profileId: "00000000-0000-4000-8000-0000000000b1", staffId: "003", name: "Ama Mensah", email: "ama@elysium.example", phone: "", role: "General Manager", signIn: true, departmentId: "00000000-0000-4000-8000-0000000000d2", department: "Reception", jobTitle: "Duty manager", type: "FULL_TIME", typeName: "Full time", status: "ACTIVE", statusName: "Active", hireDate: "2026-01-05", hired: "Jan 5, 2026" },
+    { userId: "00000000-0000-4000-8000-0000000000a2", profileId: "", staffId: "00000000", name: "Kofi Boateng", email: "kofi@elysium.example", phone: "", role: "Front Desk", signIn: false, departmentId: "", department: "", jobTitle: "", type: "", typeName: "", status: "", statusName: "No HR details yet", hireDate: "", hired: "-" },
+  ],
+};
+
 const REPORT = {
   from: "2027-03-01", to: "2027-03-31", year: 2027, currency: "GHS", rooms: 10,
   revenue: { total: "GH₵3,000.00", value: 3000, change: 50, months: [0, 0, 3000, 0, 0, 0, 0, 0, 0, 0, 0, 0], monthsLastYear: [0, 0, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0], channels: [{ name: "Booking.com", value: 2000 }, { name: "Direct", value: 1000 }], roomTypes: [{ name: "Studio Suites", value: 3000 }], adr: "GH₵19.35", revpar: "GH₵9.68" },
@@ -164,6 +172,12 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
     if (path === "frontdesk/attendance-clock") {
       desk.sent?.push({ path, body: route.request().postDataJSON() });
       if (desk.refuseLoyalty) return json(409, { code: "ALREADY_CLOCKED_IN", message: desk.refuseLoyalty });
+      return json(200, { ok: true });
+    }
+    if (path === "frontdesk/staff-directory") return json(200, DIRECTORY);
+    if (path === "frontdesk/staff-profile") {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      if (desk.refuseLoyalty) return json(400, { code: "BAD_REQUEST", message: desk.refuseLoyalty });
       return json(200, { ok: true });
     }
     if (path === "frontdesk/room-type-list") return json(200, KINDS);
@@ -402,6 +416,7 @@ test("loyalty programs, revenue, payments and reports open from the sidebar", as
   await tab.goto("/#/frontdesk");
   for (const [name, url] of [
     ["Loyalty Programs", /#\/frontdesk\/loyalty-programs$/],
+    ["Staff", /#\/frontdesk\/staff$/],
     ["Attendance", /#\/frontdesk\/attendance$/],
     ["Revenue Overview", /#\/frontdesk\/revenue-overview$/],
     ["Payments & Invoices", /#\/frontdesk\/payments-invoices$/],
@@ -887,7 +902,7 @@ test("staff are offered the screens that read real data, settings included only 
   await serve(tab, ME, { asStaff: true });
   await tab.goto("/#/frontdesk");
   const menu = tab.locator("aside nav a");
-  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Loyalty Programs", "Room Status and Availability", "Room Assignments", "Attendance", "Revenue Overview", "Payments & Invoices", "Reports"]);
+  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Loyalty Programs", "Room Status and Availability", "Room Assignments", "Staff", "Attendance", "Revenue Overview", "Payments & Invoices", "Reports"]);
   await tab.goto("/#/frontdesk/room-status");
   await expect(tab.getByRole("heading", { name: "Room Status and Availability" }).first()).toBeVisible();
   await expect(tab.getByRole("button", { name: "Add New Room" })).toBeVisible();
@@ -1281,4 +1296,59 @@ test("a refused clock-in and a person without access to attendance are told so",
   await serve(none, ME, { noAttendance: true });
   await none.goto("/#/frontdesk/attendance");
   await expect(none.getByRole("alert")).toContainText("don't have access");
+});
+
+test("staff are listed with their HR details and filtered; an administrator edits them, and someone with none gets a profile", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { admin: true, sent });
+  await tab.goto("/#/frontdesk/staff");
+  const body = tab.locator("tbody tr");
+  await expect(body).toHaveCount(2);
+  await expect(body.first()).toContainText("Duty manager");
+  await expect(body.nth(1)).toContainText("Switched off");
+  await expect(body.nth(1)).toContainText("No HR details yet");
+  await tab.getByLabel("Department").selectOption({ label: "Reception" });
+  await expect(body).toHaveCount(1);
+  await tab.getByLabel("Department").selectOption("all");
+  await tab.getByLabel("Status").selectOption("none");
+  await expect(body).toHaveCount(1);
+  await expect(body).toContainText("Kofi Boateng");
+  await tab.getByLabel("Status").selectOption("all");
+  await tab.getByLabel("Search staff").fill("duty");
+  await expect(body).toHaveCount(1);
+  await tab.getByLabel("Search staff").fill("");
+  await tab.getByRole("button", { name: "Edit Ama Mensah" }).click();
+  const dialog = tab.getByRole("dialog");
+  await expect(dialog.getByLabel("Job title")).toHaveValue("Duty manager");
+  await dialog.getByLabel("Job title").fill("Night manager");
+  await dialog.getByLabel("Status").selectOption("ON_LEAVE");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(tab.getByText("Ama Mensah's details are saved.")).toBeVisible();
+  await tab.getByRole("button", { name: "Edit Kofi Boateng" }).click();
+  await dialog.getByLabel("Department").selectOption({ label: "Housekeeping" });
+  await dialog.getByLabel("Hire date").fill("2026-02-01");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(tab.getByText("Kofi Boateng's details are saved.")).toBeVisible();
+  expect(sent).toEqual([
+    { path: "frontdesk/staff-profile", body: { user: "00000000-0000-4000-8000-0000000000a1", profile: "00000000-0000-4000-8000-0000000000b1", department: "00000000-0000-4000-8000-0000000000d2", jobTitle: "Night manager", type: "FULL_TIME", status: "ON_LEAVE", hireDate: "2026-01-05" } },
+    { path: "frontdesk/staff-profile", body: { user: "00000000-0000-4000-8000-0000000000a2", department: "00000000-0000-4000-8000-0000000000d1", jobTitle: "", type: "", status: "ACTIVE", hireDate: "2026-02-01" } },
+  ]);
+  expect((await new AxeBuilder({ page: tab }).include("main").analyze()).violations).toEqual([]);
+});
+
+test("someone who is not an administrator cannot edit staff, an administrator can invite from the settings, and a refused change is shown", async ({ page: tab }) => {
+  await serve(tab);
+  await tab.goto("/#/frontdesk/staff");
+  await expect(tab.locator("tbody tr")).toHaveCount(2);
+  await expect(tab.getByRole("button", { name: /^Edit / })).toHaveCount(0);
+  await expect(tab.getByRole("link", { name: "Invite Staff" })).toHaveCount(0);
+  const admin = await tab.context().newPage();
+  await serve(admin, ME, { admin: true, refuseLoyalty: "Choose the day they started, no later than today." });
+  await admin.goto("/#/frontdesk/staff");
+  await admin.getByRole("link", { name: "Invite Staff" }).click();
+  await expect(admin).toHaveURL(/#\/frontdesk\/organisation-settings$/);
+  await admin.goto("/#/frontdesk/staff");
+  await admin.getByRole("button", { name: "Edit Ama Mensah" }).click();
+  await admin.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(admin.getByRole("alert")).toHaveText("Choose the day they started, no later than today.");
 });

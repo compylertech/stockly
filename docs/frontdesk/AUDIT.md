@@ -312,3 +312,11 @@ The prototype has nine more screens. Five belong to the front desk's own work; f
 - **Checked live** on Elysium (read; then one clock-in and clock-out of the test admin, removed afterwards): the 4 real records read correctly. Two of them (7 days and 13 days old, from the POS kiosk) were never clocked out; they read **Not closed** with no stay time, not "Working".
 - **Who sees it:** the sidebar shows Attendance to everyone, but only people holding `HR_ATTENDANCE_READ` (administrators today) get the data; others see "no access". The hotel roles have no HR area yet; adding a "Staff and attendance" area to them is the way to give the Hotel Manager access.
 - Also: the page-number buttons and rows-per-page picker (shared by every list) are now named for screen readers.
+
+### 10b Staff built (2026-12-21)
+
+- **project-x** `GET /api/v1/workflows/hotel-directory` (needs `HR_EMPLOYMENT_READ`): the departments and every person who holds a role other than the plain guest role or has an HR profile, with job title, department, kind of work, status and hire date.
+- **BFF** `frontdesk/staff-directory` (read) and `frontdesk/staff-profile` (save): checks the department exists, job title length, kind of work, status, and a hire date that is a real day not in the future. Setting "Terminated" records today as the end date. A person with no HR profile yet gets one created.
+- **Screen** (`apps/frontdesk/src/staff/Staff.tsx`): search, department and status filters (including "No HR details yet"), paging; administrators get an edit pencil and an "Invite Staff" link to Organisation Settings, the one place people are added.
+- **Not checked live** against Elysium (tests and mocks only).
+- **Known limits:** a department, job title or hire date that is set cannot be cleared (the core HR update ignores empty values). The Hotel Manager role has no HR area, so only administrators see this data.
