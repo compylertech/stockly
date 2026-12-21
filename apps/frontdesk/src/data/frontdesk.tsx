@@ -692,3 +692,15 @@ export const createMaintenance = (input: { property?: string; title: string; des
 export const moveMaintenance = (id: string, action: MaintenanceRow["actions"][number], assignee?: string) => call<{ ok: true }>("POST", "maintenance-change", { id, action, ...(assignee && { assignee }) });
 /** The people a job can be given to; only an administrator can read them, anyone else gives work to nobody in particular. */
 export const useAssignees = (enabled: boolean) => useList<Staff>(enabled ? "staff" : null, true);
+
+export interface ShiftRoster {
+  from: string;
+  to: string;
+  people: { id: string; name: string; role: string }[];
+  shifts: { id: string; userId: string; date: string; kind: ShiftKind; start: string; end: string; notes: string }[];
+}
+export type ShiftKind = "Morning" | "Afternoon" | "Evening";
+export const useShifts = (from: string, to: string) => useList<ShiftRoster>(`shifts?from=${from}&to=${to}`, true);
+export const addShifts = (input: { user: string; from: string; to: string; kind: ShiftKind; start?: string; end?: string; notes?: string }) => call<{ added: number; skipped: number }>("POST", "shift-add", input);
+export const changeShift = (input: { id: string; kind: ShiftKind; start?: string; end?: string; notes?: string }) => call<{ ok: true }>("POST", "shift-change", input);
+export const removeShift = (id: string) => call<{ ok: true }>("POST", "shift-remove", { id });

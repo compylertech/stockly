@@ -12,7 +12,7 @@ const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "apps/frontdesk/
 /** The screens brought over, and the page chrome around them. Everything they import comes with them. */
 const ENTRY = [
   "AppLayout.tsx",
-  ...["Dashboard", "FrontDesk", "Bookings", "Guests", "RoomStatus", "RoomAssignments", "AddNewBooking", "BookingDetails", "GuestDetails", "RoomDetails", "AddNewRoom", "LoyaltyPrograms", "LoyaltyProgramDetails", "AddNewProgram", "Attendance", "Staff", "Housekeeping", "TasksMaintenance", "PaymentsInvoices", "RevenueOverview", "Reports", "AccountSettings", "OrganisationSettings"].map((p) => `pages/${p}.tsx`),
+  ...["Dashboard", "FrontDesk", "Bookings", "Guests", "RoomStatus", "RoomAssignments", "AddNewBooking", "BookingDetails", "GuestDetails", "RoomDetails", "AddNewRoom", "LoyaltyPrograms", "LoyaltyProgramDetails", "AddNewProgram", "Attendance", "Staff", "Housekeeping", "TasksMaintenance", "ShiftScheduling", "PaymentsInvoices", "RevenueOverview", "Reports", "AccountSettings", "OrganisationSettings"].map((p) => `pages/${p}.tsx`),
 ];
 
 const EXT = ["", ".tsx", ".ts", "/index.tsx", "/index.ts"];
@@ -63,7 +63,7 @@ for (const a of assets) {
 }
 // What the suite changes about the prototype's chrome: the signed-in person instead of one made-up one, the app switcher, sign-out,
 // and a sidebar that lists only the screens brought over.
-const PORTED = ["/", "/front-desk", "/bookings", "/guests", "/loyalty-programs", "/room-status", "/room-assignments", "/staff", "/attendance", "/housekeeping", "/tasks-maintenance", "/revenue-overview", "/payments-invoices", "/reports"];
+const PORTED = ["/", "/front-desk", "/bookings", "/guests", "/loyalty-programs", "/room-status", "/room-assignments", "/staff", "/attendance", "/housekeeping", "/tasks-maintenance", "/shift-scheduling", "/revenue-overview", "/payments-invoices", "/reports"];
 const edit = (rel, fn) => {
   const to = join(OUT, rel);
   const before = readFileSync(to, "utf8").replace(/^\/\/ @ts-nocheck\n/, "");
@@ -2383,6 +2383,13 @@ edit("pages/Housekeeping.tsx", (t) => {
 edit("pages/TasksMaintenance.tsx", (t) => {
   if (!t.includes("export default function TasksMaintenance()")) throw new Error("TasksMaintenance was not found");
   return `export { default } from "../../tasks/TasksMaintenance";\n`;
+});
+
+// Shift Scheduling is the month's roster (project-x workflows/hospitality/shifts, the hotel_shifts table), a screen written by hand in src/shifts. The
+// prototype's Add Shift button lives in the layout's header, which is not drawn for this page, so the screen has its own.
+edit("pages/ShiftScheduling.tsx", (t) => {
+  if (!t.includes("export default function ShiftScheduling()")) throw new Error("ShiftScheduling was not found");
+  return `export { default } from "../../shifts/ShiftScheduling";\n`;
 });
 
 // Account Settings is the signed-in person's own details and password (src/settings), not the prototype's sample "Sophia Williams". The prototype's

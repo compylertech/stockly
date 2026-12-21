@@ -22,6 +22,7 @@ import AddNewProgram from "./proto/pages/AddNewProgram";
 import Attendance from "./proto/pages/Attendance";
 import Housekeeping from "./proto/pages/Housekeeping";
 import TasksMaintenance from "./proto/pages/TasksMaintenance";
+import ShiftScheduling from "./proto/pages/ShiftScheduling";
 import Staff from "./proto/pages/Staff";
 import LoyaltyProgramDetails from "./proto/pages/LoyaltyProgramDetails";
 import LoyaltyPrograms from "./proto/pages/LoyaltyPrograms";
@@ -109,6 +110,7 @@ export default function FrontdeskApp({ suite }: RemoteProps) {
             <Route path="attendance" element={<Attendance />} />
             <Route path="housekeeping" element={<Housekeeping />} />
             <Route path="tasks-maintenance" element={<TasksMaintenance />} />
+            <Route path="shift-scheduling" element={<ShiftScheduling />} />
             <Route path="revenue-overview" element={<RevenueOverview />} />
             <Route path="payments-invoices" element={<PaymentsInvoices />} />
             <Route path="reports" element={<Reports />} />

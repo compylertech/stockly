@@ -846,6 +846,45 @@ export function newWorkOrder(said: Json, propertyId: string) {
   return { title, description, priority, propertyId, ...(room && { unitId: room }), ...(scheduled && { scheduledAt: `${scheduled}T08:00:00Z` }), ...(assignee && { assignedToUserId: assignee }) };
 }
 
+export const SHIFT_KINDS: Record<string, string> = { Morning: "MORNING", Afternoon: "AFTERNOON", Evening: "EVENING" };
+const hhmm = (v: unknown) => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(v) ? v.slice(0, 5) : null);
+
+export interface ShiftRoster {
+  from: string;
+  to: string;
+  people: { id: string; name: string; role: string }[];
+  shifts: { id: string; userId: string; date: string; kind: "Morning" | "Afternoon" | "Evening"; start: string; end: string; notes: string }[];
+}
+
+export function shiftRoster(core: Json | null): ShiftRoster {
+  const kindName = (k: string) => Object.keys(SHIFT_KINDS).find((n) => SHIFT_KINDS[n] === k) ?? "Morning";
+  return {
+    from: String(core?.from ?? ""),
+    to: String(core?.to ?? ""),
+    people: ((core?.people ?? []) as Json[]).map((p) => ({ id: String(p.userId), name: String(p.name ?? ""), role: String(p.role ?? "") })),
+    shifts: ((core?.shifts ?? []) as Json[]).map((s) => ({
+      id: String(s.id), userId: String(s.userId), date: String(s.date ?? "").slice(0, 10), kind: kindName(String(s.kind)) as ShiftRoster["shifts"][number]["kind"],
+      start: String(s.start ?? "").slice(0, 5), end: String(s.end ?? "").slice(0, 5), notes: String(s.notes ?? ""),
+    })),
+  };
+}
+
+/** What the core API is asked to add or change, or undefined if the desk's words don't make a shift. Hours come as a pair or not at all. */
+export function shiftInput(said: Json, many: boolean) {
+  const kind = SHIFT_KINDS[String(said.kind)];
+  const notes = typeof said.notes === "string" ? said.notes.trim() : "";
+  const start = said.start === undefined || said.start === "" ? undefined : hhmm(said.start);
+  const end = said.end === undefined || said.end === "" ? undefined : hhmm(said.end);
+  if (!kind || notes.length > 255 || start === null || end === null || (start === undefined) !== (end === undefined) || (start !== undefined && start === end)) return undefined;
+  const hours = { ...(start && { start }), ...(end && { end }), notes };
+  if (!many) return { kind, ...hours };
+  const first = said.from;
+  if (typeof said.user !== "string" || !UUID.test(said.user) || !isoDay(first)) return undefined;
+  const to = said.to === undefined || said.to === "" ? first : said.to;
+  if (!isoDay(to) || to < first) return undefined;
+  return { userId: said.user, from: first, to, kind, ...hours };
+}
+
 const isoDay = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z")) && new Date(value + "T00:00:00Z").toISOString().slice(0, 10) === value;
 const nightsBetween = (from: string, to: string) => Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86_400_000);
 const MAX_NIGHTS = 60;
@@ -1882,6 +1921,35 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (!task) throw refuse(400, "BAD_REQUEST", "Give the task a title, a priority, and a due date if it has one.");
       const made = await asUser(req, res, "/api/v1/tickets", task, "POST");
       return { id: String(made?.id ?? "") };
+    },
+    /** The staff roster for the days asked. */
+    "GET /api/bff/frontdesk/shifts": async (req: IncomingMessage, res: ServerResponse) => {
+      const q = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
+      const from = q.get("from");
+      const to = q.get("to");
+      if (!isoDay(from) || !isoDay(to) || to < from || (Date.parse(to) - Date.parse(from)) / 86_400_000 > 91) throw bad();
+      return shiftRoster(await asUser(req, res, `/api/v1/workflows/hotel-shifts?from=${from}&to=${to}`));
+    },
+    "POST /api/bff/frontdesk/shift-add": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const input = shiftInput((await body(req, 2_048)) ?? {}, true);
+      if (!input) throw refuse(400, "BAD_REQUEST", "Choose who works, the day or days, and the shift; give both a start and an end time, or neither.");
+      return asUser(req, res, "/api/v1/workflows/hotel-shifts", input, "POST");
+    },
+    "POST /api/bff/frontdesk/shift-change": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 2_048)) ?? {};
+      const input = shiftInput(said, false);
+      if (typeof said.id !== "string" || !UUID.test(said.id) || !input) throw bad();
+      await asUser(req, res, `/api/v1/workflows/hotel-shifts/${said.id}`, input, "PUT");
+      return { ok: true };
+    },
+    "POST /api/bff/frontdesk/shift-remove": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 1_024)) ?? {};
+      if (typeof said.id !== "string" || !UUID.test(said.id)) throw bad();
+      await asUser(req, res, `/api/v1/workflows/hotel-shifts/${said.id}`, {}, "DELETE");
+      return { ok: true };
     },
     /** The property's tasks. */
     "GET /api/bff/frontdesk/tasks": async (req: IncomingMessage, res: ServerResponse) => {

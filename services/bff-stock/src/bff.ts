@@ -28,6 +28,11 @@ const UPLOAD_LIMIT = 12 * 1024 * 1024;
 const FAILURE_WINDOW_MS = 15 * 60_000;
 /** Refusals of something sent whose wording is meant for the person. */
 const CHANGE_REFUSALS = [
+  // The staff roster.
+  "BAD_SHIFT",
+  "NO_SUCH_PERSON",
+  "NO_SUCH_SHIFT",
+  "DUPLICATE_SHIFT",
   // A booking's changes at the front desk: moving a stay, cancelling, emailing the guest. Their messages are written for the person at the desk.
   "UNIT_NOT_AVAILABLE",
   "CANNOT_MOVE",

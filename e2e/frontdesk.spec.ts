@@ -57,6 +57,13 @@ const STAY_LOYALTY = {
   rewards: [{ id: "00000000-0000-4000-8000-0000000000f1", name: "GH₵50 off", cost: 500, worthText: "GH₵50.00 off", canUse: true, why: "" }, { id: "00000000-0000-4000-8000-0000000000f2", name: "Free night", cost: 5000, worthText: "GH₵400.00 off", canUse: false, why: "Needs 4400 more points." }],
 };
 
+const THIS_MONTH = new Date();
+const dayThisMonth = (d: number) => `${THIS_MONTH.getFullYear()}-${String(THIS_MONTH.getMonth() + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+const ROSTER = {
+  from: dayThisMonth(1), to: dayThisMonth(28),
+  people: [{ id: "00000000-0000-4000-8000-0000000000b1", name: "Kofi Boateng", role: "Front Desk" }, { id: "00000000-0000-4000-8000-0000000000b2", name: "Esi Owusu", role: "Housekeeping lead" }],
+  shifts: [{ id: "00000000-0000-4000-8000-0000000000f1", userId: "00000000-0000-4000-8000-0000000000b1", date: dayThisMonth(3), kind: "Morning", start: "07:00", end: "15:00", notes: "" }],
+};
 const TASKS = [
   { id: "00000000-0000-4000-8000-0000000000t1", number: "T-1", room: "101", kind: "Housekeeping", title: "Turn down 101", description: "Extra towels", due: "2027-03-05", assigneeId: "00000000-0000-4000-8000-0000000000b1", assignee: "Kofi Boateng", priority: "high", status: "Pending", comments: 1 },
   { id: "00000000-0000-4000-8000-0000000000t2", number: "T-2", room: "", kind: "Guest Services", title: "Airport pickup", description: "", due: "", assigneeId: "", assignee: "", priority: "low", status: "Done", comments: 0 },
@@ -222,6 +229,13 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
       desk.sent?.push({ path, body: route.request().postDataJSON() });
       return json(200, { id: "t9" });
     }
+    if (path.startsWith("frontdesk/shifts")) desk.asked?.push(new URL(route.request().url()).search);
+    if (path.startsWith("frontdesk/shifts")) return desk.noAttendance ? json(403, { code: "FORBIDDEN", message: "You don't have access to this." }) : json(200, ROSTER);
+    if (path === "frontdesk/shift-add" || path === "frontdesk/shift-change" || path === "frontdesk/shift-remove") {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      if (desk.refuseLoyalty) return json(409, { code: "DUPLICATE_SHIFT", message: desk.refuseLoyalty });
+      return json(200, path === "frontdesk/shift-add" ? { added: 2, skipped: 1 } : { ok: true });
+    }
     if (path === "frontdesk/tasks") return json(200, TASKS);
     if (path.startsWith("frontdesk/task-comments")) return json(200, [{ id: "c1", author: "Ama Mensah", email: "ama@elysium.example", text: "Towels ordered.", date: "2027-03-01T09:00:00Z" }]);
     if (path === "frontdesk/task-change" || path === "frontdesk/task-comment" || path === "frontdesk/maintenance-change") {
@@ -271,7 +285,7 @@ test("the dashboard is the prototype's, in the suite's teal, for the person sign
   // The person, not the prototype's made-up one; and only the screens that are here.
   await expect(side(tab)).toContainText("Esi Owusu");
   await expect(side(tab)).not.toContainText("Pearl");
-  await expect(side(tab).getByRole("link", { name: "Shift Scheduling" })).toHaveCount(0);
+  await expect(side(tab).getByRole("link", { name: "Inventory Management" })).toHaveCount(0);
   const look = await side(tab).getByRole("link", { name: "Dashboard" }).evaluate((el) => ({ background: getComputedStyle(el).backgroundColor, inRoot: !!el.closest('[data-app="frontdesk"]') }));
   expect(look).toEqual({ background: "rgb(15, 110, 110)", inRoot: true });
   await expect(tab.locator(".recharts-pie-sector").first()).toBeVisible();
@@ -440,6 +454,7 @@ test("loyalty programs, revenue, payments and reports open from the sidebar", as
     ["Tasks & Maintenance", /#\/frontdesk\/tasks-maintenance$/],
     ["Staff", /#\/frontdesk\/staff$/],
     ["Attendance", /#\/frontdesk\/attendance$/],
+    ["Shift Scheduling", /#\/frontdesk\/shift-scheduling$/],
     ["Revenue Overview", /#\/frontdesk\/revenue-overview$/],
     ["Payments & Invoices", /#\/frontdesk\/payments-invoices$/],
     ["Reports", /#\/frontdesk\/reports$/],
@@ -924,7 +939,7 @@ test("staff are offered the screens that read real data, settings included only 
   await serve(tab, ME, { asStaff: true });
   await tab.goto("/#/frontdesk");
   const menu = tab.locator("aside nav a");
-  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Loyalty Programs", "Room Status and Availability", "Room Assignments", "Housekeeping", "Tasks & Maintenance", "Staff", "Attendance", "Revenue Overview", "Payments & Invoices", "Reports"]);
+  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Loyalty Programs", "Room Status and Availability", "Room Assignments", "Housekeeping", "Tasks & Maintenance", "Staff", "Attendance", "Shift Scheduling", "Revenue Overview", "Payments & Invoices", "Reports"]);
   await tab.goto("/#/frontdesk/room-status");
   await expect(tab.getByRole("heading", { name: "Room Status and Availability" }).first()).toBeVisible();
   await expect(tab.getByRole("button", { name: "Add New Room" })).toBeVisible();
@@ -1476,4 +1491,60 @@ test("a refused task change is told", async ({ page: tab }) => {
   await tab.goto("/#/frontdesk/tasks-maintenance");
   await tab.getByLabel("Status of T-2").selectOption("Pending");
   await expect(tab.getByRole("alert")).toContainText("That task can't be reopened.");
+});
+
+test("the roster shows the month's shifts, filters staff, and an administrator adds, changes and removes shifts", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent, admin: true });
+  await tab.goto("/#/frontdesk/shift-scheduling");
+  await expect(tab.getByRole("button", { name: `Morning shift of Kofi Boateng on ${dayThisMonth(3)}` })).toContainText("07:00 - 15:00");
+  await expect(tab.getByRole("rowheader")).toHaveCount(2);
+  await tab.getByLabel("Role").selectOption("Housekeeping lead");
+  await expect(tab.getByRole("rowheader")).toHaveCount(1);
+  await tab.getByLabel("Role").selectOption("all");
+  await tab.getByRole("button", { name: "Add Shift" }).click();
+  const add = tab.getByRole("dialog");
+  await add.getByRole("button", { name: "Add shift" }).click();
+  await expect(add.getByRole("alert")).toContainText("Choose who is working.");
+  await add.getByLabel("Staff").selectOption({ label: "Esi Owusu" });
+  await add.getByLabel("Shift").selectOption("Evening");
+  await add.getByLabel("From").fill(dayThisMonth(10));
+  await add.getByLabel("To").fill(dayThisMonth(12));
+  await add.getByRole("button", { name: "Add shift" }).click();
+  await expect(add.getByRole("status")).toContainText("2 added; 1 already had this shift.");
+  expect(sent.at(-1)).toEqual({ path: "frontdesk/shift-add", body: { user: "00000000-0000-4000-8000-0000000000b2", from: dayThisMonth(10), to: dayThisMonth(12), kind: "Evening", notes: "" } });
+  await add.getByRole("button", { name: "Close" }).last().click();
+  await tab.getByRole("button", { name: `Add a shift for Esi Owusu on ${dayThisMonth(5)}` }).click();
+  await expect(tab.getByRole("dialog").getByLabel("From")).toHaveValue(dayThisMonth(5));
+  await tab.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await tab.getByRole("button", { name: `Morning shift of Kofi Boateng on ${dayThisMonth(3)}` }).click();
+  const edit = tab.getByRole("dialog");
+  await edit.getByLabel("Shift").selectOption("Afternoon");
+  await edit.getByLabel("Starts").fill("14:00");
+  await edit.getByLabel("Ends").fill("22:00");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/shift-change", body: { id: ROSTER.shifts[0].id, kind: "Afternoon", start: "14:00", end: "22:00", notes: "" } });
+  await tab.getByRole("button", { name: `Morning shift of Kofi Boateng on ${dayThisMonth(3)}` }).click();
+  await tab.getByRole("dialog").getByRole("button", { name: "Remove shift" }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/shift-remove", body: { id: ROSTER.shifts[0].id } });
+  expect((await new AxeBuilder({ page: tab }).include("main").analyze()).violations).toEqual([]);
+});
+
+test("someone who is not an administrator sees the roster but cannot change it; a refused shift is told; a month back loads that month", async ({ page: tab }) => {
+  const asked: string[] = [];
+  await serve(tab, ME, { asked });
+  await tab.goto("/#/frontdesk/shift-scheduling");
+  await expect(tab.getByText("07:00 - 15:00")).toBeVisible();
+  await expect(tab.getByRole("button", { name: "Add Shift" })).toHaveCount(0);
+  await expect(tab.getByRole("button", { name: /^Add a shift for/ })).toHaveCount(0);
+  await tab.getByRole("button", { name: "Previous month" }).click();
+  await expect.poll(() => asked.length).toBeGreaterThan(1);
+  expect(asked[0]).not.toEqual(asked.at(-1));
+
+  const admin = await tab.context().newPage();
+  await serve(admin, ME, { admin: true, refuseLoyalty: "They already have that shift on that day." });
+  await admin.goto("/#/frontdesk/shift-scheduling");
+  await admin.getByRole("button", { name: `Morning shift of Kofi Boateng on ${dayThisMonth(3)}` }).click();
+  await admin.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(admin.getByRole("dialog").getByRole("alert")).toContainText("already have that shift");
 });

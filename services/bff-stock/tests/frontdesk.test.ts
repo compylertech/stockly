@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse } from "../src/frontdesk.ts";
+import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput } from "../src/frontdesk.ts";
 import { stayPrice } from "../src/pricing.ts";
 import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
@@ -1006,4 +1006,22 @@ test("a change the core API can't make from where the thing stands is told in wo
   await expect(orRefuse(async () => { throw Object.assign(new Error("x"), { status: 502 }); }, refuse, "job")).rejects.toMatchObject({ status: 409, message: "That job can't be changed that way from where it stands." });
   await expect(orRefuse(async () => { throw Object.assign(new Error("x"), { status: 401 }); }, refuse, "job")).rejects.toMatchObject({ status: 401 });
   await expect(orRefuse(async () => 5, refuse, "job")).resolves.toBe(5);
+});
+
+const WHO = "00000000-0000-4000-8000-0000000000b1";
+
+test("the roster reads people, and shifts with their kind in words and hours as HH:MM", () => {
+  const r = shiftRoster({ from: "2027-03-01", to: "2027-03-31", people: [{ userId: WHO, name: "Kofi", role: "Front Desk" }], shifts: [{ id: "s1", userId: WHO, date: "2027-03-02", kind: "EVENING", start: "23:00:00", end: "07:00", notes: null }] });
+  expect(r.people).toEqual([{ id: WHO, name: "Kofi", role: "Front Desk" }]);
+  expect(r.shifts).toEqual([{ id: "s1", userId: WHO, date: "2027-03-02", kind: "Evening", start: "23:00", end: "07:00", notes: "" }]);
+  expect(shiftRoster(null).shifts).toEqual([]);
+});
+
+test("a shift is a person, days, a kind and hours that come as a pair", () => {
+  expect(shiftInput({ user: WHO, from: "2027-03-01", to: "2027-03-05", kind: "Morning" }, true)).toEqual({ userId: WHO, from: "2027-03-01", to: "2027-03-05", kind: "MORNING", notes: "" });
+  expect(shiftInput({ user: WHO, from: "2027-03-01", kind: "Evening", start: "22:00", end: "06:00", notes: " cover " }, true)).toEqual({ userId: WHO, from: "2027-03-01", to: "2027-03-01", kind: "EVENING", start: "22:00", end: "06:00", notes: "cover" });
+  expect(shiftInput({ kind: "Afternoon", start: "14:00", end: "22:00" }, false)).toEqual({ kind: "AFTERNOON", start: "14:00", end: "22:00", notes: "" });
+  for (const bad of [{ kind: "Night" }, { kind: "Morning", start: "09:00" }, { kind: "Morning", start: "9am", end: "17:00" }, { kind: "Morning", start: "09:00", end: "09:00" }, { kind: "Morning", notes: "x".repeat(256) }]) expect(shiftInput({ user: WHO, from: "2027-03-01", ...bad }, true)).toBeUndefined();
+  expect(shiftInput({ user: "me", from: "2027-03-01", kind: "Morning" }, true)).toBeUndefined();
+  expect(shiftInput({ user: WHO, from: "2027-03-05", to: "2027-03-01", kind: "Morning" }, true)).toBeUndefined();
 });
