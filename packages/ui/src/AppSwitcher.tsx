@@ -1,12 +1,12 @@
-import { Boxes, ConciergeBell, Grip, ReceiptText, Ticket, type LucideIcon } from "lucide-react";
+import { Boxes, ConciergeBell, Grip, ReceiptText, ShoppingBag, Ticket, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Suite, SuiteAppId } from "@stockly/contracts";
 import { lastRoute, useSuite, useSuiteIdentity } from "./suite";
 
-const ICONS: Record<SuiteAppId, LucideIcon> = { stockly: Boxes, pos: ReceiptText, tickets: Ticket, frontdesk: ConciergeBell };
+const ICONS: Record<SuiteAppId, LucideIcon> = { stockly: Boxes, pos: ReceiptText, tickets: Ticket, frontdesk: ConciergeBell, shoply: ShoppingBag };
 /** Each app has its own colour, as it has in the browser tab: fixed, since the page's own theme token is the open app's. */
-const TILE: Record<SuiteAppId, string> = { stockly: "bg-[#0f6e6e]", pos: "bg-[#dc6803]", tickets: "bg-[#2f4fa6]", frontdesk: "bg-[#0e6656]" };
-const ROLE: Record<SuiteAppId, string> = { stockly: "Inventory", pos: "Point of sale", tickets: "Support tickets", frontdesk: "Reservations" };
+const TILE: Record<SuiteAppId, string> = { stockly: "bg-[#0f6e6e]", pos: "bg-[#dc6803]", tickets: "bg-[#2f4fa6]", frontdesk: "bg-[#0e6656]", shoply: "bg-black" };
+const ROLE: Record<SuiteAppId, string> = { stockly: "Inventory", pos: "Point of sale", tickets: "Support tickets", frontdesk: "Reservations", shoply: "Online store" };
 
 /**
  * The grid of apps at the top right of every app, in the same place in each. Lists only the apps this person may use, opens the

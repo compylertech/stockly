@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { cookie, open, readCookie, seal, type Session, type Workspace } from "./session.ts";
 import { roleLabelsOf, roleTitle } from "./roles.ts";
 import { frontdeskRoutes } from "./frontdesk.ts";
+import { shoplyTarget } from "./shoply.ts";
 import { BackendError, attachFile, caller, reportFile, ticketFunctions } from "./tickets/index.ts";
 
 export interface Config {
@@ -25,6 +26,8 @@ const FAILURES_ALLOWED = 10;
 const REMEMBER_DAYS = 30;
 /** The largest file attached to a ticket. */
 const UPLOAD_LIMIT = 12 * 1024 * 1024;
+/** The largest request Shoply sends through: a product picture, which the core API itself limits to 60 MB. */
+const SHOPLY_LIMIT = 62 * 1024 * 1024;
 const FAILURE_WINDOW_MS = 15 * 60_000;
 /** Refusals of something sent whose wording is meant for the person. */
 const CHANGE_REFUSALS = [
@@ -444,6 +447,73 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     return asTickets(req, res, async () => ({ success: true, data: await attachFile(form) }));
   }
 
+  /**
+   * Shoply's calls to the core API, made as the signed-in person for their organisation (see shoply.ts for what is open). The answer is
+   * passed back as it came, so the store admin reads it exactly as it read the core API's own. The page's own Authorization and
+   * tenant headers are never forwarded.
+   */
+  async function shoplyProxy(req: IncomingMessage, res: ServerResponse): Promise<undefined> {
+    const method = (req.method ?? "GET").toUpperCase();
+    const target = shoplyTarget(req.url ?? "", method);
+    if (!target) throw new Refusal(404, "NOT_FOUND", "No such address.");
+    const changes = method !== "GET" && method !== "HEAD";
+    // A change must come from our own page.
+    if (changes) requireSameOrigin(req);
+
+    let payload: Buffer | undefined;
+    if (changes) {
+      if (Number(req.headers["content-length"] ?? 0) > SHOPLY_LIMIT) throw new Refusal(413, "TOO_LARGE", "That is too large.");
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > SHOPLY_LIMIT) throw new Refusal(413, "TOO_LARGE", "That is too large.");
+        chunks.push(Buffer.from(chunk));
+      }
+      payload = Buffer.concat(chunks);
+    }
+    const type = String(req.headers["content-type"] ?? "");
+
+    let session = sessionOf(req);
+    if (session.accessExpires - now() < 30_000) session = await refresh(res, session);
+    const send = async (s: Session): Promise<Response> => {
+      try {
+        return await fetcher(config.backendUrl + target, {
+          method,
+          headers: {
+            accept: "application/json",
+            "x-tenant-id": s.tenant,
+            authorization: "Bearer " + s.access,
+            ...(payload?.length && type && { "content-type": type }),
+          },
+          body: payload?.length ? new Uint8Array(payload) : undefined,
+          signal: AbortSignal.timeout(60_000),
+        });
+      } catch {
+        throw unavailable();
+      }
+    };
+    let reply = await send(session);
+    // A 401 means nothing was done: try again as a refreshed session.
+    if (reply.status === 401) {
+      session = await refresh(res, session);
+      reply = await send(session);
+    }
+    if (reply.status === 401) {
+      clearSession(res);
+      throw signedOut();
+    }
+    const bytes = Buffer.from(await reply.arrayBuffer());
+    res.writeHead(reply.status, {
+      "content-type": reply.headers.get("content-type") ?? "application/json",
+      ...(reply.headers.get("content-disposition") && { "content-disposition": reply.headers.get("content-disposition")! }),
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    });
+    res.end(bytes);
+    return undefined;
+  }
+
   /** The team's or one member's performance report as a spreadsheet, passed on from the core API as it is. */
   const ticketsReport = (kind: "team" | "member") => async (req: IncomingMessage, res: ServerResponse): Promise<unknown> => {
     const query = new URLSearchParams((req.url ?? "").split("?")[1] ?? "");
@@ -530,6 +600,8 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   const belongs = (me: any) =>
     // An organisation that has been given Tickets or Frontdesk by name is the suite's for everyone in it; Stockly and POS are for those with a role there.
     (Array.isArray(me.modules) && (me.modules.includes("TICKETING") || me.modules.includes("FRONTDESK"))) ||
+    // An organisation that has Shoply by name is offered it to its administrators: the store's admin needs one.
+    (Array.isArray(me.modules) && me.modules.includes("SHOPLY") && (me.roles ?? []).includes("ADMIN")) ||
     (hasModule(me, "STOCKLY", "POS") && (me.roles ?? []).some((r: string) => r.startsWith("STOCKLY_") || r === "ADMIN"));
   const roleName = (me: any): string => {
     const names: string[] = me.roles ?? [];
@@ -1925,6 +1997,8 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
       res.end(JSON.stringify(data));
     };
     try {
+      // Shoply's calls are a family of addresses, not a list of routes.
+      if ((req.url ?? "").startsWith("/api/bff/shoply/")) return void (await shoplyProxy(req, res));
       const route = routes[`${req.method} ${(req.url ?? "").split("?")[0]}`];
       if (!route) return reply(404, { code: "NOT_FOUND", message: "No such address." });
       const out = await route(req, res);

@@ -19,6 +19,8 @@ let logins: { rememberMe?: boolean }[] = [];
 let ticketsOnly = false;
 let ticketsFault = 0;
 let hotelModules: string[] | null = null;
+/** What the store admin's calls looked like when they reached the stand-in core API. */
+let seen: { method: string; path: string; search: string; tenant?: string; token?: string; type?: string; size: number; json: unknown }[] = [];
 
 const core: typeof fetch = async (input, init) => {
   const path = new URL(String(input)).pathname;
@@ -52,6 +54,13 @@ const core: typeof fetch = async (input, init) => {
       : fail(401, "TOKEN_REVOKED");
   if (path.endsWith("/auth/logout")) return ok(null);
   if (token !== accessGood && token !== "AP") return fail(401, "UNAUTHORIZED");
+  if (path.startsWith("/api/v1/admin/storefront/") || path.startsWith("/api/v1/storefront/")) {
+    const body = init?.body;
+    seen.push({ method: init?.method ?? "GET", path, search, tenant: headers["x-tenant-id"], token, type: headers["content-type"], size: body instanceof Uint8Array ? body.length : 0, json: body instanceof Uint8Array && String(headers["content-type"]).includes("json") ? JSON.parse(new TextDecoder().decode(body)) : sent });
+    if (path.endsWith("/boom")) return json(400, { success: false, error: { code: "BAD", message: "Say it as the core API does." } });
+    if (path.endsWith("/export")) return new Response("sku\nA1\n", { status: 200, headers: { "content-type": "text/csv", "content-disposition": 'attachment; filename="stock.csv"' } });
+    return ok({ seen: path });
+  }
   if (coreFault && path.endsWith("/pos/rooms")) return json(coreFault, { success: false, error: { code: "INTERNAL_ERROR", message: "stack trace here" } });
   if (path.endsWith("/workspace/stockly")) {
     if (init?.method !== "POST")
@@ -74,7 +83,7 @@ const core: typeof fetch = async (input, init) => {
     return ok({
       userId: "u1",
       name: "Esi",
-      roles: token === "AP" ? ["AUTH_REGULAR_USER"] : headers["x-tenant-id"] === "depot" ? ["STOCKLY_SUP"] : ["STOCKLY_KITCHEN"],
+      roles: hotelModules?.includes("SHOPLY") && headers["x-tenant-id"] === "hotel" && token !== "AP" ? ["ADMIN"] : token === "AP" ? ["AUTH_REGULAR_USER"] : headers["x-tenant-id"] === "depot" ? ["STOCKLY_SUP"] : ["STOCKLY_KITCHEN"],
       roleLabels: token === "AP" ? ["Regular user"] : headers["x-tenant-id"] === "depot" ? ["Supervisor"] : ["Kitchen cook"],
       permissions: token === "A9" ? ["INVENTORY_WRITEOFF_REQUEST", "AUDIT_EVENT_READ"] : ["INVENTORY_WRITEOFF_REQUEST"],
       // The organisation's parts of the suite: the depot has only tickets here when asked to, as one not set up has none named.
@@ -126,7 +135,7 @@ const core: typeof fetch = async (input, init) => {
     recorded.push({ method: init?.method, url: path, ...(Array.isArray(sent) ? { ids: sent } : sent) });
     return ok({ id: "g2" });
   }
-  if (path.endsWith("/media/upload")) return ok({ id: "med1", publicId: "pub1", originalFileName: "photo.png", displayName: "photo.png", secureUrl: "https://files.example/photo.png", thumbnailUrl: null, fileSize: 4 });
+  if (path.endsWith("/media/upload")) return seen.push({ method: init?.method ?? "GET", path, search, tenant: headers["x-tenant-id"], token, type: headers["content-type"], size: init?.body instanceof Uint8Array ? init.body.length : 0, json: {} }), ok({ id: "med1", publicId: "pub1", originalFileName: "photo.png", displayName: "photo.png", secureUrl: "https://files.example/photo.png", thumbnailUrl: null, fileSize: 4 });
   if (path.endsWith("/api/v1/ticket-attachments")) return recorded.push(sent), ok({ id: "att1", ticketId: sent.ticketId, fileName: sent.fileName });
   if (path.endsWith("/performance-report")) return init?.method === "GET" && ticketsFault ? json(ticketsFault, { success: false, error: { code: "X", message: "No report." } }) : new Response(new Uint8Array([80, 75, 3, 4]), { status: 200, headers: { "content-disposition": 'attachment; filename="team.xlsx"' } });
   if (path.endsWith("/api/v1/roles/active")) return ticketsFault ? json(ticketsFault, { success: false, error: { code: ticketsFault === 403 ? "MODULE_NOT_ENABLED" : "X", message: ticketsFault === 403 ? "This organisation doesn't have that part of the suite." : "Ticket 7 has moved on." } }) : ok([{ id: "r1", name: "TICKET_AGENT", alias: "Agent", active: true }]);
@@ -1048,6 +1057,88 @@ describe("a session", () => {
     expect(member.status).toBe(200);
     expect(calls.at(-1)?.path).toBe("/api/v1/workflows/ticketing/reporting/members/11111111-1111-4111-8111-111111111111/performance-report");
     expect((await fetch(base + "/api/bff/tickets/report-member?memberId=../x&start=2026-12-01&end=2026-12-08", { headers: { cookie: jar, origin: base } })).status).toBe(400);
+  });
+
+  it("lets Shoply's calls through to the core API as the signed-in person, for their organisation, and nothing else", async () => {
+    const jar = cookieOf(await signIn());
+    const ask = (path: string, init: RequestInit = {}) => fetch(base + "/api/bff/shoply" + path, { ...init, headers: { cookie: jar, origin: base, ...(init.headers as Record<string, string>) } });
+    seen = [];
+
+    // A read: their token and organisation are added, and the page's own are not passed on.
+    const read = await ask("/api/v1/admin/storefront/orders?limit=5", { headers: { authorization: "Bearer stolen", "x-tenant-id": "someone-else" } });
+    expect(read.status).toBe(200);
+    expect(await read.json()).toEqual({ success: true, data: { seen: "/api/v1/admin/storefront/orders" } });
+    expect(seen.at(-1)).toMatchObject({ method: "GET", path: "/api/v1/admin/storefront/orders", search: "?limit=5", tenant: "hotel", token: "A1" });
+
+    // A change: the body goes on as it was sent.
+    const change = await ask("/api/v1/admin/storefront/collections", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Holiday" }) });
+    expect(change.status).toBe(200);
+    expect(seen.at(-1)).toMatchObject({ method: "POST", type: "application/json", json: { name: "Holiday" } });
+
+    // A picture goes up as the form it is, boundary and all.
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array([1, 2, 3, 4])], "photo.png", { type: "image/png" }));
+    form.append("publicAccess", "true");
+    expect((await ask("/api/v1/media/upload", { method: "POST", body: form })).status).toBe(200);
+    expect(seen.at(-1)).toMatchObject({ path: "/api/v1/media/upload", tenant: "hotel" });
+    expect(seen.at(-1)?.type).toMatch(/^multipart\/form-data; boundary=/);
+    expect(seen.at(-1)?.size).toBeGreaterThan(4);
+
+    // The core API's own refusal, and its files, come back as they are.
+    const refused = await ask("/api/v1/admin/storefront/boom");
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ error: { message: "Say it as the core API does." } });
+    const file = await ask("/api/v1/admin/storefront/inventory/export");
+    expect(file.headers.get("content-type")).toBe("text/csv");
+    expect(file.headers.get("content-disposition")).toContain("stock.csv");
+    expect(await file.text()).toBe("sku\nA1\n");
+
+    // The public side of the shop is readable, and a basket can be priced; nothing else of it is open to writing.
+    expect((await ask("/api/v1/storefront/shop")).status).toBe(200);
+    expect((await ask("/api/v1/storefront/quote", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(200);
+    expect((await ask("/api/v1/storefront/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(404);
+
+    // Not Shoply's to reach: the rest of the core API, sign-in, other apps' calls, and anything that climbs out of an open path.
+    seen = [];
+    for (const path of ["/api/v1/auth/login", "/api/v1/workflows/pos/menu", "/api/v1/users", "/api/v1/admin/storefront/../../auth/login", "/api/v1/admin/storefront/%2e%2e/auth", "/api/v1/admin/storefront%2f..%2fx", "/api/v1/catalog/products", "/api/v1/media/upload/x"])
+      expect((await ask(path)).status).toBe(404);
+    expect((await ask("/api/v1/catalog/variants/11111111-1111-4111-8111-111111111111", { method: "DELETE" })).status).toBe(404);
+    expect(seen).toEqual([]);
+
+    // A change from another site, or from nobody, is refused before it reaches the core API.
+    const body = JSON.stringify({ name: "x" });
+    expect((await ask("/api/v1/admin/storefront/collections", { method: "POST", headers: { origin: "https://evil.example", "content-type": "application/json" }, body })).status).toBe(403);
+    expect((await fetch(base + "/api/bff/shoply/api/v1/admin/storefront/orders", { headers: { origin: base } })).status).toBe(401);
+    expect(seen).toEqual([]);
+  });
+
+  it("renews an expired sign-in once for Shoply's calls, and signs the person out when it cannot", async () => {
+    const jar = cookieOf(await signIn());
+    accessGood = "A-rotated";
+    seen = [];
+    const again = await fetch(base + "/api/bff/shoply/api/v1/admin/storefront/orders", { headers: { cookie: jar, origin: base } });
+    expect(again.status).toBe(200);
+    expect(again.headers.get("set-cookie")).toContain("stk_session=");
+    expect(seen.map((c) => c.token)).toEqual(["A2"]);
+  });
+
+  it("offers Shoply to the administrators of an organisation that has it by name, and to no one else", async () => {
+    hotelModules = ["SHOPLY"];
+    try {
+      const asked = await post("/api/bff/sign-in", { email: "esi@example.invalid", password: "right" });
+      expect(asked.status).toBe(200);
+      expect(await asked.json()).toMatchObject({ roles: ["ADMIN"], modules: ["SHOPLY"] });
+    } finally {
+      hotelModules = null;
+    }
+    // Having Shoply is not enough without being an administrator (the plain user holds no Stockly role either).
+    hotelModules = ["SHOPLY"];
+    try {
+      const plain = await post("/api/bff/sign-in", { email: "plain@example.invalid", password: "right" });
+      expect(await plain.json()).toEqual({ choose: [] });
+    } finally {
+      hotelModules = null;
+    }
   });
 
   it("offers an organisation that has no Stockly or POS only to those it has Tickets for, and tells the apps which parts the one signed in to has", async () => {

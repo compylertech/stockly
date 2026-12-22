@@ -46,25 +46,27 @@ export const useSuiteIdentity = (): SuiteIdentity =>
 export function appsFor(me: { roles?: string[]; permissions: string[]; modules?: string[] | null }): SuiteAppId[] {
   const has = (module: string) => !me.modules || me.modules.includes(module);
   const apps: SuiteAppId[] = [];
-  // The order of the app grid, and so of where someone lands: Frontdesk, POS, then Tickets, Stockly.
+  // The order of the app grid, and so of where someone lands: Frontdesk, POS, Shoply, then Tickets, Stockly.
   // Frontdesk and Tickets are for organisations that have been given them by name: one that has not been set up is not offered them.
   if (me.modules?.includes("FRONTDESK")) apps.push("frontdesk");
   if (has("POS") && (me.permissions.includes("POS_SELL") || me.permissions.includes("POS_MANAGE"))) apps.push("pos");
+  // Shoply, the online store's admin, is for organisations that have been given it by name, and for their administrators.
+  if (me.modules?.includes("SHOPLY") && (me.roles === undefined || me.roles.includes("ADMIN"))) apps.push("shoply");
   if (me.modules?.includes("TICKETING")) apps.push("tickets");
   if (has("STOCKLY") && (me.roles === undefined || me.roles.includes("ADMIN") || me.roles.some((r) => r.startsWith("STOCKLY_")))) apps.push("stockly");
   return apps;
 }
 
 /** Where someone lands on signing in: the first app they may use. */
-export const landingOf = (app: SuiteAppId | undefined): string => (app === "pos" ? "#/pos" : app === "tickets" ? "#/tickets/dashboard" : app === "frontdesk" ? "#/frontdesk" : "#/app/dashboard");
+export const landingOf = (app: SuiteAppId | undefined): string => (app === "pos" ? "#/pos" : app === "shoply" ? "#/shoply" : app === "tickets" ? "#/tickets/dashboard" : app === "frontdesk" ? "#/frontdesk" : "#/app/dashboard");
 
-const currentApp = (): SuiteAppId => (/^#\/pos(\/|\?|$)/.test(window.location.hash) ? "pos" : /^#\/tickets(\/|\?|$)/.test(window.location.hash) ? "tickets" : /^#\/frontdesk(\/|\?|$)/.test(window.location.hash) ? "frontdesk" : "stockly");
+const currentApp = (): SuiteAppId => (/^#\/pos(\/|\?|$)/.test(window.location.hash) ? "pos" : /^#\/shoply(\/|\?|$)/.test(window.location.hash) ? "shoply" : /^#\/tickets(\/|\?|$)/.test(window.location.hash) ? "tickets" : /^#\/frontdesk(\/|\?|$)/.test(window.location.hash) ? "frontdesk" : "stockly");
 const key = (app: SuiteAppId) => `stockly-route:${identity.user ?? "anon"}:${app}`;
 
 /** The shell calls this on every address change: the screen last used in an app is where switching back lands. */
 export function rememberRoute(app: SuiteAppId, hash: string): void {
   try {
-    if (/^#\/(app|pos)\//.test(hash)) localStorage.setItem(key(app), hash);
+    if (/^#\/(app|pos|shoply)\//.test(hash)) localStorage.setItem(key(app), hash);
   } catch {
     /* No storage: the app opens on its first screen. */
   }
@@ -79,7 +81,7 @@ export function lastRoute(app: SuiteAppId): string | undefined {
 }
 
 /** Each app has its own icon in the browser tab, so open tabs tell them apart. The shell starts with Stockly's. */
-export function setFavicon(app: "stockly" | "pos" | "tickets" | "frontdesk"): void {
+export function setFavicon(app: SuiteAppId): void {
   if (typeof document === "undefined") return;
   let link = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (!link) {
