@@ -12,6 +12,11 @@ const digest = async (response) => {
   return btoa(String.fromCharCode(...new Uint8Array(hash)));
 };
 
+// A page that came by way of a redirect (the host sends /index.html to /) cannot be handed to a navigation: the browser refuses it and the
+// tab shows "This site can't be reached" on an ordinary reload, while a hard reload, which skips this worker, works. Keep a plain copy instead.
+const plain = async (response) =>
+  response.redirected ? new Response(await response.blob(), { status: response.status, statusText: response.statusText, headers: response.headers }) : response;
+
 // All or nothing: a missing file, or one from a different build, fails the whole
 // install and the previous version carries on.
 async function install() {
@@ -21,7 +26,7 @@ async function install() {
       FILES.map(async ([path, hash]) => {
         const response = await fetch(urlOf(path), { cache: "reload" });
         if (!response.ok || (await digest(response.clone())) !== hash) throw new Error("Incomplete update: " + path);
-        await cache.put(urlOf(path), response);
+        await cache.put(urlOf(path), await plain(response));
       }),
     );
   } catch (error) {
@@ -58,7 +63,7 @@ self.addEventListener("fetch", (event) => {
       try {
         const cache = await caches.open(CACHE);
         const hit = await cache.match(key, { ignoreVary: true });
-        if (hit) return hit;
+        if (hit) return await plain(hit);
       } catch {
         // fall through to the network
       }
