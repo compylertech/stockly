@@ -33,6 +33,7 @@ import type {
     PaystackConnectionTest,
     PaystackMode,
     PaystackSettings,
+    ShopIdentity,
     SavePaystackKeysRequest,
     AdminStockMovement,
     AdminStockRow,
@@ -425,6 +426,17 @@ export async function fetchStockAlerts(token: string): Promise<{ low: number; ou
 
 // ---------- payments: the shop's own Paystack keys ----------
 // Every change here moves where real money goes, so none of these is ever retried.
+
+const SHOP_BASE = "/api/v1/admin/storefront/shop";
+
+export function fetchShopIdentity(token: string): Promise<ShopIdentity> {
+    return request<ShopIdentity>(SHOP_BASE, { method: "GET" }, token);
+}
+
+/** Replaces the shop's short name and logo; a blank value clears it. */
+export function saveShopIdentity(token: string, payload: { shopName: string; logoUrl: string }): Promise<ShopIdentity> {
+    return request<ShopIdentity>(SHOP_BASE, { method: "PUT", body: JSON.stringify(payload) }, token);
+}
 
 const PAYSTACK_BASE = "/api/v1/admin/payment-providers/paystack";
 

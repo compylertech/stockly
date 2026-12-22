@@ -90,6 +90,7 @@ export function Sidebar({ email, token, onSignOut }: { email: string; token: str
     const { collapsed, toggle } = useAdminLayout();
     const counts = useNavCounts(token);
     const name = useBrand((b) => b.name);
+    const logo = useBrand((b) => b.logoUrl);
     const shop = useBrand((b) => b.website) ? storefrontUrl() : null;
     const [signOutTip, setSignOutTip] = useState<DOMRect | null>(null);
     // Labels hide only on desktop: the mobile top bar always shows them.
@@ -101,6 +102,7 @@ export function Sidebar({ email, token, onSignOut }: { email: string; token: str
         <aside className="bg-[var(--a-side)] text-white md:sticky md:top-[var(--a-banner-h,0px)] md:flex md:h-[calc(100vh-var(--a-banner-h,0px))] md:flex-col md:overflow-hidden">
             <div className={`flex items-center justify-between pl-5 pr-16 pt-5 md:block md:pr-5 md:shrink-0 md:pt-7 ${collapsed ? "md:flex md:justify-center md:px-0" : ""}`}>
                 <Link to={ADMIN} aria-label={`${name} admin`} className="a-focus flex items-center gap-3">
+                    {logo && <img src={logo} alt="" className="h-9 w-9 shrink-0 bg-white object-contain" />}
                     <span className={`block max-w-[190px] truncate text-[18px] font-semibold uppercase tracking-[0.14em] ${hide}`}>{name}</span>
                     {collapsed && <span aria-hidden="true" className="hidden h-9 w-9 items-center justify-center bg-white text-[16px] font-semibold text-[var(--a-side)] md:flex">{name.trim().charAt(0).toUpperCase()}</span>}
                 </Link>

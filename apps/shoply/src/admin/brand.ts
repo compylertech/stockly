@@ -1,12 +1,13 @@
 import { create } from "zustand";
 
 /** Who this admin is for. The name and website come from the shop's own settings once it is known; until then a plain name stands in. */
-interface BrandState { name: string; website: string | null; set: (next: { name?: string | null; website?: string | null }) => void }
+interface BrandState { name: string; website: string | null; logoUrl: string | null; set: (next: { name?: string | null; website?: string | null; logoUrl?: string | null }) => void }
 
 export const useBrand = create<BrandState>()((set) => ({
     name: "Your shop",
     website: null,
-    set: (next) => set((s) => ({ name: next.name?.trim() || s.name, website: next.website === undefined ? s.website : normaliseSite(next.website) })),
+    logoUrl: null,
+    set: (next) => set((s) => ({ name: next.name?.trim() || s.name, website: next.website === undefined ? s.website : normaliseSite(next.website), logoUrl: next.logoUrl === undefined ? s.logoUrl : next.logoUrl?.trim() || null })),
 }));
 
 /** "ometsey.com" and "https://www.ometsey.com/" both become "https://www.ometsey.com"; anything that is not a web address becomes null. */

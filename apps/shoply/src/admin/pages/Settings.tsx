@@ -7,6 +7,7 @@ import type { AdminTheme } from "../theme";
 import { Card, PageHead, btn, fmtDateTime } from "../ui";
 import type { AdminSession } from "../types";
 import { PaystackKeys } from "./PaystackKeys";
+import { ShopIdentityCard } from "./ShopIdentityCard";
 
 /** A miniature of the admin in each theme, so the choice is visible before it's made. */
 function Swatch({ id }: { id: AdminTheme }) {
@@ -38,6 +39,8 @@ export function Settings({ session, onSignOut }: { session: AdminSession; onSign
             {/* Two columns on a wide screen: the look of the admin, your data and your account on one side, payments on the other. */}
             <div className="grid items-start gap-6 xl:grid-cols-2">
               <div className="min-w-0 space-y-6">
+                <ShopIdentityCard />
+
                 <Card title="Appearance">
                     <div className="grid gap-4 sm:grid-cols-2">
                         {THEMES.map((t) => (

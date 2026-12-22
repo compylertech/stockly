@@ -17,6 +17,7 @@ import "./styles.css";
 
 interface Shop {
   name: string | null;
+  logoUrl?: string | null;
   website: string | null;
 }
 
@@ -42,7 +43,7 @@ export default function ShoplyApp({ suite }: RemoteProps) {
     shoply<Shop>("/api/v1/storefront/shop")
       .then((shop) => {
         if (!live) return;
-        useBrand.getState().set({ name: shop.name ?? me.organisation, website: shop.website });
+        useBrand.getState().set({ name: shop.name ?? me.organisation, website: shop.website, logoUrl: shop.logoUrl ?? null });
         setCardShopName(shop.name ?? me.organisation);
       })
       .catch((err) => {

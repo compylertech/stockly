@@ -498,6 +498,14 @@ export interface PaystackCredential {
     updatedAt: string | null;
 }
 
+/** The shop's name as customers see it, and its logo. `shopName` is blank when the organisation's full name is used. */
+export interface ShopIdentity {
+    organisationName: string;
+    shopName: string | null;
+    shownName: string;
+    logoUrl: string | null;
+}
+
 export interface PaystackSettings {
     /** Whose Paystack account takes the money: the shop's own (TENANT) or the platform's (PLATFORM). */
     keysInUse: "TENANT" | "PLATFORM";
