@@ -67,6 +67,15 @@ test.describe("Volta sidebars", () => {
     });
 });
 
+test("a warehouse's kits page offers kits only, never recipes for dishes", async ({ page }) => {
+  await sidebar(page, "Volta", "Kwesi Appiah");
+  await page.goto("/#/app/recipes");
+  await expect(page.getByRole("button", { name: "New kit" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Recipes/ })).toHaveCount(0);
+  await expect(page.getByText("Theoretical vs actual")).toHaveCount(0);
+  await expect(page.getByText("Dishes and drinks")).toHaveCount(0);
+});
+
 test("a page the user may not see redirects to Overview", async ({ page }) => {
   await sidebar(page, "Elysium", "Abena Ofori");
   for (const path of ["stock", "approvals", "settings", "reports"]) {

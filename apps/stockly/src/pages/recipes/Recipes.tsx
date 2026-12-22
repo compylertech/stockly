@@ -16,7 +16,10 @@ export function Recipes() {
   const run = useRun();
   const dishes = s.recipes.filter((r) => r.kind === "menu");
   const kits = s.recipes.filter((r) => r.kind === "kit");
-  const [kind, setKind] = useState<Recipe["kind"]>(dishes.length || !kits.length ? "menu" : "kit");
+  // A warehouse has no dishes: unless it already holds some, only kits are offered and "Recipes" is never shown.
+  const kitsOnly = s.cfg.template === "warehouse" && !dishes.length;
+  const [picked, setKind] = useState<Recipe["kind"]>(dishes.length || !kits.length ? "menu" : "kit");
+  const kind: Recipe["kind"] = kitsOnly ? "kit" : picked;
   const [editing, setEditing] = useState<Recipe | "new" | null>(null);
   const [using, setUsing] = useState<Recipe | null>(null);
   const list = kind === "menu" ? dishes : kits;
@@ -77,6 +80,7 @@ export function Recipes() {
   return (
     <AppLayout title={L.recipesNav} eyebrow="Bills of materials">
       <div className="space-y-8">
+        {!kitsOnly && (
         <div className="grid gap-4 sm:grid-cols-2">
           {choices.map(([key, title, body, count, Icon]) => (
             <button
@@ -107,9 +111,10 @@ export function Recipes() {
             </button>
           ))}
         </div>
+        )}
 
         <Section
-          title={menu ? "Recipes" : "Kits & bundles"}
+          title={menu ? "Recipes" : kitsOnly ? L.recipesNav : "Kits & bundles"}
           sub={`${list.filter((r) => r.active).length} active · ${list.filter((r) => !r.active).length} not active · new or edited ones need an approver before they touch stock`}
           pad={false}
           action={
