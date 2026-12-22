@@ -625,6 +625,11 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     const { organisation } = (await body(req)) ?? {};
     if (typeof organisation !== "string" || !organisation) throw unreadable();
     const session = sessionOf(req);
+    // Choosing the workspace that is already open is not a move: it is simply opened again.
+    if (organisation === session.tenant) {
+      const me = await asUser(req, res, "/api/v1/workflows/auth/me");
+      return { ...me, workspaces: workspacesOf(session) };
+    }
     const target = session.others?.[organisation];
     if (!target) throw new Refusal(409, "NOT_YOUR_WORKSPACE", "That isn't one of your workspaces here. Sign in again to open it.");
     const reply = await core("POST", "/api/v1/auth/refresh", { tenant: organisation, body: { refreshToken: target.refresh } });

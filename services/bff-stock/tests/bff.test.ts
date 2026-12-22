@@ -344,6 +344,13 @@ describe("sign-in", () => {
     // Back again: what was left became one of the others.
     const back = await post("/api/bff/switch", { organisation: "depot" }, { cookie: cookieOf(moved) });
     expect(back.status).toBe(200);
+    // Choosing the one already open just opens it again.
+    const same = await post("/api/bff/switch", { organisation: "depot" }, { cookie: cookieOf(back) });
+    expect(same.status).toBe(200);
+    expect((await same.json()).workspaces.map((w: any) => [w.code, w.active])).toEqual([
+      ["depot", true],
+      ["hotel", false],
+    ]);
     expect((await post("/api/bff/switch", { organisation: "nowhere" }, { cookie: cookieOf(back) })).status).toBe(409);
     expect((await post("/api/bff/switch", { organisation: "hotel" }, { cookie: "stk_session=forged" })).status).toBe(401);
     expect((await post("/api/bff/switch", { organisation: "hotel" }, { cookie: cookieOf(moved), origin: "http://evil.example" })).status).toBe(403);
