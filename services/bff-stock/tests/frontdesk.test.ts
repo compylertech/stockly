@@ -935,6 +935,11 @@ test("HR details typed at the desk become what the core API keeps; empty fields 
   const ok = staffProfileInput({ user: "x", department: "11111111-1111-4111-8111-111111111111", jobTitle: " Head cleaner ", type: "PART_TIME", status: "ON_LEAVE", hireDate: "2026-01-05" }, departments, "2026-12-21");
   expect(ok).toEqual({ ok: true, change: { departmentId: "11111111-1111-4111-8111-111111111111", jobTitle: "Head cleaner", employmentType: "PART_TIME", employmentStatus: "ON_LEAVE", hireDate: "2026-01-05" } });
   expect(staffProfileInput({ user: "x", jobTitle: "" }, departments, "2026-12-21")).toEqual({ ok: true, change: {} });
+  // A blank box over something that is set takes it away; over nothing it does nothing; a box that was not sent is left alone.
+  const set = { departmentId: "11111111-1111-4111-8111-111111111111", jobTitle: "Head cleaner", hireDate: "2026-01-05" };
+  expect(staffProfileInput({ user: "x", department: "", jobTitle: "", hireDate: "" }, departments, "2026-12-21", set)).toEqual({ ok: true, change: { jobTitle: "", clearDepartment: true, clearHireDate: true } });
+  expect(staffProfileInput({ user: "x", department: "", jobTitle: "", hireDate: "" }, departments, "2026-12-21", {})).toEqual({ ok: true, change: {} });
+  expect(staffProfileInput({ user: "x", status: "ON_LEAVE" }, departments, "2026-12-21", set)).toEqual({ ok: true, change: { employmentStatus: "ON_LEAVE" } });
   expect(staffProfileInput({ user: "x", status: "TERMINATED" }, departments, "2026-12-21")).toEqual({ ok: true, change: { employmentStatus: "TERMINATED", terminationDate: "2026-12-21" } });
 });
 

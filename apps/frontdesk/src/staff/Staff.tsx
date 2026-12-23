@@ -135,7 +135,7 @@ function Edit({ person, departments, onClose, onSaved }: { person: StaffPerson; 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <label className="block text-sm text-gray-700"><span className="mb-2 block">Department</span>
           <select className={field} value={department} onChange={(e) => setDepartment(e.target.value)}>
-            <option value="">{person.departmentId ? "" : "Not set"}</option>
+            <option value="">Not set</option>
             {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </label>
@@ -153,7 +153,7 @@ function Edit({ person, departments, onClose, onSaved }: { person: StaffPerson; 
         </label>
         <label className="block text-sm text-gray-700"><span className="mb-2 block">Hire date</span><input className={field} type="date" value={hireDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setHireDate(e.target.value)} /></label>
       </div>
-      <p className="mt-3 text-xs text-gray-500">A department, job title or hire date once set can be changed but not cleared here.</p>
+      <p className="mt-3 text-xs text-gray-500">Leave a box empty to take that detail away.</p>
       {problem && <p role="alert" className="mt-3 text-sm text-red-600">{problem}</p>}
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="outline" className="cursor-pointer" onClick={onClose}>Cancel</Button>

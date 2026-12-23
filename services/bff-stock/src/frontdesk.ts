@@ -1591,7 +1591,7 @@ export function staffDirectory(core: Json | null | undefined): { departments: { 
 }
 
 /** What the core API is asked to keep of a person's HR details; or a sentence saying what is wrong. Empty fields are left as they are. */
-export function staffProfileInput(said: Json, departments: Json[], today = day(new Date())): { ok: true; change: Json } | { ok: false; message: string } {
+export function staffProfileInput(said: Json, departments: Json[], today = day(new Date()), current: Json = {}): { ok: true; change: Json } | { ok: false; message: string } {
   const jobTitle = typeof said.jobTitle === "string" ? said.jobTitle.trim() : "";
   if (jobTitle.length > 150) return { ok: false, message: "The job title is up to 150 characters." };
   const department = typeof said.department === "string" && said.department !== "" ? said.department : undefined;
@@ -1611,6 +1611,11 @@ export function staffProfileInput(said: Json, departments: Json[], today = day(n
       ...(status && { employmentStatus: status }),
       ...(status === "TERMINATED" && { terminationDate: today }),
       ...(hireDate && { hireDate }),
+      // A blank box over something that is set takes it away; the core API reads a missing field as "leave it", so each has its own way:
+      // an empty job title is a value it accepts, and a department or hire date has a flag. Nothing is cleared that was never set.
+      ...(!jobTitle && typeof said.jobTitle === "string" && current.jobTitle && { jobTitle: "" }),
+      ...(!department && typeof said.department === "string" && current.departmentId && { clearDepartment: true }),
+      ...(!hireDate && typeof said.hireDate === "string" && current.hireDate && { clearHireDate: true }),
     },
   };
 }
@@ -1982,7 +1987,11 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       const said = (await body(req, 4_096)) ?? {};
       const text = typeof said.text === "string" ? said.text.trim() : "";
       if (typeof said.id !== "string" || !UUID.test(said.id) || !text || text.length > 1000) throw bad();
-      await asUser(req, res, "/api/v1/ticket-comments", { ticketId: said.id, content: text, internalNote: true }, "POST");
+      // The core API keeps a comment's author only when the request names one (it does not take it from the sign-in), so the comment
+      // is made in the signed-in person's name; without it the comment reads "Someone".
+      const me = await asUser(req, res, "/api/v1/workflows/auth/me");
+      const author = typeof me?.userId === "string" && UUID.test(me.userId) ? me.userId : undefined;
+      await asUser(req, res, "/api/v1/ticket-comments", { ticketId: said.id, content: text, internalNote: true, ...(author && { authorId: author }) }, "POST");
       return { ok: true };
     },
     /** The property's maintenance work orders. */
@@ -2184,7 +2193,7 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       const directory = await asUser(req, res, "/api/v1/workflows/hotel-directory");
       const person = ((directory?.people ?? []) as Json[]).find((p) => String(p.userId) === said.user);
       if (!person) throw refuse(404, "NOT_FOUND", "That person isn't on the staff list.");
-      const checked = staffProfileInput(said, directory?.departments ?? []);
+      const checked = staffProfileInput(said, directory?.departments ?? [], day(new Date()), person);
       if (!checked.ok) throw refuse(400, "BAD_REQUEST", checked.message);
       // The profile the core API holds is the one that counts, whatever the page said.
       if (person.profileId) await asUser(req, res, `/api/v1/hr/employment-profiles/${person.profileId}`, checked.change, "PUT");
