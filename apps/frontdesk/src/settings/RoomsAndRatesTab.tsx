@@ -239,20 +239,22 @@ function Policy({ say }: { say: Say }) {
 function RuleForm({ say }: { say: Say }) {
   const live = useCancellationRule();
   const rule = live.data[0];
-  return <Pending live={live} what="the cancellation rule">{rule && <RuleFields key={`${rule.freeHours}/${rule.lateRefundPercent}`} rule={rule} say={say} saved={live.reload} />}</Pending>;
+  return <Pending live={live} what="the cancellation rule">{rule && <RuleFields key={`${rule.freeHours}/${rule.lateRefundPercent}/${rule.checkInHour}`} rule={rule} say={say} saved={live.reload} />}</Pending>;
 }
 
-function RuleFields({ rule, say, saved }: { rule: { freeHours: number; lateRefundPercent: number }; say: Say; saved: () => void }) {
+function RuleFields({ rule, say, saved }: { rule: { freeHours: number; lateRefundPercent: number; checkInHour: number }; say: Say; saved: () => void }) {
   const [hours, setHours] = useState(String(rule.freeHours));
   const [percent, setPercent] = useState(String(rule.lateRefundPercent));
+  const [opens, setOpens] = useState(String(rule.checkInHour));
   const [busy, setBusy] = useState(false);
+  const o = Number(opens);
   const h = Number(hours);
   const p = Number(percent);
-  const valid = hours.trim() !== "" && percent.trim() !== "" && Number.isInteger(h) && h >= 0 && h <= 720 && Number.isInteger(p) && p >= 0 && p <= 100;
+  const valid = opens.trim() !== "" && Number.isInteger(o) && o >= 0 && o <= 23 && hours.trim() !== "" && percent.trim() !== "" && Number.isInteger(h) && h >= 0 && h <= 720 && Number.isInteger(p) && p >= 0 && p <= 100;
   const apply = async () => {
     setBusy(true);
     try {
-      await saveCancellationRule({ freeHours: h, lateRefundPercent: p });
+      await saveCancellationRule({ freeHours: h, lateRefundPercent: p, checkInHour: o });
       say("The cancellation rule is saved. Bookings already made keep the deadline they were given.");
       saved();
     } catch (e) {
@@ -265,7 +267,8 @@ function RuleFields({ rule, say, saved }: { rule: { freeHours: number; lateRefun
     <section className="max-w-2xl rounded-lg border border-gray-200 bg-white p-6">
       <h3 className="mb-1 text-sm text-gray-900">What is refunded</h3>
       <p className="mb-4 text-sm text-gray-500">A guest can cancel free until this many hours before check-in. After that, only the share below of what they paid goes back.</p>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <label className="block text-sm text-gray-700"><span className="mb-2 block">Check-in opens (hour, 0 to 23)</span><input className={field} inputMode="numeric" value={opens} onChange={(e) => setOpens(e.target.value)} /></label>
         <label className="block text-sm text-gray-700"><span className="mb-2 block">Free cancellation until (hours before check-in)</span><input className={field} inputMode="numeric" value={hours} onChange={(e) => setHours(e.target.value)} /></label>
         <label className="block text-sm text-gray-700"><span className="mb-2 block">Refunded after that (% of what was paid)</span><input className={field} inputMode="numeric" value={percent} onChange={(e) => setPercent(e.target.value)} /></label>
       </div>

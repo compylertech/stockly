@@ -208,7 +208,7 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
         desk.sent?.push({ path, body: route.request().postDataJSON() });
         return json(200, route.request().postDataJSON());
       }
-      return json(200, { freeHours: 48, lateRefundPercent: 50 });
+      return json(200, { freeHours: 48, lateRefundPercent: 50, checkInHour: 14 });
     }
     if (path === "frontdesk/cancellation-policy") {
       if (route.request().method() === "POST") {
@@ -1321,7 +1321,7 @@ test("an administrator changes how much is refunded on a late cancellation", asy
   await tab.getByLabel("Refunded after that (% of what was paid)").fill("25");
   await tab.getByRole("button", { name: "Save Rule" }).click();
   await expect(tab.getByText("The cancellation rule is saved.")).toBeVisible();
-  expect(sent).toEqual([{ path: "frontdesk/cancellation-rule", body: { freeHours: 24, lateRefundPercent: 25 } }]);
+  expect(sent).toEqual([{ path: "frontdesk/cancellation-rule", body: { freeHours: 24, lateRefundPercent: 25, checkInHour: 14 } }]);
   await tab.getByLabel("Refunded after that (% of what was paid)").fill("120");
   await expect(tab.getByRole("button", { name: "Save Rule" })).toBeDisabled();
 });

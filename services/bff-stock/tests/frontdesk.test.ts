@@ -1072,15 +1072,17 @@ test("a block: a room is out of service for its nights only, the day it is back 
 });
 
 test("the cancellation rule is saved figures or Elysium's own; the deadline and the late refund follow it", () => {
-  expect(cancellationRuleOf({})).toEqual({ freeHours: 48, lateRefundPercent: 50 });
-  expect(cancellationRuleOf({ cancellation: { freeHours: 24, lateRefundPercent: 0 } })).toEqual({ freeHours: 24, lateRefundPercent: 0 });
-  expect(cancellationRuleOf({ cancellation: { freeHours: -1, lateRefundPercent: 101 } })).toEqual({ freeHours: 48, lateRefundPercent: 50 });
-  const rule = { freeHours: 24, lateRefundPercent: 25 };
-  expect(cancellationDeadline("2027-03-11", rule)).toBe("2027-03-10T14:00:00.000Z");
+  expect(cancellationRuleOf({})).toEqual({ freeHours: 48, lateRefundPercent: 50, checkInHour: 14 });
+  expect(cancellationRuleOf({ cancellation: { freeHours: 24, lateRefundPercent: 0 } })).toEqual({ freeHours: 24, lateRefundPercent: 0, checkInHour: 14 });
+  expect(cancellationRuleOf({ cancellation: { freeHours: -1, lateRefundPercent: 101 } })).toEqual({ freeHours: 48, lateRefundPercent: 50, checkInHour: 14 });
+  const rule = { freeHours: 24, lateRefundPercent: 25, checkInHour: 12 };
+  expect(cancellationDeadline("2027-03-11", rule)).toBe("2027-03-10T12:00:00.000Z");
   expect(cancellationPolicyText(rule)).toBe("Free until 24 hours before check-in");
-  expect(cancellationPolicyText({ freeHours: 0, lateRefundPercent: 0 })).toBe("Free until check-in");
+  expect(cancellationPolicyText({ freeHours: 0, lateRefundPercent: 0, checkInHour: 14 })).toBe("Free until check-in");
   expect(cancellationOutcome({ amountPaid: 1000, cancellationDeadline: "2027-03-10T14:00:00.000Z" }, new Date("2027-03-11"), rule)).toEqual({ late: true, paid: 1000, refund: 250, kept: 750 });
-  expect(cancellationRuleInput({ freeHours: 72, lateRefundPercent: 10 })).toEqual({ freeHours: 72, lateRefundPercent: 10 });
+  expect(cancellationRuleInput({ freeHours: 72, lateRefundPercent: 10 })).toEqual({ freeHours: 72, lateRefundPercent: 10, checkInHour: 14 });
+  expect(cancellationRuleInput({ freeHours: 72, lateRefundPercent: 10, checkInHour: 15 })).toEqual({ freeHours: 72, lateRefundPercent: 10, checkInHour: 15 });
+  expect(cancellationRuleInput({ freeHours: 72, lateRefundPercent: 10, checkInHour: 24 })).toBeUndefined();
   expect(cancellationRuleInput({ freeHours: 72.5, lateRefundPercent: 10 })).toBeUndefined();
   expect(cancellationRuleInput({ freeHours: 1000, lateRefundPercent: 10 })).toBeUndefined();
   expect(cancellationRuleInput({ freeHours: "7", lateRefundPercent: 10 })).toBeUndefined();

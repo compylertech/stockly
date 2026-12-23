@@ -514,6 +514,7 @@ export const removeRate = (id: string) => call<{ ok: boolean }>("POST", "rate-de
 export interface CancellationRuleView {
   freeHours: number;
   lateRefundPercent: number;
+  checkInHour: number;
 }
 export const useCancellationRule = () => useList<CancellationRuleView>("cancellation-rule", true);
 export const saveCancellationRule = (rule: CancellationRuleView) => call<CancellationRuleView>("POST", "cancellation-rule", rule);

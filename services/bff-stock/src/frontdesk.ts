@@ -944,15 +944,16 @@ const MAX_NIGHTS = 60;
  * figure shown to the desk is the one recorded.
  */
 export const CANCELLATION_POLICY = "Free until 48 hours before check-in";
-const CHECK_IN_HOUR = 14;
 
 /** How the hotel cancels: free until some hours before check-in, and after that a share of what was paid goes back. Elysium's own rule until it saves another. */
 export interface CancellationRule {
   freeHours: number;
   /** Percent of what was paid that goes back on a late cancellation. */
   lateRefundPercent: number;
+  /** The hour check-in opens (0 to 23); the free-cancellation deadline counts back from it. */
+  checkInHour: number;
 }
-export const DEFAULT_CANCELLATION_RULE: CancellationRule = { freeHours: 48, lateRefundPercent: 50 };
+export const DEFAULT_CANCELLATION_RULE: CancellationRule = { freeHours: 48, lateRefundPercent: 50, checkInHour: 14 };
 
 /** The rule as saved with the workspace; anything missing or out of range is the default. */
 export function cancellationRuleOf(settings: Json | null | undefined): CancellationRule {
@@ -961,17 +962,20 @@ export function cancellationRuleOf(settings: Json | null | undefined): Cancellat
   return {
     freeHours: whole(saved?.freeHours, 720) ?? DEFAULT_CANCELLATION_RULE.freeHours,
     lateRefundPercent: whole(saved?.lateRefundPercent, 100) ?? DEFAULT_CANCELLATION_RULE.lateRefundPercent,
+    checkInHour: whole(saved?.checkInHour, 23) ?? DEFAULT_CANCELLATION_RULE.checkInHour,
   };
 }
 /** What is sent to save a rule; undefined if either figure isn't a whole number in range. */
 export function cancellationRuleInput(said: Json): CancellationRule | undefined {
   const { freeHours, lateRefundPercent } = said;
+  const checkInHour = said.checkInHour === undefined ? DEFAULT_CANCELLATION_RULE.checkInHour : said.checkInHour;
   if (!Number.isInteger(freeHours) || freeHours < 0 || freeHours > 720) return undefined;
   if (!Number.isInteger(lateRefundPercent) || lateRefundPercent < 0 || lateRefundPercent > 100) return undefined;
-  return { freeHours, lateRefundPercent };
+  if (!Number.isInteger(checkInHour) || checkInHour < 0 || checkInHour > 23) return undefined;
+  return { freeHours, lateRefundPercent, checkInHour };
 }
 export const cancellationPolicyText = (rule: CancellationRule) => (rule.freeHours === 0 ? "Free until check-in" : `Free until ${rule.freeHours} hours before check-in`);
-export const cancellationDeadline = (checkIn: string, rule: CancellationRule = DEFAULT_CANCELLATION_RULE): string => new Date(Date.parse(`${checkIn}T00:00:00Z`) + (CHECK_IN_HOUR - rule.freeHours) * 3_600_000).toISOString();
+export const cancellationDeadline = (checkIn: string, rule: CancellationRule = DEFAULT_CANCELLATION_RULE): string => new Date(Date.parse(`${checkIn}T00:00:00Z`) + (rule.checkInHour - rule.freeHours) * 3_600_000).toISOString();
 
 export interface CancellationOutcome {
   late: boolean;
@@ -2301,7 +2305,7 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
     "POST /api/bff/frontdesk/cancellation-rule": async (req: IncomingMessage, res: ServerResponse) => {
       requireOwnPage(req);
       const input = cancellationRuleInput((await body(req, 1_024)) ?? {});
-      if (!input) throw refuse(400, "BAD_REQUEST", "Give the free hours (0 to 720) and the refund share (0 to 100) as whole numbers.");
+      if (!input) throw refuse(400, "BAD_REQUEST", "Give the free hours (0 to 720), the refund share (0 to 100) and the check-in hour (0 to 23) as whole numbers.");
       await asUser(req, res, "/api/v1/workflows/workspace/frontdesk/cancellation", input, "PUT");
       return input;
     },
