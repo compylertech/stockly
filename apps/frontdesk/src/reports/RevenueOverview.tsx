@@ -85,7 +85,8 @@ function View({ r, focus }: { r: Report; focus: Focus }) {
         : [
             <Metric key="a" title="RevPAR" value={r.revenue.revpar} change={r.revenue.change} />,
             <Metric key="b" title="Average Daily Rate" value={r.revenue.adr} />,
-            <Metric key="c" title="Profit" value={profit.total} note={profit.margin == null ? "No revenue yet" : `${profit.margin}% of revenue`} />,
+            <Metric key="c" title="Gross Operating Profit" value={profit.total} note={profit.margin == null ? "No revenue yet" : `${profit.margin}% of revenue, after recorded expenses`} />,
+            <Metric key="d" title="GOPPAR" value={profit.perAvailableRoom} note="Profit per room available" />,
           ];
 
   const main = focus === "revenue" ? r.revenue.months : focus === "occupancy" ? r.occupancy.months : revparMonths;
@@ -158,6 +159,6 @@ export function rowsOf(r: Report, focus: Focus): (string | number)[][] {
   if (focus === "occupancy")
     return [...head, ["Month", `Occupancy % ${r.year}`, `Occupancy % ${r.year - 1}`], ...MONTHS.map((m, i) => [m, r.occupancy.months[i], r.occupancy.monthsLastYear[i]]), [], ["Room type", "Rooms", "Nights sold", "Occupancy %"], ...r.occupancy.roomTypes.map((t) => [t.name, t.rooms, t.sold, t.rate])];
   if (focus === "performance")
-    return [...head, ["RevPAR", r.revenue.revpar], ["ADR", r.revenue.adr], ["Profit", r.profit.total], [], ["Weekday", "Occupancy %"], ...WEEKDAYS.map((d, i) => [d, r.occupancy.weekdays[i]])];
+    return [...head, ["RevPAR", r.revenue.revpar], ["ADR", r.revenue.adr], ["Gross operating profit", r.profit.total], ["GOPPAR", r.profit.perAvailableRoom], [], ["Weekday", "Occupancy %"], ...WEEKDAYS.map((d, i) => [d, r.occupancy.weekdays[i]])];
   return [...head, ["Month", `Revenue ${r.year}`, `Revenue ${r.year - 1}`], ...MONTHS.map((m, i) => [m, r.revenue.months[i], r.revenue.monthsLastYear[i]]), [], ["Channel", "Received"], ...r.revenue.channels.map((c) => [c.name, c.value]), [], ["Room type", "Booked"], ...r.revenue.roomTypes.map((t) => [t.name, t.value])];
 }

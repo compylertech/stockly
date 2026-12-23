@@ -509,7 +509,7 @@ export interface FrontdeskReport {
     roomTypes: { name: string; rooms: number; sold: number; rate: number }[]; weekdays: number[];
   };
   expenses: { total: string; value: number; change: number | null; months: number[]; categories: { name: string; value: number }[] };
-  profit: { value: number; total: string; margin: number | null };
+  profit: { value: number; total: string; margin: number | null; perAvailableRoom: string };
 }
 
 const CHANNELS: Record<string, string> = { DIRECT: "Direct", WEBSITE: "Website", BOOKING_COM: "Booking.com", AIRBNB: "Airbnb", VRBO: "Vrbo", EXPEDIA: "Expedia", PHONE: "Phone", WALK_IN: "Walk-in", CORPORATE: "Corporate", TRAVEL_AGENT: "Travel agent" };
@@ -565,7 +565,89 @@ export function reportOf(d: Json): FrontdeskReport {
       weekdays: Array.from({ length: 7 }, (_, i) => num(Number((occ.byWeekday ?? [])[i]))),
     },
     expenses: { total: money(currency, expenses), value: expenses, change: change(expenses, num(Number(exp.previous))), months: twelve(exp.byMonth), categories: amounts(exp.byCategory) },
-    profit: { value: revenue - expenses, total: money(currency, revenue - expenses), margin: revenue > 0 ? Math.round(((revenue - expenses) / revenue) * 1000) / 10 : null },
+    profit: { value: revenue - expenses, total: money(currency, revenue - expenses), margin: revenue > 0 ? Math.round(((revenue - expenses) / revenue) * 1000) / 10 : null, perAvailableRoom: money(currency, available > 0 ? (revenue - expenses) / available : 0) },
+  };
+}
+
+// ==================== HOUSEKEEPING AND INVENTORY REPORTS ====================
+
+export interface HousekeepingReport {
+  rooms: number;
+  states: { name: string; value: number }[];
+  priorities: { name: string; value: number }[];
+  withNotes: number;
+  outOfService: number;
+  tasks: { open: number; inProgress: number; done: number; overdue: number; byAssignee: { name: string; open: number; done: number }[] };
+  maintenance: { open: number; onHold: number; inProgress: number; done: number };
+}
+
+/** Where cleaning stands today: rooms by state and priority, housekeeping tasks and maintenance jobs. */
+export function housekeepingReport(rooms: FrontdeskRoom[], tasks: TaskRow[], jobs: MaintenanceRow[], blocks: Json[], today: string): HousekeepingReport {
+  const count = (names: string[], of: (r: FrontdeskRoom) => string) => names.map((name) => ({ name, value: rooms.filter((r) => of(r) === name).length }));
+  const state = (r: FrontdeskRoom) => (r.status === "maintenance" ? "Out of service" : ({ CLEAN: "Cleaned", CLEANING: "Cleaning", DIRTY: "Dirty", INSPECTED: "Inspected" } as Record<string, string>)[r.housekeeping ?? "CLEAN"] ?? "Cleaned");
+  const mine = tasks.filter((t) => t.kind === "Housekeeping");
+  const open = mine.filter((t) => t.status === "Pending" || t.status === "In progress");
+  const who = new Map<string, { name: string; open: number; done: number }>();
+  for (const t of mine) {
+    const key = t.assignee || "Not assigned";
+    const row = who.get(key) ?? { name: key, open: 0, done: 0 };
+    if (t.status === "Done") row.done += 1;
+    else if (t.status !== "Cancelled") row.open += 1;
+    who.set(key, row);
+  }
+  const jobsIn = (...s: MaintenanceRow["status"][]) => jobs.filter((j) => s.includes(j.status)).length;
+  return {
+    rooms: rooms.length,
+    states: count(["Dirty", "Cleaning", "Cleaned", "Inspected", "Out of service"], state),
+    priorities: count(["high", "normal", "low"], (r) => (r.priority === "HIGH" ? "high" : r.priority === "LOW" ? "low" : "normal")).map((p) => ({ name: p.name === "high" ? "High" : p.name === "low" ? "Low" : "Normal", value: p.value })),
+    withNotes: rooms.filter((r) => !!r.note).length,
+    outOfService: (blocks ?? []).filter((b) => String(b.startsOn) <= today && String(b.endsOn) > today).length,
+    tasks: {
+      open: open.filter((t) => t.status === "Pending").length,
+      inProgress: open.filter((t) => t.status === "In progress").length,
+      done: mine.filter((t) => t.status === "Done").length,
+      overdue: open.filter((t) => t.due && t.due < today).length,
+      byAssignee: [...who.values()].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name)),
+    },
+    maintenance: { open: jobsIn("Pending"), onHold: jobsIn("On hold"), inProgress: jobsIn("In progress"), done: jobsIn("Done") },
+  };
+}
+
+export interface InventoryReport {
+  /** False when the person may not read stock: the screen says so instead of showing zeros. */
+  allowed: boolean;
+  items: number;
+  value: number;
+  valueText: string;
+  low: number;
+  lowItems: { name: string; onHand: number; reorder: number; unit: string }[];
+  byDepartment: { name: string; value: number }[];
+  topItems: { name: string; value: number }[];
+}
+
+/** What the stores hold, from the stock snapshot: items, what they are worth at cost, and what is at or below its reorder level. */
+export function inventoryReport(snapshot: Json | null | undefined, currency = "GHS"): InventoryReport {
+  const items = (snapshot?.items ?? []) as Json[];
+  const stocks = (snapshot?.stocks ?? []) as Json[];
+  const rows = items.map((i) => {
+    const factor = Number(i.metadata?.factor) || 1;
+    const onHand = stocks.filter((s) => String(s.itemId) === String(i.id)).reduce((sum, s) => sum + Number(s.onHand ?? 0), 0) / factor;
+    const cost = Number(i.metadata?.cost ?? 0);
+    return { name: String(i.name ?? ""), department: String(i.department ?? "") || "No department", onHand: Math.round(onHand * 1000) / 1000, reorder: Number(i.metadata?.reorder ?? 0), unit: String(i.metadata?.unit ?? "pcs"), value: Math.round(onHand * cost * 100) / 100 };
+  });
+  const value = Math.round(rows.reduce((sum, r) => sum + r.value, 0) * 100) / 100;
+  const low = rows.filter((r) => r.reorder > 0 && r.onHand <= r.reorder);
+  const byDepartment = new Map<string, number>();
+  for (const r of rows) byDepartment.set(r.department, (byDepartment.get(r.department) ?? 0) + r.value);
+  return {
+    allowed: true,
+    items: rows.length,
+    value,
+    valueText: money(currency, value),
+    low: low.length,
+    lowItems: low.sort((a, b) => a.onHand / (a.reorder || 1) - b.onHand / (b.reorder || 1)).slice(0, 20).map(({ name, onHand, reorder, unit }) => ({ name, onHand, reorder, unit })),
+    byDepartment: [...byDepartment].map(([name, v]) => ({ name, value: Math.round(v * 100) / 100 })).filter((d) => d.value > 0).sort((a, b) => b.value - a.value),
+    topItems: [...rows].sort((a, b) => b.value - a.value).filter((r) => r.value > 0).slice(0, 8).map((r) => ({ name: r.name, value: r.value })),
   };
 }
 
@@ -2110,6 +2192,26 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       return maintenanceRows(orders, blocks);
     },
     /** The rooms that are or will be out of service. */
+    "GET /api/bff/frontdesk/report-housekeeping": async (req: IncomingMessage, res: ServerResponse) => {
+      const id = await property(req, res);
+      const [units, bookings, tickets, orders, blocks] = await Promise.all([
+        asUser(req, res, `/api/v1/property-units/by-property/${id}`),
+        bookingsOf(req, res, id),
+        asUser(req, res, "/api/v1/tickets/by-type/TASK"),
+        asUser(req, res, `/api/v1/work-orders/property/${id}?size=200&sort=createdAt,desc`),
+        blocksOf(req, res, id),
+      ]);
+      return housekeepingReport(roomsOf(units ?? [], bookings), taskRows(tickets ?? [], id), maintenanceRows(orders, blocks), blocks, new Date().toISOString().slice(0, 10));
+    },
+    /** The stores, read the way Stockly reads them; a person who may not read stock is told so, not shown zeros. */
+    "GET /api/bff/frontdesk/report-inventory": async (req: IncomingMessage, res: ServerResponse) => {
+      try {
+        return inventoryReport(await asUser(req, res, "/api/v1/workflows/stock/snapshot?limit=1"));
+      } catch (e) {
+        if ((e as { status?: number }).status === 403) return { ...inventoryReport(null), allowed: false };
+        throw e;
+      }
+    },
     "GET /api/bff/frontdesk/room-blocks": async (req: IncomingMessage, res: ServerResponse) => blockRows(await blocksOf(req, res, await property(req, res))),
     /** Takes a room out of service between two dates (the second is the day it is back), for a reason of its own rather than a job. */
     "POST /api/bff/frontdesk/room-block": async (req: IncomingMessage, res: ServerResponse) => {

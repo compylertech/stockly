@@ -106,6 +106,8 @@ export default function Dropdown({ onSelect }: { onSelect?: (report: string) => 
         <div className="content-stretch flex flex-col gap-[4px] items-start overflow-clip p-[8px] relative size-full">
           <DropdownItems onClick={() => onSelect?.('Financial Report')} />
           <DropdownItems1 onClick={() => onSelect?.('Occupancy Report')} />
+          <DropdownItems3 onClick={() => onSelect?.('Housekeeping Reports')} />
+          <DropdownItems4 onClick={() => onSelect?.('Inventory Report')} />
           <DropdownItems5 onClick={() => onSelect?.('Daily Report')} />
         </div>
       </div>

@@ -101,7 +101,7 @@ const REPORT = {
     roomTypes: [{ name: "Studio Suites", rooms: 10, sold: 155, rate: 50 }], weekdays: [50, 40, 30, 20, 10, 0, 60],
   },
   expenses: { total: "GH₵1,200.00", value: 1200, change: null, months: [0, 0, 1200, 0, 0, 0, 0, 0, 0, 0, 0, 0], categories: [{ name: "Electricity", value: 1200 }] },
-  profit: { value: 1800, total: "GH₵1,800.00", margin: 60 },
+  profit: { value: 1800, total: "GH₵1,800.00", margin: 60, perAvailableRoom: "GH₵30.00" },
 };
 
 const DASHBOARD = {
@@ -233,6 +233,12 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
       return json(200, { changed: true });
     }
     if (path === "frontdesk/dashboard") return json(200, DASHBOARD);
+    if (path === "frontdesk/report-housekeeping") {
+      return json(200, { rooms: 22, states: [{ name: "Dirty", value: 3 }, { name: "Cleaning", value: 1 }, { name: "Cleaned", value: 17 }, { name: "Inspected", value: 0 }, { name: "Out of service", value: 1 }], priorities: [{ name: "High", value: 2 }, { name: "Normal", value: 19 }, { name: "Low", value: 1 }], withNotes: 4, outOfService: 1, tasks: { open: 2, inProgress: 1, done: 5, overdue: 1, byAssignee: [{ name: "Ama Mensah", open: 2, done: 3 }] }, maintenance: { open: 1, onHold: 0, inProgress: 1, done: 6 } });
+    }
+    if (path === "frontdesk/report-inventory") {
+      return json(200, { allowed: true, items: 40, value: 5200, valueText: "GH₵5,200.00", low: 2, lowItems: [{ name: "Rice", onHand: 4.5, reorder: 5, unit: "kg" }], byDepartment: [{ name: "Kitchen", value: 5000 }], topItems: [{ name: "Towels", value: 3000 }] });
+    }
     if (path === "frontdesk/report") {
       desk.asked?.push(new URL(route.request().url()).search);
       return json(200, REPORT);
@@ -1117,7 +1123,7 @@ test("Revenue Overview shows the property's figures for the period, switches vie
   expect((await download).suggestedFilename()).toMatch(/^overview-occupancy-\d{4}-01-01-\d{4}-12-31\.csv$/);
 });
 
-test("Reports offers the reports that have data, and shows the financial, occupancy and daily ones", async ({ page: tab }) => {
+test("Reports offers all five reports and shows the financial, occupancy, housekeeping, inventory and daily ones", async ({ page: tab }) => {
   await serve(tab, ME, { asStaff: true });
   await tab.goto("/#/frontdesk/reports");
   await expect(tab.getByRole("heading", { name: "Financial Report" })).toBeVisible();
@@ -1126,8 +1132,16 @@ test("Reports offers the reports that have data, and shows the financial, occupa
   await expect(tab.getByText("GH₵1,800.00").first()).toBeVisible();
   await expect(tab.getByText("60%").first()).toBeVisible();
   await tab.getByRole("button", { name: "Financial Report" }).first().click();
-  await expect(tab.getByText("Housekeeping Reports")).toHaveCount(0);
-  await expect(tab.getByText("Inventory Report")).toHaveCount(0);
+  await tab.getByText("Housekeeping Reports").click();
+  await expect(tab.getByRole("heading", { name: "Housekeeping Report" })).toBeVisible();
+  await expect(tab.getByText("Rooms by Cleaning State")).toBeVisible();
+  await expect(tab.getByRole("cell", { name: "Ama Mensah" })).toBeVisible();
+  await tab.getByRole("button", { name: "Housekeeping Reports" }).first().click();
+  await tab.getByText("Inventory Report").click();
+  await expect(tab.getByRole("heading", { name: "Inventory Report" })).toBeVisible();
+  await expect(tab.getByText("GH₵5,200.00")).toBeVisible();
+  await expect(tab.getByRole("cell", { name: "Rice" })).toBeVisible();
+  await tab.getByRole("button", { name: "Inventory Report" }).first().click();
   await tab.getByText("Occupancy Report").click();
   await expect(tab.getByRole("heading", { name: "Occupancy Report" })).toBeVisible();
   await expect(tab.getByText("Daily Occupancy Details")).toBeVisible();

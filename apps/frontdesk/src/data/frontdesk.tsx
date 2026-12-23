@@ -394,9 +394,30 @@ export interface Report {
     weekdays: number[];
   };
   expenses: { total: string; value: number; change: number | null; months: number[]; categories: { name: string; value: number }[] };
-  profit: { value: number; total: string; margin: number | null };
+  profit: { value: number; total: string; margin: number | null; perAvailableRoom: string };
 }
 /** Revenue, occupancy and expenses of the property between two days (YYYY-MM-DD, at most a year); `data` holds the report as the only row. */
+export interface HousekeepingReport {
+  rooms: number;
+  states: { name: string; value: number }[];
+  priorities: { name: string; value: number }[];
+  withNotes: number;
+  outOfService: number;
+  tasks: { open: number; inProgress: number; done: number; overdue: number; byAssignee: { name: string; open: number; done: number }[] };
+  maintenance: { open: number; onHold: number; inProgress: number; done: number };
+}
+export interface InventoryReport {
+  allowed: boolean;
+  items: number;
+  value: number;
+  valueText: string;
+  low: number;
+  lowItems: { name: string; onHand: number; reorder: number; unit: string }[];
+  byDepartment: { name: string; value: number }[];
+  topItems: { name: string; value: number }[];
+}
+export const useHousekeepingReport = () => useForProperty<HousekeepingReport>("report-housekeeping", true);
+export const useInventoryReport = () => useList<InventoryReport>("report-inventory", true);
 export const useReport = (from: string, to: string) => useForProperty<Report>(`report?from=${from}&to=${to}`, true);
 
 export interface Account {

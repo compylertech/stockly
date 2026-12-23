@@ -3,13 +3,14 @@ import { BarsChart } from "@stockly/ui/BarsChart";
 import { Pending, useReport, type Report } from "../data/frontdesk";
 import { Pagination } from "../proto/components/Pagination";
 import { ExportButton, INDIGO, Metric, Panel, plain, ticksFor } from "./parts";
+import { HousekeepingReport, InventoryReport } from "./OperationsReports";
 import { MONTHS, WEEKDAYS, describe, download, rangeOf } from "./range";
 
-export const REPORTS = ["Financial Report", "Occupancy Report", "Daily Report"] as const;
+export const REPORTS = ["Financial Report", "Occupancy Report", "Housekeeping Reports", "Inventory Report", "Daily Report"] as const;
 const MAX_DAYS = 366;
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
 
-/** The report picked in the header: Financial, Occupancy or Daily. Housekeeping and Inventory have no data yet and are not offered. */
+/** The report picked in the header: Financial, Occupancy, Housekeeping, Inventory or Daily. */
 export default function Reports({ report }: { report: string }) {
   if (!(REPORTS as readonly string[]).includes(report)) {
     return (
@@ -21,6 +22,8 @@ export default function Reports({ report }: { report: string }) {
       </div>
     );
   }
+  if (report === "Housekeeping Reports") return <HousekeepingReport />;
+  if (report === "Inventory Report") return <InventoryReport />;
   return report === "Daily Report" ? <Daily /> : <Ranged kind={report === "Occupancy Report" ? "occupancy" : "financial"} />;
 }
 
@@ -130,8 +133,9 @@ function Financial({ r }: { r: Report }) {
               {[
                 ["Revenue received", r.revenue.total],
                 ["Expenses", r.expenses.total],
-                ["Profit", r.profit.total],
-                ["Margin", r.profit.margin == null ? "–" : `${r.profit.margin}%`],
+                ["Gross operating profit", r.profit.total],
+                ["GOP margin", r.profit.margin == null ? "–" : `${r.profit.margin}%`],
+                ["GOP per available room-night (GOPPAR)", r.profit.perAvailableRoom],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between py-3">
                   <dt className="text-gray-500">{k}</dt>

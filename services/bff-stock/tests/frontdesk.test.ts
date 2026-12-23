@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput, housekeepingDetailsInput, isBlocked, blockRows, blockDates } from "../src/frontdesk.ts";
+import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput, housekeepingDetailsInput, isBlocked, blockRows, blockDates, housekeepingReport, inventoryReport } from "../src/frontdesk.ts";
 import { stayPrice } from "../src/pricing.ts";
 import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, cancellationRuleOf, cancellationRuleInput, cancellationPolicyText, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
@@ -1097,4 +1097,39 @@ test("a reward can be a free night and can stop being offered on a day; both are
   expect(badDay.ok).toBe(false);
   const view = loyaltyView({ ...CORE_PROGRAM, rewards: [{ id: "r1", name: "A free night", pointsCost: 5000, value: null, currency: "GHS", redeemed: 0, freeNight: true, expiresOn: "2027-12-31" }] });
   expect(view.rewards[0]).toMatchObject({ worthText: "One free night", freeNight: true, expiresOn: "2027-12-31" });
+});
+
+test("the housekeeping report counts rooms by state and priority, housekeeping tasks and maintenance jobs", () => {
+  const room = (over: object) => ({ id: "r", number: "1", type: "", floor: 1, status: "available", housekeeping: "CLEAN", ...over }) as never;
+  const task = (over: object) => ({ id: "t", number: "", room: "", kind: "Housekeeping", title: "", description: "", due: "", assigneeId: "", assignee: "Ama", priority: "medium", status: "Pending", comments: 0, ...over }) as never;
+  const job = (status: string) => ({ status }) as never;
+  const report = housekeepingReport(
+    [room({ housekeeping: "DIRTY", priority: "HIGH", note: "Extra towels" }), room({ housekeeping: "CLEANING" }), room({}), room({ status: "maintenance", priority: "LOW" })],
+    [task({ due: "2027-03-01" }), task({ status: "In progress" }), task({ status: "Done", assignee: "Kojo" }), task({ kind: "Guest Services" }), task({ status: "Cancelled" })],
+    [job("Pending"), job("In progress"), job("Done"), job("Done"), job("On hold")],
+    [{ startsOn: "2027-03-01", endsOn: "2027-03-05" }, { startsOn: "2027-04-01", endsOn: "2027-04-05" }],
+    "2027-03-02",
+  );
+  expect(report.states).toEqual([{ name: "Dirty", value: 1 }, { name: "Cleaning", value: 1 }, { name: "Cleaned", value: 1 }, { name: "Inspected", value: 0 }, { name: "Out of service", value: 1 }]);
+  expect(report.priorities).toEqual([{ name: "High", value: 1 }, { name: "Normal", value: 2 }, { name: "Low", value: 1 }]);
+  expect(report).toMatchObject({ rooms: 4, withNotes: 1, outOfService: 1 });
+  expect(report.tasks).toMatchObject({ open: 1, inProgress: 1, done: 1, overdue: 1 });
+  expect(report.tasks.byAssignee).toEqual([{ name: "Ama", open: 2, done: 0 }, { name: "Kojo", open: 0, done: 1 }]);
+  expect(report.maintenance).toEqual({ open: 1, onHold: 1, inProgress: 1, done: 2 });
+});
+
+test("the inventory report values stock at cost in the item's own unit and lists what is at or below its reorder level", () => {
+  const report = inventoryReport({
+    items: [
+      { id: "i1", name: "Rice", department: "Kitchen", metadata: { unit: "kg", factor: 1000, reorder: 5, cost: 20 } },
+      { id: "i2", name: "Towels", department: "Housekeeping", metadata: { unit: "pcs", factor: 1, reorder: 10, cost: 30 } },
+      { id: "i3", name: "Soap", department: "", metadata: {} },
+    ],
+    stocks: [{ itemId: "i1", locationId: "l1", onHand: 4000 }, { itemId: "i1", locationId: "l2", onHand: 500 }, { itemId: "i2", locationId: "l1", onHand: 40 }],
+  });
+  expect(report).toMatchObject({ allowed: true, items: 3, value: 1290, valueText: "GH₵1,290.00", low: 1 });
+  expect(report.lowItems).toEqual([{ name: "Rice", onHand: 4.5, reorder: 5, unit: "kg" }]);
+  expect(report.byDepartment).toEqual([{ name: "Housekeeping", value: 1200 }, { name: "Kitchen", value: 90 }]);
+  expect(report.topItems[0]).toEqual({ name: "Towels", value: 1200 });
+  expect(inventoryReport(null)).toMatchObject({ items: 0, value: 0, low: 0 });
 });

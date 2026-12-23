@@ -2325,14 +2325,7 @@ export default function Reports() {
 }
 `;
 });
-edit("imports/Dropdown-2249-7936.tsx", (t) => {
-  for (const name of ["Housekeeping Reports", "Inventory Report"]) {
-    const line = new RegExp(`\\n\\s*<DropdownItems\\d* onClick=\\{\\(\\) => onSelect\\?\\.\\('${name}'\\)\\} />`);
-    if (!line.test(t)) throw new Error(name + " was not found in the report menu");
-    t = t.replace(line, "");
-  }
-  return t;
-});
+// The report menu keeps all five reports: Housekeeping and Inventory are written by hand in src/reports.
 edit("AppLayout.tsx", (t) => swap(t, "useState('Select report')", "useState('Financial Report')"));
 
 // Loyalty Programs is the hotel's one programme (project-x workflows/hospitality/loyalty), written by hand in src/loyalty: the prototype's list of
