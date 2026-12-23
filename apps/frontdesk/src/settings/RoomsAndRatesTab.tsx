@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { Pending, addKind, savePolicy, removeKind, removeRate, renameKind, saveRate, useKinds, usePolicy, useRates, useProperty, type KindRow, type RateRow } from "../data/frontdesk";
+import { Pending, addKind, savePolicy, saveCancellationRule, useCancellationRule, removeKind, removeRate, renameKind, saveRate, useKinds, usePolicy, useRates, useProperty, type KindRow, type RateRow } from "../data/frontdesk";
 import { Button } from "../proto/components/ui/button";
 
 const field = "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-brand";
@@ -227,7 +227,51 @@ function Rates({ say }: { say: Say }) {
 function Policy({ say }: { say: Say }) {
   const live = usePolicy();
   const page = live.data[0];
-  return <Pending live={live} what="the cancellation policy">{page && <PolicyForm key={JSON.stringify(page)} page={page} say={say} saved={live.reload} />}</Pending>;
+  return (
+    <div className="space-y-6">
+      <RuleForm say={say} />
+      <Pending live={live} what="the cancellation policy">{page && <PolicyForm key={JSON.stringify(page)} page={page} say={say} saved={live.reload} />}</Pending>
+    </div>
+  );
+}
+
+/** What is refunded: how long before check-in a stay can be cancelled free, and the share of the payment that goes back after that. */
+function RuleForm({ say }: { say: Say }) {
+  const live = useCancellationRule();
+  const rule = live.data[0];
+  return <Pending live={live} what="the cancellation rule">{rule && <RuleFields key={`${rule.freeHours}/${rule.lateRefundPercent}`} rule={rule} say={say} saved={live.reload} />}</Pending>;
+}
+
+function RuleFields({ rule, say, saved }: { rule: { freeHours: number; lateRefundPercent: number }; say: Say; saved: () => void }) {
+  const [hours, setHours] = useState(String(rule.freeHours));
+  const [percent, setPercent] = useState(String(rule.lateRefundPercent));
+  const [busy, setBusy] = useState(false);
+  const h = Number(hours);
+  const p = Number(percent);
+  const valid = hours.trim() !== "" && percent.trim() !== "" && Number.isInteger(h) && h >= 0 && h <= 720 && Number.isInteger(p) && p >= 0 && p <= 100;
+  const apply = async () => {
+    setBusy(true);
+    try {
+      await saveCancellationRule({ freeHours: h, lateRefundPercent: p });
+      say("The cancellation rule is saved. Bookings already made keep the deadline they were given.");
+      saved();
+    } catch (e) {
+      say((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="max-w-2xl rounded-lg border border-gray-200 bg-white p-6">
+      <h3 className="mb-1 text-sm text-gray-900">What is refunded</h3>
+      <p className="mb-4 text-sm text-gray-500">A guest can cancel free until this many hours before check-in. After that, only the share below of what they paid goes back.</p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block text-sm text-gray-700"><span className="mb-2 block">Free cancellation until (hours before check-in)</span><input className={field} inputMode="numeric" value={hours} onChange={(e) => setHours(e.target.value)} /></label>
+        <label className="block text-sm text-gray-700"><span className="mb-2 block">Refunded after that (% of what was paid)</span><input className={field} inputMode="numeric" value={percent} onChange={(e) => setPercent(e.target.value)} /></label>
+      </div>
+      <Button className="mt-4 h-9 cursor-pointer bg-brand text-white hover:bg-brand/90" disabled={busy || !valid} onClick={apply}>{busy ? "Saving…" : "Save Rule"}</Button>
+    </section>
+  );
 }
 
 function PolicyForm({ page, say, saved }: { page: { saved: boolean; sections: { title: string; body: string }[] }; say: Say; saved: () => void }) {
@@ -248,7 +292,7 @@ function PolicyForm({ page, say, saved }: { page: { saved: boolean; sections: { 
   };
   return (
     <div className="space-y-4">
-      <p className="max-w-2xl text-sm text-gray-500">These are the words guests read on the website. The refund itself follows the desk's rule: free until 48 hours before check-in, half of what was paid after that. Editing the words does not change what is refunded.</p>
+      <p className="max-w-2xl text-sm text-gray-500">These are the words guests read on the website. What is refunded follows the rule above. Editing the words does not change it, so keep them in step.</p>
       {sections.map((s, i) => (
         <section key={i} className="rounded-lg border border-gray-200 bg-white p-6">
           <label className="mb-4 block text-sm text-gray-700"><span className="mb-2 block">Section {i + 1} title</span><input className={field} value={s.title} onChange={(e) => set(i, "title", e.target.value)} maxLength={150} /></label>

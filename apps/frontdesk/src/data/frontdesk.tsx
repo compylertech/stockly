@@ -511,6 +511,12 @@ export interface RateInput {
 }
 export const saveRate = (input: RateInput) => call<{ id: string }>("POST", "rate-save", input);
 export const removeRate = (id: string) => call<{ ok: boolean }>("POST", "rate-delete", { id });
+export interface CancellationRuleView {
+  freeHours: number;
+  lateRefundPercent: number;
+}
+export const useCancellationRule = () => useList<CancellationRuleView>("cancellation-rule", true);
+export const saveCancellationRule = (rule: CancellationRuleView) => call<CancellationRuleView>("POST", "cancellation-rule", rule);
 export const savePolicy = (sections: { title: string; body: string }[]) => call<PolicyPage>("POST", "cancellation-policy", { sections });
 
 export interface LoyaltyProgram {

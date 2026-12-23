@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput, housekeepingDetailsInput, isBlocked, blockRows, blockDates } from "../src/frontdesk.ts";
 import { stayPrice } from "../src/pricing.ts";
-import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
+import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, cancellationRuleOf, cancellationRuleInput, cancellationPolicyText, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
 const unit = (over: object = {}) => ({ id: "u1", name: "Suite 101", code: "101", unitType: "ROOM", floorNumber: 1, status: "AVAILABLE", active: true, ...over });
 const booking = (over: object = {}) => ({ id: "b1", bookingNumber: "12270", guestName: "John Smith", checkInDate: "2025-06-10", checkOutDate: "2025-06-12", currency: "GHS", totalAmount: 1234.5, source: "WEBSITE", status: "CONFIRMED", units: [{ unitId: "u1", unitName: "Luxury suite", unitCode: "101" }], ...over });
@@ -354,7 +354,7 @@ test("taking a booking finds or adds the guest, makes the booking, and confirms 
   expect(result).toEqual({ id: "b1", number: "12345", guest: "Ama Mensah", newGuest: true });
   expect(pending.calls.map((c) => [c.method ?? (c.send ? "POST" : "GET"), c.path])).toEqual([
     ["GET", "/api/v1/properties?size=50"], ["GET", "/api/v1/property-units/by-property/p1"], ["GET", "/api/v1/bookings/property/p1"], ["GET", "/api/v1/property-rates/by-property/p1/active"],
-    ["POST", "/api/v1/bookings/guests"], ["POST", "/api/v1/bookings"], ["POST", "/api/v1/bookings/b1/confirm"],
+    ["POST", "/api/v1/bookings/guests"], ["GET", "/api/v1/workflows/workspace/frontdesk"], ["POST", "/api/v1/bookings"], ["POST", "/api/v1/bookings/b1/confirm"],
   ]);
   const confirmed = desk(mk("CONFIRMED"), said);
   await at(confirmed.routes, "POST /api/bff/frontdesk/booking-new");
@@ -1069,4 +1069,19 @@ test("a block: a room is out of service for its nights only, the day it is back 
   const rows = maintenanceRows({ content: [{ id: "w1", woNumber: "WO-1", title: "Leak", status: "OPEN", priority: "HIGH" }, { id: "w2", woNumber: "WO-2", title: "Paint", status: "OPEN", priority: "LOW" }] }, [{ workOrderId: "w1", startsOn: "2027-03-12", endsOn: "2027-03-15" }]);
   expect(rows.find((r) => r.id === "w1")).toMatchObject({ blockFrom: "2027-03-12", blockTo: "2027-03-15" });
   expect(rows.find((r) => r.id === "w2")?.blockFrom).toBeUndefined();
+});
+
+test("the cancellation rule is saved figures or Elysium's own; the deadline and the late refund follow it", () => {
+  expect(cancellationRuleOf({})).toEqual({ freeHours: 48, lateRefundPercent: 50 });
+  expect(cancellationRuleOf({ cancellation: { freeHours: 24, lateRefundPercent: 0 } })).toEqual({ freeHours: 24, lateRefundPercent: 0 });
+  expect(cancellationRuleOf({ cancellation: { freeHours: -1, lateRefundPercent: 101 } })).toEqual({ freeHours: 48, lateRefundPercent: 50 });
+  const rule = { freeHours: 24, lateRefundPercent: 25 };
+  expect(cancellationDeadline("2027-03-11", rule)).toBe("2027-03-10T14:00:00.000Z");
+  expect(cancellationPolicyText(rule)).toBe("Free until 24 hours before check-in");
+  expect(cancellationPolicyText({ freeHours: 0, lateRefundPercent: 0 })).toBe("Free until check-in");
+  expect(cancellationOutcome({ amountPaid: 1000, cancellationDeadline: "2027-03-10T14:00:00.000Z" }, new Date("2027-03-11"), rule)).toEqual({ late: true, paid: 1000, refund: 250, kept: 750 });
+  expect(cancellationRuleInput({ freeHours: 72, lateRefundPercent: 10 })).toEqual({ freeHours: 72, lateRefundPercent: 10 });
+  expect(cancellationRuleInput({ freeHours: 72.5, lateRefundPercent: 10 })).toBeUndefined();
+  expect(cancellationRuleInput({ freeHours: 1000, lateRefundPercent: 10 })).toBeUndefined();
+  expect(cancellationRuleInput({ freeHours: "7", lateRefundPercent: 10 })).toBeUndefined();
 });

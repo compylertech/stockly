@@ -203,6 +203,13 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
     }
     if (path === "frontdesk/room-type-list") return json(200, KINDS);
     if (path === "frontdesk/rates") return json(200, RATES);
+    if (path === "frontdesk/cancellation-rule") {
+      if (route.request().method() === "POST") {
+        desk.sent?.push({ path, body: route.request().postDataJSON() });
+        return json(200, route.request().postDataJSON());
+      }
+      return json(200, { freeHours: 48, lateRefundPercent: 50 });
+    }
     if (path === "frontdesk/cancellation-policy") {
       if (route.request().method() === "POST") {
         desk.sent?.push({ path, body: route.request().postDataJSON() });
@@ -1301,6 +1308,22 @@ test("an administrator edits the words of the cancellation policy", async ({ pag
   await tab.getByRole("button", { name: "Save Policy" }).click();
   await expect(tab.getByText("The cancellation policy is saved.")).toBeVisible();
   expect(sent).toEqual([{ path: "frontdesk/cancellation-policy", body: { sections: [{ title: "Free cancellation", body: "Free until two days before you arrive." }] } }]);
+});
+
+test("an administrator changes how much is refunded on a late cancellation", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { asStaff: true, admin: true, sent });
+  await tab.goto("/#/frontdesk/organisation-settings");
+  await tab.getByRole("button", { name: "Room type & Rate" }).click();
+  await tab.getByRole("button", { name: "Cancellation policy" }).click();
+  await expect(tab.getByLabel("Free cancellation until (hours before check-in)")).toHaveValue("48");
+  await tab.getByLabel("Free cancellation until (hours before check-in)").fill("24");
+  await tab.getByLabel("Refunded after that (% of what was paid)").fill("25");
+  await tab.getByRole("button", { name: "Save Rule" }).click();
+  await expect(tab.getByText("The cancellation rule is saved.")).toBeVisible();
+  expect(sent).toEqual([{ path: "frontdesk/cancellation-rule", body: { freeHours: 24, lateRefundPercent: 25 } }]);
+  await tab.getByLabel("Refunded after that (% of what was paid)").fill("120");
+  await expect(tab.getByRole("button", { name: "Save Rule" })).toBeDisabled();
 });
 
 test("attendance lists who was at work, filters it, shows a record's details and clocks people in and out", async ({ page: tab }) => {

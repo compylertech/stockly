@@ -944,10 +944,34 @@ const MAX_NIGHTS = 60;
  * figure shown to the desk is the one recorded.
  */
 export const CANCELLATION_POLICY = "Free until 48 hours before check-in";
-const FREE_CANCELLATION_HOURS = 48;
 const CHECK_IN_HOUR = 14;
-const LATE_CANCELLATION_REFUND_SHARE = 0.5;
-export const cancellationDeadline = (checkIn: string): string => new Date(Date.parse(`${checkIn}T00:00:00Z`) + (CHECK_IN_HOUR - FREE_CANCELLATION_HOURS) * 3_600_000).toISOString();
+
+/** How the hotel cancels: free until some hours before check-in, and after that a share of what was paid goes back. Elysium's own rule until it saves another. */
+export interface CancellationRule {
+  freeHours: number;
+  /** Percent of what was paid that goes back on a late cancellation. */
+  lateRefundPercent: number;
+}
+export const DEFAULT_CANCELLATION_RULE: CancellationRule = { freeHours: 48, lateRefundPercent: 50 };
+
+/** The rule as saved with the workspace; anything missing or out of range is the default. */
+export function cancellationRuleOf(settings: Json | null | undefined): CancellationRule {
+  const saved = settings?.cancellation as Json | undefined;
+  const whole = (v: unknown, max: number) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max ? v : undefined);
+  return {
+    freeHours: whole(saved?.freeHours, 720) ?? DEFAULT_CANCELLATION_RULE.freeHours,
+    lateRefundPercent: whole(saved?.lateRefundPercent, 100) ?? DEFAULT_CANCELLATION_RULE.lateRefundPercent,
+  };
+}
+/** What is sent to save a rule; undefined if either figure isn't a whole number in range. */
+export function cancellationRuleInput(said: Json): CancellationRule | undefined {
+  const { freeHours, lateRefundPercent } = said;
+  if (!Number.isInteger(freeHours) || freeHours < 0 || freeHours > 720) return undefined;
+  if (!Number.isInteger(lateRefundPercent) || lateRefundPercent < 0 || lateRefundPercent > 100) return undefined;
+  return { freeHours, lateRefundPercent };
+}
+export const cancellationPolicyText = (rule: CancellationRule) => (rule.freeHours === 0 ? "Free until check-in" : `Free until ${rule.freeHours} hours before check-in`);
+export const cancellationDeadline = (checkIn: string, rule: CancellationRule = DEFAULT_CANCELLATION_RULE): string => new Date(Date.parse(`${checkIn}T00:00:00Z`) + (CHECK_IN_HOUR - rule.freeHours) * 3_600_000).toISOString();
 
 export interface CancellationOutcome {
   late: boolean;
@@ -956,10 +980,10 @@ export interface CancellationOutcome {
   kept: number;
 }
 /** What cancelling now would do: whether it is late, and of what was paid, how much goes back and how much is kept. */
-export function cancellationOutcome(booking: Json, now = new Date()): CancellationOutcome {
+export function cancellationOutcome(booking: Json, now = new Date(), rule: CancellationRule = DEFAULT_CANCELLATION_RULE): CancellationOutcome {
   const late = !!booking.cancellationDeadline && now.getTime() > Date.parse(String(booking.cancellationDeadline));
   const paid = Math.max(0, Number(booking.amountPaid ?? 0));
-  const refund = late ? Math.round(paid * LATE_CANCELLATION_REFUND_SHARE * 100) / 100 : paid;
+  const refund = late ? Math.round(paid * rule.lateRefundPercent) / 100 : paid;
   return { late, paid, refund, kept: Math.round((paid - refund) * 100) / 100 };
 }
 
@@ -1014,7 +1038,7 @@ export function bookingProblem(booking: NewBooking, units: Json[], bookings: Jso
 }
 
 /** What the core API is sent to make the booking: the booking, a stay in each room at that room's rate, and the guest. */
-export function bookingPayload(booking: NewBooking, units: Json[], propertyId: string, guestId: string, rates: Json[] = []): Json {
+export function bookingPayload(booking: NewBooking, units: Json[], propertyId: string, guestId: string, rates: Json[] = [], rule: CancellationRule = DEFAULT_CANCELLATION_RULE): Json {
   const stays = booking.rooms.map((pick) => {
     const unit = units.find((u) => String(u.id) === pick.unitId)!;
     const kind = units.find((k) => String(k.id) === String(unit.parentUnitId));
@@ -1031,8 +1055,8 @@ export function bookingPayload(booking: NewBooking, units: Json[], propertyId: s
     status: "CONFIRMED",
     source: "DIRECT",
     currency: stays[0]?.currency,
-    cancellationPolicy: CANCELLATION_POLICY,
-    cancellationDeadline: cancellationDeadline(booking.checkIn),
+    cancellationPolicy: cancellationPolicyText(rule),
+    cancellationDeadline: cancellationDeadline(booking.checkIn, rule),
     ...(booking.specialRequests && { specialRequests: booking.specialRequests }),
     units: stays,
     guests: [{ userId: guestId, guestType: "PRIMARY", primaryGuest: true, firstName: booking.guest.firstName, lastName: booking.guest.lastName, email: booking.guest.email, ...(booking.guest.phone && { phone: booking.guest.phone }) }],
@@ -1067,7 +1091,7 @@ export interface FrontdeskBookingDetail {
 }
 
 /** One booking, as its page shows it: the guest, the dates, what is owed and paid, and a stay in each room with the type of room. */
-export function bookingDetail(booking: Json, guests: Json[], stays: Json[], propertyUnits: Json[], bookings: Json[] = [], now = new Date()): FrontdeskBookingDetail {
+export function bookingDetail(booking: Json, guests: Json[], stays: Json[], propertyUnits: Json[], bookings: Json[] = [], now = new Date(), rule: CancellationRule = DEFAULT_CANCELLATION_RULE): FrontdeskBookingDetail {
   const currency = booking.currency;
   const amount = (value: unknown) => money(currency, Number(value ?? 0));
   const primary = guests.find((g) => g.primaryGuest) ?? guests[0];
@@ -1087,7 +1111,7 @@ export function bookingDetail(booking: Json, guests: Json[], stays: Json[], prop
     return kind?.unitType === "ROOM_TYPE" ? String(kind.name) : "";
   };
   const movable = (u: Json) => ["PENDING", "CONFIRMED"].includes(String(u.status));
-  const outcome = CANCELLABLE.has(String(booking.status)) ? cancellationOutcome(booking, now) : undefined;
+  const outcome = CANCELLABLE.has(String(booking.status)) ? cancellationOutcome(booking, now, rule) : undefined;
   return {
     id: String(booking.id),
     number: String(booking.bookingNumber ?? booking.id),
@@ -1759,6 +1783,14 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       return [];
     }
   };
+  /** The hotel's cancellation rule; the default if it can't be read, so a booking is never held up by it. */
+  const cancellationRuleNow = async (req: IncomingMessage, res: ServerResponse): Promise<CancellationRule> => {
+    try {
+      return cancellationRuleOf(await asUser(req, res, "/api/v1/workflows/workspace/frontdesk"));
+    } catch {
+      return DEFAULT_CANCELLATION_RULE;
+    }
+  };
   const bookingsOf = async (req: IncomingMessage, res: ServerResponse, id: string): Promise<Json[]> => (await asUser(req, res, `/api/v1/bookings/property/${id}`)) ?? [];
 
   return {
@@ -1883,7 +1915,7 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       ]);
       if (!booking) throw refuse(404, "NOT_FOUND", "That booking doesn't exist.");
       const [units, bookings] = await Promise.all([asUser(req, res, `/api/v1/property-units/by-property/${booking.propertyId}`), bookingsOf(req, res, String(booking.propertyId))]);
-      return bookingDetail(booking, guests ?? [], stays ?? [], units ?? [], bookings);
+      return bookingDetail(booking, guests ?? [], stays ?? [], units ?? [], bookings, new Date(), await cancellationRuleNow(req, res));
     },
     /** Moves a stay that has not started to another free room of the property; the core API checks it again and refuses a clash. */
     "POST /api/bff/frontdesk/booking-move": async (req: IncomingMessage, res: ServerResponse) => {
@@ -1914,7 +1946,7 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (!CANCELLABLE.has(String(booking.status))) throw refuse(409, "CANNOT_CANCEL", "A booking that has started or ended can't be cancelled here.");
       const me = await asUser(req, res, "/api/v1/workflows/auth/me");
       if (!me?.userId) throw refuse(401, "UNAUTHENTICATED", "Sign in again to cancel a booking.");
-      const outcome = cancellationOutcome(booking);
+      const outcome = cancellationOutcome(booking, new Date(), await cancellationRuleNow(req, res));
       await asUser(req, res, "/api/v1/booking-cancellations", {
         bookingId: id,
         reason,
@@ -2258,6 +2290,15 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       await asUser(req, res, `/api/v1/property-rates/${said.id}`, undefined, "DELETE");
       return { ok: true };
     },
+    "GET /api/bff/frontdesk/cancellation-rule": async (req: IncomingMessage, res: ServerResponse) => cancellationRuleNow(req, res),
+    /** Administrators only: the core API refuses anyone else. Bookings already made keep the deadline they were given. */
+    "POST /api/bff/frontdesk/cancellation-rule": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const input = cancellationRuleInput((await body(req, 1_024)) ?? {});
+      if (!input) throw refuse(400, "BAD_REQUEST", "Give the free hours (0 to 720) and the refund share (0 to 100) as whole numbers.");
+      await asUser(req, res, "/api/v1/workflows/workspace/frontdesk/cancellation", input, "PUT");
+      return input;
+    },
     "GET /api/bff/frontdesk/cancellation-policy": async (req: IncomingMessage, res: ServerResponse) => policyPage(((await asUser(req, res, "/api/v1/admin/storefront/pages")) ?? []).find((x: Json) => x.slug === "cancellation-policy")),
     /** The words only: what is refunded stays the rule above, whatever the page says. */
     "POST /api/bff/frontdesk/cancellation-policy": async (req: IncomingMessage, res: ServerResponse) => {
@@ -2348,7 +2389,7 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       const problem = bookingProblem(booking, units ?? [], bookings, propertyId, rates);
       if (problem) throw refuse(409, "NOT_AVAILABLE", problem);
       const guest = await asUser(req, res, "/api/v1/bookings/guests", { ...booking.guest, phoneNumber: booking.guest.phone });
-      const made = await asUser(req, res, "/api/v1/bookings", bookingPayload(booking, units ?? [], propertyId, String(guest.id), rates));
+      const made = await asUser(req, res, "/api/v1/bookings", bookingPayload(booking, units ?? [], propertyId, String(guest.id), rates, await cancellationRuleNow(req, res)));
       // A booking the desk takes is confirmed; if the core API kept it pending, confirm it.
       if (made?.status !== "CONFIRMED") await asUser(req, res, `/api/v1/bookings/${made.id}/confirm`, {}, "POST");
       return { id: String(made.id), number: String(made.bookingNumber ?? ""), guest: `${booking.guest.firstName} ${booking.guest.lastName}`, newGuest: guest.created === true };
