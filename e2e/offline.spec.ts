@@ -19,11 +19,14 @@ let site: string;
 let profile: string;
 let server: Server | undefined;
 let till: BrowserContext | undefined;
+/** When set, the host sends /index.html to / the way the real one does (a redirected response must still be served to a reload). */
+let redirectIndex = false;
 
 /** Serves a private copy of dist/, so a test can publish a new version into it. */
 async function start() {
   server = createServer((req, res) => {
     let path = normalize(decodeURIComponent(new URL(req.url!, URL_).pathname));
+    if (redirectIndex && path === "/index.html") return void res.writeHead(307, { location: "/" }).end();
     if (path.endsWith("/")) path += "index.html";
     try {
       const file = join(site, path);
@@ -64,6 +67,7 @@ test.beforeEach(async () => {
   site = join(work, "site");
   profile = join(work, "profile");
   cpSync("dist", site, { recursive: true });
+  redirectIndex = false;
   await start();
 });
 
@@ -104,4 +108,35 @@ test("an update replaces the till's files only when every one has arrived", asyn
   page = await openTill();
   await expect.poll(() => page.evaluate(() => caches.keys())).toHaveLength(1);
   expect(await page.evaluate(() => caches.keys())).not.toContain(before);
+});
+
+test("a waiting update is offered in the app, and one tap moves the till onto it", async () => {
+  const page = await openTill();
+  const [before] = await cached(page);
+
+  appendFileSync(join(site, "remotes/pos/remoteEntry.js"), "\n// next version\n");
+  writeServiceWorker(site);
+  await page.evaluate(async () => {
+    const registration = (await navigator.serviceWorker.getRegistration())!;
+    await registration.update().catch(() => {});
+  });
+
+  // It waits, as before: nothing changes under a till that is in use until someone chooses to.
+  const update = page.getByRole("button", { name: "Update now" });
+  await expect(update).toBeVisible({ timeout: 20_000 });
+  expect(await page.evaluate(() => caches.keys())).toHaveLength(2);
+
+  await update.click();
+  const keys = () => page.evaluate(() => caches.keys()).catch(() => [] as string[]);
+  await expect.poll(async () => (await keys()).length, { timeout: 30_000 }).toBe(1);
+  expect(await keys()).not.toContain(before);
+  await expect(update).toBeHidden();
+});
+
+test("a host that redirects /index.html to / still gives a page on an ordinary reload", async () => {
+  redirectIndex = true;
+  const page = await openTill();
+  await cached(page);
+  await page.reload();
+  await expect(page.locator("#root")).not.toBeEmpty({ timeout: 20_000 });
 });

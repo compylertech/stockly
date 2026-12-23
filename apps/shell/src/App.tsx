@@ -2,6 +2,7 @@
 import { Component, Suspense, lazy, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import type { Suite, SuiteApp, SuiteAppId } from "@stockly/contracts";
 import { AppSwitcher, Loader, rememberRoute } from "@stockly/ui";
+import { UpdateBar } from "./UpdateBar";
 
 // Every app is listed for everyone until sign-in moves into the shell.
 const APPS: SuiteApp[] = [
@@ -41,6 +42,8 @@ export function App() {
   const name = APPS.find((a) => a.id === current)!.name;
 
   return (
+    <>
+    <UpdateBar />
     <LoadBoundary
       key={current}
       fallback={
@@ -63,6 +66,7 @@ export function App() {
         <Remote suite={suite} />
       </Suspense>
     </LoadBoundary>
+    </>
   );
 }
 

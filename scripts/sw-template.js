@@ -35,9 +35,12 @@ async function install() {
   }
 }
 
-// No skipWaiting: a new version takes over only once every open tab has closed,
-// so a running till never mixes files from two builds.
+// No skipWaiting of its own accord: a new version waits, so a running till never mixes files from two builds. It takes over once every open
+// tab has closed, or sooner when a person asks for it: the shell's "Update ready" bar sends this message when they choose to reload.
 self.addEventListener("install", (event) => event.waitUntil(install()));
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") void self.skipWaiting();
+});
 
 self.addEventListener("activate", (event) =>
   event.waitUntil(
