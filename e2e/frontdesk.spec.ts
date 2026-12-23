@@ -720,6 +720,28 @@ test("Add New Booking offers only the rooms free in the dates, and takes the boo
   });
 });
 
+test("Add New Booking offers every country's calling code, not four", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent });
+  await tab.goto("/#/frontdesk/add-new-booking");
+  const codes = tab.getByLabel("Country code");
+  await expect(codes).toBeVisible();
+  expect(await codes.locator("option").count()).toBeGreaterThan(200);
+  await expect(codes.locator("option").first()).toHaveText("Ghana (+233)");
+  await tab.getByLabel("Check in").fill("2099-03-11");
+  await tab.getByLabel("Check out").fill("2099-03-13");
+  await tab.getByLabel("Room Type").selectOption({ label: "Studio Suites (GHS 1,200.00)" });
+  await tab.getByLabel("Room", { exact: true }).selectOption({ label: "Chara II" });
+  await tab.getByLabel("First name").fill("Ngozi");
+  await tab.getByLabel("Last name").fill("Okafor");
+  await tab.getByLabel("Email").fill("ngozi@example.com");
+  await codes.selectOption({ label: "Côte d'Ivoire (+225)" });
+  await tab.getByLabel("Phone number").fill("0707070707");
+  await tab.getByRole("button", { name: "Book Room" }).click();
+  await expect(tab.getByRole("status")).toContainText("is confirmed for");
+  expect(sent.at(-1)).toMatchObject({ path: "frontdesk/booking-new", body: { guest: { phone: "+225 0707070707" } } });
+});
+
 test("Add New Booking says what is missing before it asks the server, and says what the server refuses", async ({ page: tab }) => {
   const sent: { path: string; body: unknown }[] = [];
   await serve(tab, ME, { sent, refuseBooking: "Chara II is already booked in those dates." });

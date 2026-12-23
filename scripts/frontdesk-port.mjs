@@ -657,7 +657,7 @@ export default function AddNewBooking() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
-  const [countryCode, setCountryCode] = useState("+233");
+  const [countryCode, setCountryCode] = useState("GH");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [requests, setRequests] = useState("");
   const [busy, setBusy] = useState(false);
@@ -699,7 +699,7 @@ export default function AddNewBooking() {
     setFirstName("");
     setLastName("");
     setEmail("");
-    setCountryCode("+233");
+    setCountryCode("GH");
     setPhoneNumber("");
     setRequests("");
     setProblem("");
@@ -735,7 +735,7 @@ export default function AddNewBooking() {
     if (message) return;
     setBusy(true);
     try {
-      const phone = phoneNumber.trim() ? (countryCode + " " + phoneNumber.trim()).slice(0, 20) : "";
+      const phone = phoneNumber.trim() ? (dialOf(countryCode) + " " + phoneNumber.trim()).slice(0, 20) : "";
       setMade(
         await createBooking({
           property: current ? current.id : undefined,
@@ -877,11 +877,8 @@ export default function AddNewBooking() {
                 <div>
                   <Label htmlFor="guest-phone" className="text-gray-700 text-sm mb-2 block">Phone number</Label>
                   <div className="flex gap-2">
-                    <select aria-label="Country code" value={countryCode} onChange={(e) => setCountryCode(e.target.value)} className={SELECT + " w-24"}>
-                      <option value="+233">+233</option>
-                      <option value="+1">+1</option>
-                      <option value="+44">+44</option>
-                      <option value="+234">+234</option>
+                    <select aria-label="Country code" value={countryCode} onChange={(e) => setCountryCode(e.target.value)} className={SELECT + " w-52"}>
+                      {COUNTRIES.map((c) => <option key={c.iso} value={c.iso}>{c.name} ({c.dial})</option>)}
                     </select>
                     <Input id="guest-phone" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} maxLength={14} placeholder="Enter phone number" className="border border-gray-300" />
                   </div>
@@ -960,7 +957,7 @@ edit("pages/AddNewBooking.tsx", (t) => {
   const head = "export default function AddNewBooking() {";
   if (!t.includes(head)) throw new Error("AddNewBooking was not found");
   return (
-    `import { createBooking, useBookingOptions, useProperty } from "../../data/frontdesk";\nimport { useSearchParams } from "react-router-dom";\n` +
+    `import { createBooking, useBookingOptions, useProperty } from "../../data/frontdesk";\nimport { COUNTRIES, dialOf } from "../../countries";\nimport { useSearchParams } from "react-router-dom";\n` +
     t.slice(0, t.indexOf(head)).replace("import { useState, useEffect } from 'react';", "import { useEffect, useRef, useState } from 'react';") +
     ADD_BOOKING_PAGE
   );
