@@ -9,6 +9,8 @@ export interface Room {
   floor: number;
   status: "available" | "occupied" | "maintenance" | "cleaning";
   housekeeping?: "CLEAN" | "DIRTY" | "CLEANING" | "INSPECTED";
+  priority?: "LOW" | "NORMAL" | "HIGH";
+  note?: string;
   guest?: string;
   checkoutDate?: string;
 }
@@ -226,6 +228,7 @@ export async function addRoomTypePhoto(id: string, file: File): Promise<void> {
   if (response.status === 401) window.dispatchEvent(new Event(SIGNED_OUT));
   if (!response.ok) throw new Error((await response.json().catch(() => null))?.message ?? "That photo couldn't be added.");
 }
+export const setHousekeepingDetails = (id: string, priority: "LOW" | "NORMAL" | "HIGH" | "", note: string) => call<{ ok: true }>("POST", "housekeeping-details", { id, priority, note });
 export const setHousekeeping = (id: string, status: "CLEANING" | "CLEAN" | "INSPECTED") => call<{ ok: true }>("POST", "housekeeping", { id, status });
 
 export interface BookingDetail {

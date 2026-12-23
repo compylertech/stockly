@@ -13,6 +13,10 @@ export interface FrontdeskRoom {
   status: "available" | "occupied" | "maintenance" | "cleaning";
   /** CLEAN, DIRTY, CLEANING or INSPECTED, as the core API keeps it. */
   housekeeping?: string;
+  /** How soon it should be cleaned (LOW, NORMAL, HIGH); absent when none was set, which reads as normal. */
+  priority?: string;
+  /** What whoever cleans it should know. */
+  note?: string;
   guest?: string;
   checkoutDate?: string;
 }
@@ -97,6 +101,8 @@ export function roomsOf(units: Json[], bookings: Json[]): FrontdeskRoom[] {
         floor: u.floorNumber ?? 0,
         status: stay ? "occupied" : base,
         ...(u.housekeepingStatus && { housekeeping: u.housekeepingStatus }),
+        ...(u.housekeepingPriority && { priority: u.housekeepingPriority }),
+        ...(u.housekeepingNote && { note: u.housekeepingNote }),
         ...(stay && { guest: stay.guestName, checkoutDate: stay.checkOutDate ? long(stay.checkOutDate) : undefined }),
       };
     })
@@ -1657,6 +1663,17 @@ export function bookingRows(bookings: Json[], today = day(new Date()), propertyU
 /** What the core API calls each thing a desk does to a booking. */
 export const BOOKING_ACTIONS: Record<string, string> = { confirm: "confirm", "check-in": "check-in", "check-out": "check-out", "no-show": "no-show" };
 const ROOM_STATUSES = new Set(["AVAILABLE", "MAINTENANCE", "BLOCKED", "INACTIVE"]);
+export const HOUSEKEEPING_PRIORITIES = new Set(["LOW", "NORMAL", "HIGH"]);
+
+/** A room's cleaning priority and note as the core API takes them (both replace what is stored), or undefined when they are not valid. */
+export function housekeepingDetailsInput(said: Json): { priority: string | null; note: string } | undefined {
+  const priority = said.priority === undefined || said.priority === "" || said.priority === null ? null : said.priority;
+  if (priority !== null && (typeof priority !== "string" || !HOUSEKEEPING_PRIORITIES.has(priority))) return undefined;
+  const note = said.note === undefined || said.note === null ? "" : said.note;
+  if (typeof note !== "string" || note.trim().length > 500) return undefined;
+  return { priority, note: note.trim() };
+}
+
 /** What housekeeping sets: check-out makes a room DIRTY by itself, so the desk never does. */
 const HOUSEKEEPING = new Set(["CLEANING", "CLEAN", "INSPECTED"]);
 const PHOTO_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
@@ -2302,6 +2319,15 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       const { id, status } = (await body(req)) ?? {};
       if (typeof id !== "string" || !UUID.test(id) || !ROOM_STATUSES.has(status)) throw bad();
       await asUser(req, res, `/api/v1/property-units/${id}/status?status=${status}`, {}, "PATCH");
+      return { ok: true };
+    },
+    /** A room's cleaning priority and note. */
+    "POST /api/bff/frontdesk/housekeeping-details": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 2_048)) ?? {};
+      const details = housekeepingDetailsInput(said);
+      if (typeof said.id !== "string" || !UUID.test(said.id) || !details) throw bad();
+      await asUser(req, res, `/api/v1/property-units/${said.id}/housekeeping-details`, details, "PATCH");
       return { ok: true };
     },
     "POST /api/bff/frontdesk/housekeeping": async (req: IncomingMessage, res: ServerResponse) => {

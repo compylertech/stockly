@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput } from "../src/frontdesk.ts";
+import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput, housekeepingDetailsInput } from "../src/frontdesk.ts";
 import { stayPrice } from "../src/pricing.ts";
 import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
@@ -1032,4 +1032,14 @@ test("a shift is a person, days, a kind and hours that come as a pair", () => {
   for (const bad of [{ kind: "Night" }, { kind: "Morning", start: "09:00" }, { kind: "Morning", start: "9am", end: "17:00" }, { kind: "Morning", start: "09:00", end: "09:00" }, { kind: "Morning", notes: "x".repeat(256) }]) expect(shiftInput({ user: WHO, from: "2027-03-01", ...bad }, true)).toBeUndefined();
   expect(shiftInput({ user: "me", from: "2027-03-01", kind: "Morning" }, true)).toBeUndefined();
   expect(shiftInput({ user: WHO, from: "2027-03-05", to: "2027-03-01", kind: "Morning" }, true)).toBeUndefined();
+});
+
+test("a room's cleaning priority and note: either may be left out, both are replaced, and anything else is refused", () => {
+  expect(housekeepingDetailsInput({ priority: "HIGH", note: "  VIP in at 2pm " })).toEqual({ priority: "HIGH", note: "VIP in at 2pm" });
+  expect(housekeepingDetailsInput({})).toEqual({ priority: null, note: "" });
+  expect(housekeepingDetailsInput({ priority: "", note: "" })).toEqual({ priority: null, note: "" });
+  expect(housekeepingDetailsInput({ priority: "URGENT" })).toBeUndefined();
+  expect(housekeepingDetailsInput({ priority: 1 })).toBeUndefined();
+  expect(housekeepingDetailsInput({ note: "x".repeat(501) })).toBeUndefined();
+  expect(housekeepingDetailsInput({ note: 5 })).toBeUndefined();
 });

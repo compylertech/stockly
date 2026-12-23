@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
-import { Pending, setHousekeeping, useBookings, useRooms, type Room } from "../data/frontdesk";
+import { Pending, setHousekeeping, setHousekeepingDetails, useBookings, useRooms, type Room } from "../data/frontdesk";
 import { pillClass } from "../proto/lib/status-tone";
 import { Pagination } from "../proto/components/Pagination";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../proto/components/ui/table";
@@ -8,6 +8,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 const field = "rounded-lg border border-line bg-white px-3 py-2 text-sm";
 const STATES = { CLEAN: "Cleaned", DIRTY: "Dirty", CLEANING: "Cleaning", INSPECTED: "Inspected" } as const;
 const TONE = { Cleaned: "success", Inspected: "success", Cleaning: "info", Dirty: "danger", "Out of service": "warning" } as const;
+const PRIORITY = { HIGH: "High", NORMAL: "Normal", LOW: "Low" } as const;
+const PRIORITY_TONE = { High: "danger", Normal: "neutral", Low: "info" } as const;
 const BOOKING_TONE = { "Check in": "info", "Check out": "warning", "In house": "success", Vacant: "neutral" } as const;
 
 /** What the room's cleaning state reads, with out of service first: a room out of service is not cleaned or dirty. */
@@ -25,6 +27,9 @@ export default function Housekeeping() {
   const [perPage, setPerPage] = useState(10);
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
+  const [editing, setEditing] = useState<Room | null>(null);
+  const [priority, setPriority] = useState<"" | "LOW" | "NORMAL" | "HIGH">("");
+  const [note, setNote] = useState("");
 
   const due = useMemo(() => {
     const by = new Map<string, string>();
@@ -58,6 +63,26 @@ export default function Housekeeping() {
     setProblem("");
     try {
       await setHousekeeping(room.id, to);
+      rooms.reload();
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  };
+  const edit = (room: Room) => {
+    setEditing(room);
+    setPriority(room.priority ?? "");
+    setNote(room.note ?? "");
+    setProblem("");
+  };
+  const saveDetails = async () => {
+    if (!editing) return;
+    setBusy(editing.id);
+    setProblem("");
+    try {
+      await setHousekeepingDetails(editing.id, priority, note);
+      setEditing(null);
       rooms.reload();
     } catch (e) {
       setProblem((e as Error).message);
@@ -102,10 +127,10 @@ export default function Housekeeping() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    {["Room number", "Room", "Housekeeping Status", "Booking status", "Guest"].map((h, i) => (
+                    {["Room number", "Room", "Housekeeping Status", "Priority", "Booking status", "Guest", "Note"].map((h, i) => (
                       <TableHead key={h} className={`text-ink-muted ${i === 0 ? "pl-6" : ""}`}>{h}</TableHead>
                     ))}
-                    <TableHead className="w-[170px]"><span className="sr-only">Change status</span></TableHead>
+                    <TableHead className="w-[300px]"><span className="sr-only">Change status</span></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -117,9 +142,12 @@ export default function Housekeeping() {
                         <TableCell className="pl-6 text-sm text-ink">{r.number}</TableCell>
                         <TableCell className="text-sm text-ink">{r.type}</TableCell>
                         <TableCell><span className={pillClass(TONE[s])}>{s}</span></TableCell>
+                        <TableCell><span className={pillClass(PRIORITY_TONE[PRIORITY[r.priority ?? "NORMAL"]])}>{PRIORITY[r.priority ?? "NORMAL"]}</span></TableCell>
                         <TableCell><span className={pillClass(BOOKING_TONE[b as keyof typeof BOOKING_TONE])}>{b}</span></TableCell>
                         <TableCell className="text-sm text-ink-muted">{r.guest ?? "-"}</TableCell>
-                        <TableCell>
+                        <TableCell className="max-w-[220px] truncate text-sm text-ink-muted" title={r.note}>{r.note ?? "-"}</TableCell>
+                        <TableCell className="space-x-2 whitespace-nowrap">
+                          <button type="button" aria-label={`Priority and note for room ${r.number}`} onClick={() => edit(r)} className={`${field} py-1`}>Priority and note</button>
                           {r.status !== "maintenance" && (
                             <select
                               aria-label={`Set room ${r.number}`}
@@ -139,7 +167,7 @@ export default function Housekeeping() {
                     );
                   })}
                   {rows.length === 0 && (
-                    <TableRow><TableCell colSpan={6} className="py-8 text-center text-gray-500">{rooms.data.length === 0 ? "No rooms yet." : "No rooms match."}</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={8} className="py-8 text-center text-gray-500">{rooms.data.length === 0 ? "No rooms yet." : "No rooms match."}</TableCell></TableRow>
                   )}
                 </TableBody>
               </Table>
@@ -148,6 +176,30 @@ export default function Housekeeping() {
           <Pagination currentPage={current} totalPages={pages} onPageChange={setPage} itemsPerPage={perPage} onItemsPerPageChange={(n) => { setPerPage(n); setPage(1); }} />
         </Pending>
       </div>
+      {editing && (
+        <div role="dialog" aria-modal="true" aria-label={`Room ${editing.number} priority and note`} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
+            <h3 className="mb-4 text-ink">Room {editing.number}</h3>
+            <label className="mb-4 block text-sm text-ink">
+              <span className="mb-1 block">Priority</span>
+              <select value={priority} onChange={(e) => setPriority(e.target.value as typeof priority)} className={`${field} w-full`}>
+                <option value="">Normal</option>
+                <option value="HIGH">High</option>
+                <option value="LOW">Low</option>
+              </select>
+            </label>
+            <label className="mb-4 block text-sm text-ink">
+              <span className="mb-1 block">Note for whoever cleans it</span>
+              <textarea value={note} maxLength={500} rows={4} onChange={(e) => setNote(e.target.value)} className={`${field} w-full`} placeholder="Guest allergic to feather pillows, VIP arriving at 2pm…" />
+            </label>
+            {problem && <p role="alert" className="mb-3 text-sm text-pill-danger-fg">{problem}</p>}
+            <div className="flex justify-end gap-3">
+              <button type="button" onClick={() => setEditing(null)} className={field}>Cancel</button>
+              <button type="button" disabled={busy === editing.id} onClick={saveDetails} className="rounded-lg bg-ink px-4 py-2 text-sm text-white disabled:opacity-60">{busy === editing.id ? "Saving…" : "Save"}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

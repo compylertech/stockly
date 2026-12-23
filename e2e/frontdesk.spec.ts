@@ -238,7 +238,7 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
     }
     if (path === "frontdesk/tasks") return json(200, TASKS);
     if (path.startsWith("frontdesk/task-comments")) return json(200, [{ id: "c1", author: "Ama Mensah", email: "ama@elysium.example", text: "Towels ordered.", date: "2027-03-01T09:00:00Z" }]);
-    if (path === "frontdesk/task-change" || path === "frontdesk/task-comment" || path === "frontdesk/maintenance-change") {
+    if (path === "frontdesk/task-change" || path === "frontdesk/task-comment" || path === "frontdesk/maintenance-change" || path === "frontdesk/housekeeping-details") {
       desk.sent?.push({ path, body: route.request().postDataJSON() });
       return desk.refuseLoyalty ? json(409, { code: "BAD", message: desk.refuseLoyalty }) : json(200, { ok: true });
     }
@@ -1394,7 +1394,7 @@ test("housekeeping lists each room's cleaning state with what is due today, filt
   const sent: { path: string; body: unknown }[] = [];
   const rooms = [
     { id: "r1", number: "Suite 101", type: "Luxury suite", floor: 1, status: "occupied", housekeeping: "CLEAN", guest: "John Smith" },
-    { id: "r2", number: "Room 102", type: "Standard room", floor: 1, status: "cleaning", housekeeping: "DIRTY" },
+    { id: "r2", number: "Room 102", type: "Standard room", floor: 1, status: "cleaning", housekeeping: "DIRTY", priority: "HIGH", note: "VIP in at 2pm" },
     { id: "r3", number: "Room 103", type: "Standard room", floor: 1, status: "maintenance", housekeeping: "CLEAN" },
     { id: "r4", number: "Room 104", type: "Standard room", floor: 1, status: "available", housekeeping: "INSPECTED" },
   ];
@@ -1406,6 +1406,10 @@ test("housekeeping lists each room's cleaning state with what is due today, filt
   await expect(body.nth(0)).toContainText("Check out");
   await expect(body.nth(1)).toContainText("Dirty");
   await expect(body.nth(1)).toContainText("Check in");
+  // A room's priority and note read in the row: set ones as they are, and a room with none as Normal and "-".
+  await expect(body.nth(1)).toContainText("High");
+  await expect(body.nth(1)).toContainText("VIP in at 2pm");
+  await expect(body.nth(0)).toContainText("Normal");
   await expect(body.nth(2)).toContainText("Out of service");
   await expect(body.nth(2).getByRole("combobox")).toHaveCount(0);
   await expect(body.nth(3)).toContainText("Vacant");
@@ -1413,6 +1417,15 @@ test("housekeeping lists each room's cleaning state with what is due today, filt
   await expect(body).toHaveCount(1);
   await tab.getByLabel("Set room Room 102").selectOption("CLEANING");
   await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/housekeeping", body: { id: "r2", status: "CLEANING" } });
+  // The priority and note are changed from a small form, and both are sent together.
+  await tab.getByRole("button", { name: "Priority and note for room Room 102" }).click();
+  const form = tab.getByRole("dialog");
+  await expect(form.getByLabel("Priority")).toHaveValue("HIGH");
+  await form.getByLabel("Priority").selectOption("LOW");
+  await form.getByLabel("Note for whoever cleans it").fill("  Guest left; strip the bed ");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/housekeeping-details", body: { id: "r2", priority: "LOW", note: "  Guest left; strip the bed " } });
+  await expect(form).toBeHidden();
   await tab.getByLabel("Housekeeping status").selectOption("all");
   await tab.getByLabel("Booking status").selectOption("Vacant");
   await expect(body).toHaveCount(2);
