@@ -569,6 +569,22 @@ export function reportOf(d: Json): FrontdeskReport {
   };
 }
 
+// ==================== GUEST EMAILS ====================
+
+export const GUEST_EMAIL_KINDS = ["BOOKED", "CONFIRMED", "CHECKED_IN", "CHECKED_OUT", "CANCELLATION"] as const;
+export type GuestEmails = Record<(typeof GUEST_EMAIL_KINDS)[number], boolean>;
+
+/** Which automatic guest emails are on, from the saved workspace settings: all of them until the hotel switches one off. */
+export function guestEmailsOf(settings: Json | null | undefined): GuestEmails {
+  const saved = (settings?.bookingEmails ?? {}) as Json;
+  return Object.fromEntries(GUEST_EMAIL_KINDS.map((k) => [k, saved[k] !== false])) as GuestEmails;
+}
+/** What is sent to save the switches: only the five kinds, each true or false; undefined otherwise. */
+export function guestEmailsInput(said: Json): GuestEmails | undefined {
+  if (!GUEST_EMAIL_KINDS.every((k) => typeof said[k] === "boolean")) return undefined;
+  return Object.fromEntries(GUEST_EMAIL_KINDS.map((k) => [k, said[k]])) as GuestEmails;
+}
+
 // ==================== HOUSEKEEPING AND INVENTORY REPORTS ====================
 
 export interface HousekeepingReport {
@@ -2064,15 +2080,8 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
           warnings.push(`${stay.unitName ?? "A room"} couldn't be let go: it may still show as booked.`);
         }
       }
-      let emailed = false;
-      if (notify) {
-        try {
-          await asUser(req, res, `/api/v1/bookings/${id}/email`, { kind: "CANCELLATION" }, "POST");
-          emailed = true;
-        } catch {
-          warnings.push("The guest couldn't be emailed. Check the organisation's email settings, or tell them yourself.");
-        }
-      }
+      // The core API emails the guest by itself when the cancellation is recorded, unless the desk said not to (notifyGuest) or the hotel has that email switched off.
+      const emailed = notify && guestEmailsOf(await asUser(req, res, "/api/v1/workflows/workspace/frontdesk").catch(() => null)).CANCELLATION;
       return { cancelled: true, late: outcome.late, refundDue: outcome.refund > 0, refund: money(booking.currency, outcome.refund), kept: money(booking.currency, outcome.kept), emailed, warnings };
     },
     "GET /api/bff/frontdesk/calendar": async (req: IncomingMessage, res: ServerResponse) => {
@@ -2401,6 +2410,15 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (typeof said.id !== "string" || !UUID.test(said.id)) throw bad();
       await asUser(req, res, `/api/v1/property-rates/${said.id}`, undefined, "DELETE");
       return { ok: true };
+    },
+    "GET /api/bff/frontdesk/guest-emails": async (req: IncomingMessage, res: ServerResponse) => guestEmailsOf(await asUser(req, res, "/api/v1/workflows/workspace/frontdesk")),
+    /** Administrators only: the core API refuses anyone else. */
+    "POST /api/bff/frontdesk/guest-emails": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const input = guestEmailsInput((await body(req, 1_024)) ?? {});
+      if (!input) throw bad();
+      await asUser(req, res, "/api/v1/workflows/workspace/frontdesk/booking-emails", input, "PUT");
+      return input;
     },
     "GET /api/bff/frontdesk/cancellation-rule": async (req: IncomingMessage, res: ServerResponse) => cancellationRuleNow(req, res),
     /** Administrators only: the core API refuses anyone else. Bookings already made keep the deadline they were given. */

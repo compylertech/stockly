@@ -539,6 +539,9 @@ export interface CancellationRuleView {
 }
 export const useCancellationRule = () => useList<CancellationRuleView>("cancellation-rule", true);
 export const saveCancellationRule = (rule: CancellationRuleView) => call<CancellationRuleView>("POST", "cancellation-rule", rule);
+export type GuestEmails = Record<"BOOKED" | "CONFIRMED" | "CHECKED_IN" | "CHECKED_OUT" | "CANCELLATION", boolean>;
+export const useGuestEmails = () => useList<GuestEmails>("guest-emails", true);
+export const saveGuestEmails = (emails: GuestEmails) => call<GuestEmails>("POST", "guest-emails", emails);
 export const savePolicy = (sections: { title: string; body: string }[]) => call<PolicyPage>("POST", "cancellation-policy", { sections });
 
 export interface LoyaltyProgram {

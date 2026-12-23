@@ -203,6 +203,13 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
     }
     if (path === "frontdesk/room-type-list") return json(200, KINDS);
     if (path === "frontdesk/rates") return json(200, RATES);
+    if (path === "frontdesk/guest-emails") {
+      if (route.request().method() === "POST") {
+        desk.sent?.push({ path, body: route.request().postDataJSON() });
+        return json(200, route.request().postDataJSON());
+      }
+      return json(200, { BOOKED: true, CONFIRMED: true, CHECKED_IN: true, CHECKED_OUT: true, CANCELLATION: true });
+    }
     if (path === "frontdesk/cancellation-rule") {
       if (route.request().method() === "POST") {
         desk.sent?.push({ path, body: route.request().postDataJSON() });
@@ -1338,6 +1345,20 @@ test("an administrator changes how much is refunded on a late cancellation", asy
   expect(sent).toEqual([{ path: "frontdesk/cancellation-rule", body: { freeHours: 24, lateRefundPercent: 25, checkInHour: 14 } }]);
   await tab.getByLabel("Refunded after that (% of what was paid)").fill("120");
   await expect(tab.getByRole("button", { name: "Save Rule" })).toBeDisabled();
+});
+
+test("an administrator switches guest emails on and off", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { asStaff: true, admin: true, sent });
+  await tab.goto("/#/frontdesk/organisation-settings");
+  await tab.getByRole("button", { name: "Room type & Rate" }).click();
+  await tab.getByRole("button", { name: "Guest emails" }).click();
+  await expect(tab.getByLabel("Check-in")).toBeChecked();
+  await expect(tab.getByRole("button", { name: "Save Emails" })).toBeDisabled();
+  await tab.getByLabel("Check-in").uncheck();
+  await tab.getByRole("button", { name: "Save Emails" }).click();
+  await expect(tab.getByText("The guest emails are saved.")).toBeVisible();
+  expect(sent).toEqual([{ path: "frontdesk/guest-emails", body: { BOOKED: true, CONFIRMED: true, CHECKED_IN: false, CHECKED_OUT: true, CANCELLATION: true } }]);
 });
 
 test("attendance lists who was at work, filters it, shows a record's details and clocks people in and out", async ({ page: tab }) => {

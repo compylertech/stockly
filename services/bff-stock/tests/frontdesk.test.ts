@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput, housekeepingDetailsInput, isBlocked, blockRows, blockDates, housekeepingReport, inventoryReport } from "../src/frontdesk.ts";
+import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput, housekeepingDetailsInput, isBlocked, blockRows, blockDates, housekeepingReport, inventoryReport, guestEmailsOf, guestEmailsInput } from "../src/frontdesk.ts";
 import { stayPrice } from "../src/pricing.ts";
 import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, cancellationRuleOf, cancellationRuleInput, cancellationPolicyText, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
@@ -461,14 +461,13 @@ const ST2 = "00000000-0000-4000-8000-0000000000c2";
 const cancellable = (over: object = {}) => ({ id: BK, status: "CONFIRMED", currency: "GHS", amountPaid: 1000, cancellationPolicy: "Free until 48 hours before check-in", cancellationDeadline: "2000-01-01T00:00:00.000Z", units: [], ...over });
 const HELD = { [`/api/v1/booking-units/booking/${BK}`]: [{ id: ST1, unitName: "Chara I", status: "CONFIRMED" }, { id: ST2, unitName: "Chara II", status: "CANCELLED" }] };
 
-test("cancelling records what is refunded and kept under the policy, lets go of each room still held, and emails the guest if asked", async () => {
+test("cancelling records what is refunded and kept under the policy, lets go of each room still held, and leaves the guest's email to the core API unless told not to", async () => {
   const { calls, routes } = desk({ ...HELD, [`/api/v1/bookings/${BK}`]: cancellable(), "/api/v1/workflows/auth/me": { userId: "u1" } }, { id: BK, reason: "GUEST_REQUEST", details: " Flight cancelled ", notify: true });
   const result = await at(routes, "POST /api/bff/frontdesk/booking-cancel");
   expect(result).toEqual({ cancelled: true, late: true, refundDue: true, refund: "GH₵500.00", kept: "GH₵500.00", emailed: true, warnings: [] });
   expect(calls.filter((c) => c.send !== undefined).map((c) => [c.method ?? "POST", c.path, c.send])).toEqual([
     ["POST", "/api/v1/booking-cancellations", { bookingId: BK, reason: "GUEST_REQUEST", reasonDetails: "Flight cancelled", cancelledById: "u1", initiatedBy: "STAFF", cancellationFee: 0, refundAmount: 500, penaltyAmount: 500, refundPolicy: "Free until 48 hours before check-in", requiresApproval: false, notifyGuest: true }],
     ["POST", `/api/v1/booking-units/${ST1}/cancel`, {}],
-    ["POST", `/api/v1/bookings/${BK}/email`, { kind: "CANCELLATION" }],
   ]);
 });
 
@@ -480,7 +479,7 @@ test("a cancellation with the guest not to be told sends no email; one that is n
   expect(calls.some((c) => c.path.endsWith("/email"))).toBe(false);
 });
 
-test("if the room or the email fails after the cancellation is recorded, the desk is told, and the booking still reads as cancelled", async () => {
+test("if a room fails to let go after the cancellation is recorded, the desk is told, and the booking still reads as cancelled", async () => {
   const calls: string[] = [];
   const routes = frontdeskRoutes({
     asUser: async (_req, _res, path, _send, method) => {
@@ -498,7 +497,7 @@ test("if the room or the email fails after the cancellation is recorded, the des
   });
   const result = (await at(routes, "POST /api/bff/frontdesk/booking-cancel")) as { cancelled: boolean; warnings: string[] };
   expect(result.cancelled).toBe(true);
-  expect(result.warnings).toEqual(["Chara I couldn't be let go: it may still show as booked.", "The guest couldn't be emailed. Check the organisation's email settings, or tell them yourself."]);
+  expect(result.warnings).toEqual(["Chara I couldn't be let go: it may still show as booked."]);
 });
 
 test("only a booking that has not started can be cancelled, for a reason the core API knows; nothing is sent otherwise", async () => {
@@ -1132,4 +1131,13 @@ test("the inventory report values stock at cost in the item's own unit and lists
   expect(report.byDepartment).toEqual([{ name: "Housekeeping", value: 1200 }, { name: "Kitchen", value: 90 }]);
   expect(report.topItems[0]).toEqual({ name: "Towels", value: 1200 });
   expect(inventoryReport(null)).toMatchObject({ items: 0, value: 0, low: 0 });
+});
+
+test("the guest emails are all on until the hotel switches one off, and only the five kinds can be saved", () => {
+  expect(guestEmailsOf({})).toEqual({ BOOKED: true, CONFIRMED: true, CHECKED_IN: true, CHECKED_OUT: true, CANCELLATION: true });
+  expect(guestEmailsOf({ bookingEmails: { CHECKED_IN: false, CONFIRMED: "no" } })).toMatchObject({ CHECKED_IN: false, CONFIRMED: true });
+  const all = { BOOKED: true, CONFIRMED: true, CHECKED_IN: false, CHECKED_OUT: true, CANCELLATION: true };
+  expect(guestEmailsInput(all)).toEqual(all);
+  expect(guestEmailsInput({ ...all, CHECKED_IN: "off" })).toBeUndefined();
+  expect(guestEmailsInput({ BOOKED: true })).toBeUndefined();
 });

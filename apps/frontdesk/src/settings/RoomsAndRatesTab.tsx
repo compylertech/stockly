@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { Pending, addKind, savePolicy, saveCancellationRule, useCancellationRule, removeKind, removeRate, renameKind, saveRate, useKinds, usePolicy, useRates, useProperty, type KindRow, type RateRow } from "../data/frontdesk";
+import { Pending, addKind, savePolicy, saveGuestEmails, useGuestEmails, type GuestEmails, saveCancellationRule, useCancellationRule, removeKind, removeRate, renameKind, saveRate, useKinds, usePolicy, useRates, useProperty, type KindRow, type RateRow } from "../data/frontdesk";
 import { Button } from "../proto/components/ui/button";
 
 const field = "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-brand";
@@ -11,7 +11,7 @@ type Say = (text: string, failed?: boolean) => void;
 
 /** Room types, the rates that change what a night costs, and the words of the cancellation policy. */
 export default function RoomsAndRatesTab({ admin }: { admin: boolean }) {
-  const subs = admin ? ["Room type", "Rate", "Cancellation policy"] : ["Room type", "Rate"];
+  const subs = admin ? ["Room type", "Rate", "Cancellation policy", "Guest emails"] : ["Room type", "Rate"];
   const [sub, setSub] = useState("Room type");
   const [note, setNote] = useState<{ text: string; failed?: boolean } | null>(null);
   const say: Say = (text, failed) => setNote({ text, failed });
@@ -29,6 +29,7 @@ export default function RoomsAndRatesTab({ admin }: { admin: boolean }) {
       {sub === "Room type" && <Kinds say={say} />}
       {sub === "Rate" && <Rates say={say} />}
       {sub === "Cancellation policy" && admin && <Policy say={say} />}
+      {sub === "Guest emails" && admin && <GuestEmailSwitches say={say} />}
     </div>
   );
 }
@@ -221,6 +222,53 @@ function Rates({ say }: { say: Say }) {
         </table>
       </div>
     </Pending>
+  );
+}
+
+const GUEST_EMAILS: [keyof GuestEmails, string, string][] = [
+  ["BOOKED", "Booking received", "When a booking is made and still waits to be confirmed."],
+  ["CONFIRMED", "Booking confirmed", "When a booking is confirmed (a booking taken at the desk is confirmed straight away)."],
+  ["CHECKED_IN", "Check-in", "A welcome when the guest is checked in."],
+  ["CHECKED_OUT", "Check-out", "A thank-you with the bill when the guest is checked out."],
+  ["CANCELLATION", "Cancellation", "When a booking is cancelled. At the desk, the box on the cancel pop-up still decides for that booking."],
+];
+
+function GuestEmailSwitches({ say }: { say: Say }) {
+  const live = useGuestEmails();
+  const saved = live.data[0];
+  return <Pending live={live} what="the guest emails">{saved && <GuestEmailForm key={JSON.stringify(saved)} saved={saved} say={say} reload={live.reload} />}</Pending>;
+}
+
+function GuestEmailForm({ saved, say, reload }: { saved: GuestEmails; say: Say; reload: () => void }) {
+  const [on, setOn] = useState<GuestEmails>(saved);
+  const [busy, setBusy] = useState(false);
+  const changed = GUEST_EMAILS.some(([k]) => on[k] !== saved[k]);
+  const apply = async () => {
+    setBusy(true);
+    try {
+      await saveGuestEmails(on);
+      say("The guest emails are saved.");
+      reload();
+    } catch (e) {
+      say((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="max-w-2xl rounded-lg border border-gray-200 bg-white p-6">
+      <h3 className="mb-1 text-sm text-gray-900">Emails to the guest</h3>
+      <p className="mb-4 text-sm text-gray-500">Sent by themselves, to the email on the booking, as the booking moves along. A booking with no email is skipped. Each one sent is noted in the booking's history.</p>
+      <div className="space-y-3">
+        {GUEST_EMAILS.map(([k, name, note]) => (
+          <label key={k} className="flex items-start gap-3 text-sm text-gray-700">
+            <input type="checkbox" className="mt-1" checked={on[k]} onChange={(e) => setOn({ ...on, [k]: e.target.checked })} aria-label={name} />
+            <span><span className="block text-gray-900">{name}</span><span className="text-gray-500">{note}</span></span>
+          </label>
+        ))}
+      </div>
+      <Button className="mt-4 h-9 cursor-pointer bg-brand text-white hover:bg-brand/90" disabled={busy || !changed} onClick={apply}>{busy ? "Saving…" : "Save Emails"}</Button>
+    </section>
   );
 }
 
