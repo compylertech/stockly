@@ -73,6 +73,11 @@ const MAINTENANCE = [
   { id: "00000000-0000-4000-8000-0000000000a2", number: "WO-2", title: "Repaint lobby", description: "", room: "", roomId: "", priority: "low", status: "Pending", scheduled: "", assigneeId: "", assignee: "", completed: "", actions: ["assign", "cancel"] },
 ];
 
+const BLOCKS = [
+  { id: "b1", roomId: "r1", room: "101", from: "2027-03-12", to: "2027-03-15", reason: "Fix AC", notes: "Unit replaced", workOrderId: "00000000-0000-4000-8000-0000000000a1" },
+  { id: "b2", roomId: "r2", room: "102", from: "2027-04-01", to: "2027-04-03", reason: "Repaint", notes: "", workOrderId: "" },
+];
+
 const ATTENDANCE = [
   { id: "a1", userId: "u9", staffId: "798", name: "Pearl Adzoko", email: "pearl@elysium.example", role: "Hotel Manager", day: "2027-03-02", date: "Mar 2, 2027", checkIn: "08:00 AM", checkOut: "--", stayTime: "3h 10m", status: "Working", source: "Kiosk", notes: "" },
   { id: "a2", userId: "u1", staffId: "801", name: "Ama Mensah", email: "ama@elysium.example", role: "Front Desk", day: "2027-03-02", date: "Mar 2, 2027", checkIn: "07:30 AM", checkOut: "04:00 PM", stayTime: "8h 30m", status: "Check Out", source: "Web", notes: "Covered a shift" },
@@ -246,7 +251,12 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
       desk.sent?.push({ path, body: route.request().postDataJSON() });
       return json(200, { id: "w9" });
     }
-    if (path === "frontdesk/maintenance") return json(200, MAINTENANCE);
+    if (path === "frontdesk/maintenance") return json(200, MAINTENANCE.map((m, i) => (i === 0 ? { ...m, blockFrom: "2027-03-12", blockTo: "2027-03-15" } : m)));
+    if (path === "frontdesk/room-blocks") return json(200, BLOCKS);
+    if (path === "frontdesk/room-block" || path === "frontdesk/room-block-release") {
+      desk.sent?.push({ path, body: route.request().postDataJSON() });
+      return desk.refuseLoyalty ? json(409, { code: "STAY_IN_THE_WAY", message: desk.refuseLoyalty }) : json(200, { id: "b9", ok: true });
+    }
     if (path.startsWith("frontdesk/calendar")) return json(200, CALENDAR);
     if (path.startsWith("frontdesk/booking-options")) {
       const dated = new URL(route.request().url()).searchParams.get("checkOut");
@@ -1494,9 +1504,56 @@ test("maintenance jobs show what can be done next, move on, and a job is assigne
   await add.getByLabel("What needs doing").fill("Fix shower");
   await add.getByLabel("Room").selectOption({ label: "Suite 101" });
   await add.getByLabel("Scheduled for").fill("2027-03-09");
+  // Taking the room out of service is optional, and needs both days, the second after the first.
+  await add.getByLabel("Out of service from").fill("2027-03-10");
+  await add.getByLabel("Back in service on").fill("2027-03-10");
   await add.getByRole("button", { name: "Add maintenance" }).click();
-  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/maintenance", body: expect.objectContaining({ title: "Fix shower", room: "r1", scheduled: "2027-03-09", priority: "medium" }) });
+  await expect(add.getByRole("alert")).toContainText("later day it is back");
+  await add.getByLabel("Back in service on").fill("2027-03-12");
+  await add.getByRole("button", { name: "Add maintenance" }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/maintenance", body: expect.objectContaining({ title: "Fix shower", room: "r1", scheduled: "2027-03-09", priority: "medium", blockFrom: "2027-03-10", blockTo: "2027-03-12" }) });
   expect((await new AxeBuilder({ page: tab }).include("main").analyze()).violations).toEqual([]);
+});
+
+test("rooms out of service: a job shows its dates, a room is blocked or put back, and a refusal is told", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent, admin: true });
+  await tab.goto("/#/frontdesk/tasks-maintenance");
+  await tab.getByRole("tab", { name: "Maintenance" }).click();
+  await expect(tab.locator("tbody tr").first()).toContainText("12 Mar 2027 to 15 Mar 2027");
+  const panel = tab.getByRole("region", { name: "Rooms out of service" });
+  await expect(panel.getByRole("listitem")).toHaveCount(2);
+  await expect(panel.getByRole("listitem").first()).toContainText("from a maintenance job");
+  await panel.getByRole("button", { name: "Put room 102 back in service" }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/room-block-release", body: { id: "b2" } });
+
+  await tab.getByRole("button", { name: "Block a room" }).click();
+  const form = tab.getByRole("dialog");
+  await form.getByRole("button", { name: "Block room" }).click();
+  await expect(form.getByRole("alert")).toContainText("Choose the room");
+  await form.getByLabel("Room").selectOption({ label: "Suite 101" });
+  await form.getByLabel("Reason").fill("Water damage");
+  await form.getByLabel("Out of service from").fill("2027-05-01");
+  await form.getByLabel("Back in service on").fill("2027-05-04");
+  await form.getByRole("button", { name: "Block room" }).click();
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/room-block", body: { room: "r1", from: "2027-05-01", to: "2027-05-04", reason: "Water damage" } });
+  await expect(form).toBeHidden();
+  expect((await new AxeBuilder({ page: tab }).include("main").analyze()).violations).toEqual([]);
+});
+
+test("a stay in the way of a block is told to the person, and nothing is blocked", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent, admin: true, refuseLoyalty: "A guest is booked into 101 on some of those nights. Move or cancel the stay first." });
+  await tab.goto("/#/frontdesk/tasks-maintenance");
+  await tab.getByRole("tab", { name: "Maintenance" }).click();
+  await tab.getByRole("button", { name: "Block a room" }).click();
+  const form = tab.getByRole("dialog");
+  await form.getByLabel("Room").selectOption({ label: "Suite 101" });
+  await form.getByLabel("Reason").fill("Water damage");
+  await form.getByLabel("Out of service from").fill("2027-05-01");
+  await form.getByLabel("Back in service on").fill("2027-05-04");
+  await form.getByRole("button", { name: "Block room" }).click();
+  await expect(form.getByRole("alert")).toContainText("A guest is booked into 101");
 });
 
 test("a refused task change is told", async ({ page: tab }) => {

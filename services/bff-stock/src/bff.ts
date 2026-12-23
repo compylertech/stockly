@@ -47,6 +47,12 @@ const CHANGE_REFUSALS = [
   "NOT_UPCOMING",
   "NOT_CANCELLED",
   "EMAIL_FAILED",
+  // Taking a room out of service between two dates, and booking over one.
+  "UNIT_BLOCKED",
+  "STAY_IN_THE_WAY",
+  "ALREADY_BLOCKED",
+  "BAD_DATES",
+  "NOT_A_ROOM",
   // The hotel's loyalty programme and spending points at the desk.
   "NO_EARNING_RATE",
   "DUPLICATE_TIER_POINTS",

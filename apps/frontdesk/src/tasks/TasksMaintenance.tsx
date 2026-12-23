@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Eye, Search } from "lucide-react";
 import {
-  Pending, addTaskComment, changeTask, createMaintenance, createTask, moveMaintenance, useAccount, useAssignees, useMaintenance, useRooms, useTaskComments, useTasks,
+  Pending, addTaskComment, blockRoom, changeTask, createMaintenance, createTask, moveMaintenance, releaseRoomBlock, useAccount, useAssignees, useMaintenance, useRoomBlocks, useRooms, useTaskComments, useTasks,
   type MaintenanceRow, type TaskRow,
 } from "../data/frontdesk";
 import { Dialog } from "../ui";
@@ -236,12 +236,14 @@ function TaskDetails({ task, assignees, onClose, change, onComment }: { task: Ta
 
 function Maintenance({ assignees }: { assignees: Assignee[] }) {
   const live = useMaintenance();
+  const blocks = useRoomBlocks();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [priority, setPriority] = useState("all");
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
   const [adding, setAdding] = useState(false);
+  const [blocking, setBlocking] = useState(false);
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
   const shown = useMemo(
@@ -252,12 +254,26 @@ function Maintenance({ assignees }: { assignees: Assignee[] }) {
   const current = Math.min(page, pages);
   const rows = shown.slice((current - 1) * perPage, current * perPage);
   const reset = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLSelectElement>) => { set(e.target.value); setPage(1); };
+  const release = async (id: string) => {
+    setBusy(id);
+    setProblem("");
+    try {
+      await releaseRoomBlock(id);
+      blocks.reload();
+      live.reload();
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  };
   const move = async (m: MaintenanceRow, action: MaintenanceRow["actions"][number], assignee?: string) => {
     setBusy(m.id);
     setProblem("");
     try {
       await moveMaintenance(m.id, action, assignee);
       live.reload();
+      if (action === "complete" || action === "cancel") blocks.reload();
     } catch (e) {
       setProblem((e as Error).message);
     } finally {
@@ -282,7 +298,10 @@ function Maintenance({ assignees }: { assignees: Assignee[] }) {
             {PRIORITIES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </div>
-        <Button className="cursor-pointer bg-brand text-white hover:bg-brand/90" onClick={() => setAdding(true)}>Add Maintenance</Button>
+        <span className="flex gap-2">
+          <Button variant="outline" className="cursor-pointer" onClick={() => setBlocking(true)}>Block a room</Button>
+          <Button className="cursor-pointer bg-brand text-white hover:bg-brand/90" onClick={() => setAdding(true)}>Add Maintenance</Button>
+        </span>
       </div>
       {problem && <p role="alert" className="text-sm text-pill-danger-fg">{problem}</p>}
       <Pending live={live} what="the maintenance jobs">
@@ -291,7 +310,7 @@ function Maintenance({ assignees }: { assignees: Assignee[] }) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  {["Job", "Room", "Maintenance", "Scheduled", "Assigned to", "Priority", "Status"].map((h, i) => <TableHead key={h} className={`text-ink-muted ${i === 0 ? "pl-6" : ""}`}>{h}</TableHead>)}
+                  {["Job", "Room", "Maintenance", "Scheduled", "Out of service", "Assigned to", "Priority", "Status"].map((h, i) => <TableHead key={h} className={`text-ink-muted ${i === 0 ? "pl-6" : ""}`}>{h}</TableHead>)}
                   <TableHead><span className="sr-only">Actions</span></TableHead>
                 </TableRow>
               </TableHeader>
@@ -302,6 +321,7 @@ function Maintenance({ assignees }: { assignees: Assignee[] }) {
                     <TableCell className="text-sm text-ink">{m.room || "-"}</TableCell>
                     <TableCell className="text-sm text-ink">{m.title}{m.description && <span className="block text-xs text-ink-muted">{m.description}</span>}</TableCell>
                     <TableCell className="text-sm text-ink">{dayOf(m.scheduled)}</TableCell>
+                    <TableCell className="text-sm text-ink">{m.blockFrom && m.blockTo ? `${dayOf(m.blockFrom)} to ${dayOf(m.blockTo)}` : "-"}</TableCell>
                     <TableCell className="text-sm text-ink">{m.assignee || "Unassigned"}</TableCell>
                     <TableCell className="text-sm text-ink">{priorityName(m.priority)}</TableCell>
                     <TableCell><span className={pillClass(TONE[m.status])}>{m.status}</span></TableCell>
@@ -317,30 +337,93 @@ function Maintenance({ assignees }: { assignees: Assignee[] }) {
                     </TableCell>
                   </TableRow>
                 ))}
-                {rows.length === 0 && <TableRow><TableCell colSpan={8} className="py-8 text-center text-gray-500">{live.data.length === 0 ? "No maintenance jobs yet." : "No jobs match."}</TableCell></TableRow>}
+                {rows.length === 0 && <TableRow><TableCell colSpan={9} className="py-8 text-center text-gray-500">{live.data.length === 0 ? "No maintenance jobs yet." : "No jobs match."}</TableCell></TableRow>}
               </TableBody>
             </Table>
           </div>
         </div>
         <Pagination currentPage={current} totalPages={pages} onPageChange={setPage} itemsPerPage={perPage} onItemsPerPageChange={(n) => { setPerPage(n); setPage(1); }} />
       </Pending>
-      {adding && <AddMaintenance assignees={assignees} onClose={() => setAdding(false)} onDone={() => { setAdding(false); live.reload(); }} />}
+      <section aria-label="Rooms out of service" className="mt-6">
+        <h3 className="mb-2 text-ink">Rooms out of service</h3>
+        <p className="mb-3 text-sm text-ink-muted">A room here can't be booked for those nights, and the desk can't put a guest in it. The room is back on the day shown.</p>
+        <Pending live={blocks} what="the rooms out of service">
+          {blocks.data.length === 0 ? (
+            <p className="text-sm text-ink-muted">No room is out of service.</p>
+          ) : (
+            <ul className="divide-y rounded-lg border border-line bg-white">
+              {blocks.data.map((b) => (
+                <li key={b.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                  <span>
+                    <b className="text-ink">{b.room}</b> · {dayOf(b.from)} to {dayOf(b.to)}
+                    <span className="block text-ink-muted">{b.reason}{b.notes ? ` · ${b.notes}` : ""}{b.workOrderId ? " · from a maintenance job" : ""}</span>
+                  </span>
+                  <Button variant="outline" className="h-8 cursor-pointer" disabled={busy === b.id} aria-label={`Put room ${b.room} back in service`} onClick={() => release(b.id)}>Put back in service</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Pending>
+      </section>
+      {adding && <AddMaintenance assignees={assignees} onClose={() => setAdding(false)} onDone={(warning) => { setAdding(false); if (warning) setProblem(warning); live.reload(); blocks.reload(); }} />}
+      {blocking && <BlockRoom onClose={() => setBlocking(false)} onDone={() => { setBlocking(false); blocks.reload(); live.reload(); }} />}
     </>
   );
 }
 
-function AddMaintenance({ assignees, onClose, onDone }: { assignees: Assignee[]; onClose: () => void; onDone: () => void }) {
+function AddMaintenance({ assignees, onClose, onDone }: { assignees: Assignee[]; onClose: () => void; onDone: (warning?: string) => void }) {
   const rooms = useRooms().data;
-  const [f, setF] = useState({ title: "", room: "", description: "", scheduled: "", assignee: "", priority: "medium" });
+  const [f, setF] = useState({ title: "", room: "", description: "", scheduled: "", assignee: "", priority: "medium", blockFrom: "", blockTo: "" });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
   const save = async () => {
     if (!f.title.trim()) return setProblem("Say what needs doing.");
+    if ((f.blockFrom || f.blockTo) && (!f.room || !f.blockFrom || !f.blockTo || f.blockTo <= f.blockFrom)) return setProblem("To take the room out of service, choose the room, the day it goes out and a later day it is back.");
     setBusy(true);
     setProblem("");
     try {
-      await createMaintenance({ title: f.title, description: f.description, priority: f.priority as TaskRow["priority"], room: f.room, scheduled: f.scheduled, assignee: f.assignee });
+      const made = await createMaintenance({ title: f.title, description: f.description, priority: f.priority as TaskRow["priority"], room: f.room, scheduled: f.scheduled, assignee: f.assignee, ...(f.blockFrom && f.blockTo && { blockFrom: f.blockFrom, blockTo: f.blockTo }) });
+      onDone(made.warning);
+    } catch (e) {
+      setProblem((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onClose={onClose} title="Add maintenance" description="A repair job for a room or the property. Give dates below to keep the room out of service while it is done; leave them empty and the room stays bookable.">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Labelled label="What needs doing"><input className={field} value={f.title} maxLength={120} onChange={set("title")} /></Labelled>
+        <Labelled label="Room"><select className={field} value={f.room} onChange={set("room")}><option value="">Whole property</option>{rooms.map((r) => <option key={r.id} value={r.id}>{r.number}</option>)}</select></Labelled>
+        <Labelled label="Scheduled for"><input className={field} type="date" value={f.scheduled} onChange={set("scheduled")} /></Labelled>
+        <Labelled label="Assign to"><select className={field} value={f.assignee} onChange={set("assignee")}><option value="">Nobody yet</option>{assignees.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Labelled>
+        <Labelled label="Priority"><select className={field} value={f.priority} onChange={set("priority")}>{PRIORITIES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Labelled>
+        <Labelled label="Out of service from"><input className={field} type="date" disabled={!f.room} value={f.blockFrom} onChange={set("blockFrom")} /></Labelled>
+        <Labelled label="Back in service on"><input className={field} type="date" disabled={!f.room} min={f.blockFrom || undefined} value={f.blockTo} onChange={set("blockTo")} /></Labelled>
+      </div>
+      <div className="mt-4"><Labelled label="Description"><textarea className={field} rows={3} maxLength={1000} value={f.description} onChange={set("description")} /></Labelled></div>
+      {problem && <p role="alert" className="mt-3 text-sm text-red-600">{problem}</p>}
+      <div className="mt-4 flex justify-end gap-2">
+        <Button variant="outline" className="cursor-pointer" onClick={onClose}>Cancel</Button>
+        <Button className="cursor-pointer bg-brand text-white hover:bg-brand/90" disabled={busy} onClick={save}>Add maintenance</Button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Takes a room out of service between two dates for a reason of its own, with no job behind it. */
+function BlockRoom({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const rooms = useRooms().data;
+  const [f, setF] = useState({ room: "", from: "", to: "", reason: "", notes: "" });
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
+  const save = async () => {
+    if (!f.room || !f.from || !f.to || f.to <= f.from || !f.reason.trim()) return setProblem("Choose the room, the day it goes out of service and a later day it is back, and give a reason.");
+    setBusy(true);
+    setProblem("");
+    try {
+      await blockRoom({ room: f.room, from: f.from, to: f.to, reason: f.reason, ...(f.notes.trim() && { notes: f.notes }) });
       onDone();
     } catch (e) {
       setProblem((e as Error).message);
@@ -348,19 +431,18 @@ function AddMaintenance({ assignees, onClose, onDone }: { assignees: Assignee[];
     }
   };
   return (
-    <Dialog open onClose={onClose} title="Add maintenance" description="A repair job for a room or the property. Setting a room out of service is done from the room's page.">
+    <Dialog open onClose={onClose} title="Block a room" description="Take a room out of service between two dates. It can't be booked for those nights, and a night with a guest in it can't be blocked.">
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Labelled label="What needs doing"><input className={field} value={f.title} maxLength={120} onChange={set("title")} /></Labelled>
-        <Labelled label="Room"><select className={field} value={f.room} onChange={set("room")}><option value="">Whole property</option>{rooms.map((r) => <option key={r.id} value={r.id}>{r.number}</option>)}</select></Labelled>
-        <Labelled label="Scheduled for"><input className={field} type="date" value={f.scheduled} onChange={set("scheduled")} /></Labelled>
-        <Labelled label="Assign to"><select className={field} value={f.assignee} onChange={set("assignee")}><option value="">Nobody yet</option>{assignees.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Labelled>
-        <Labelled label="Priority"><select className={field} value={f.priority} onChange={set("priority")}>{PRIORITIES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Labelled>
+        <Labelled label="Room"><select className={field} value={f.room} onChange={set("room")}><option value="">Choose a room</option>{rooms.map((r) => <option key={r.id} value={r.id}>{r.number}</option>)}</select></Labelled>
+        <Labelled label="Reason"><input className={field} value={f.reason} maxLength={200} onChange={set("reason")} /></Labelled>
+        <Labelled label="Out of service from"><input className={field} type="date" value={f.from} onChange={set("from")} /></Labelled>
+        <Labelled label="Back in service on"><input className={field} type="date" min={f.from || undefined} value={f.to} onChange={set("to")} /></Labelled>
       </div>
-      <div className="mt-4"><Labelled label="Description"><textarea className={field} rows={3} maxLength={1000} value={f.description} onChange={set("description")} /></Labelled></div>
+      <div className="mt-4"><Labelled label="Notes"><textarea className={field} rows={3} maxLength={500} value={f.notes} onChange={set("notes")} /></Labelled></div>
       {problem && <p role="alert" className="mt-3 text-sm text-red-600">{problem}</p>}
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="outline" className="cursor-pointer" onClick={onClose}>Cancel</Button>
-        <Button className="cursor-pointer bg-brand text-white hover:bg-brand/90" disabled={busy} onClick={save}>Add maintenance</Button>
+        <Button className="cursor-pointer bg-brand text-white hover:bg-brand/90" disabled={busy} onClick={save}>Block room</Button>
       </div>
     </Dialog>
   );

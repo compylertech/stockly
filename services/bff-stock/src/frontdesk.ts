@@ -291,6 +291,14 @@ const takesBookings = (u: Json) => !GROUPS.has(u.unitType) && u.active !== false
  * Whether a room has a stay in these dates. The core API's own rule, so the form never offers what it would refuse: a stay that is not
  * cancelled and starts on or before the check-out day and ends on or after the check-in day clashes (a same-day turnover too).
  */
+/**
+ * Whether the room is out of service for any night of a stay from {@code from} to {@code to} (the day the guest leaves). A block runs from its
+ * first night to the day the room is back, so a guest may arrive on that day, just as one can on a checkout day.
+ */
+export function isBlocked(blocks: Json[], unitId: string, from: string, to: string): boolean {
+  return blocks.some((b) => String(b.unitId) === unitId && String(b.startsOn) < to && String(b.endsOn) > from);
+}
+
 export function isTaken(bookings: Json[], unitId: string, from: string, to: string): boolean {
   return bookings.some((b) =>
     (b.units ?? []).some(
@@ -329,7 +337,7 @@ function priced(kind: Json, dates: { from: string; to: string } | undefined, rat
 }
 
 /** What the new-booking form offers: each room type with its rooms, and which of them are free in the dates. */
-export function bookingOptions(units: Json[], bookings: Json[], dates?: { from: string; to: string }, rates: Json[] = []): BookingOptionKind[] {
+export function bookingOptions(units: Json[], bookings: Json[], dates?: { from: string; to: string }, rates: Json[] = [], blocks: Json[] = []): BookingOptionKind[] {
   const kinds = units.filter((u) => u.unitType === "ROOM_TYPE" && u.active !== false);
   const byKind = new Map<string, Json[]>();
   const loose: Json[] = [];
@@ -338,7 +346,7 @@ export function bookingOptions(units: Json[], bookings: Json[], dates?: { from: 
     if (kind) byKind.set(String(kind.id), [...(byKind.get(String(kind.id)) ?? []), u]);
     else loose.push(u);
   }
-  const room = (u: Json): BookingOptionRoom => ({ id: String(u.id), name: String(u.name ?? u.code), free: !dates || !isTaken(bookings, String(u.id), dates.from, dates.to) });
+  const room = (u: Json): BookingOptionRoom => ({ id: String(u.id), name: String(u.name ?? u.code), free: !dates || (!isTaken(bookings, String(u.id), dates.from, dates.to) && !isBlocked(blocks, String(u.id), dates.from, dates.to)) });
   const out: BookingOptionKind[] = kinds
     .filter((k) => byKind.has(String(k.id)))
     .map((k) => ({ id: String(k.id), name: String(k.name ?? k.code), ...priced(k, dates, rates), currency: String(k.currency ?? ""), maxGuests: Number(k.maxGuests ?? 0), rooms: byKind.get(String(k.id))!.map(room).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })) }));
@@ -800,6 +808,33 @@ export interface MaintenanceRow {
   completed: string;
   /** What the desk can do next to it, in the words of the route. */
   actions: ("assign" | "start" | "hold" | "complete" | "cancel")[];
+  /** The room's out-of-service stretch for this job, when it has one: the first night and the day the room is back. */
+  blockFrom?: string;
+  blockTo?: string;
+}
+
+export interface RoomBlockRow {
+  id: string;
+  roomId: string;
+  room: string;
+  from: string;
+  to: string;
+  reason: string;
+  notes: string;
+  workOrderId: string;
+}
+
+/** The rooms that are, or will be, out of service. */
+export function blockRows(list: Json[] | null | undefined): RoomBlockRow[] {
+  return (list ?? [])
+    .map((b) => ({ id: String(b.id), roomId: String(b.unitId ?? ""), room: String(b.room ?? ""), from: String(b.startsOn ?? ""), to: String(b.endsOn ?? ""), reason: String(b.reason ?? ""), notes: String(b.notes ?? ""), workOrderId: b.workOrderId ? String(b.workOrderId) : "" }))
+    .sort((a, b) => a.from.localeCompare(b.from) || a.room.localeCompare(b.room, undefined, { numeric: true }));
+}
+
+/** A stretch of dates for a room to be out of service, from what was said, or undefined when it is not a real one (to is the day it is back). */
+export function blockDates(said: Json): { from: string; to: string } | undefined {
+  const { from, to } = said;
+  return isoDay(from) && isoDay(to) && to > from ? { from, to } : undefined;
 }
 
 const WORK_STATUS: Record<string, [MaintenanceRow["status"], MaintenanceRow["actions"]]> = {
@@ -813,8 +848,13 @@ const WORK_STATUS: Record<string, [MaintenanceRow["status"], MaintenanceRow["act
   CANCELLED: ["Cancelled", []],
 };
 
+const blockOf = (w: Json, blocks: Json[]) => {
+  const own = blocks.find((b) => b.workOrderId && String(b.workOrderId) === String(w.id));
+  return own ? { blockFrom: String(own.startsOn), blockTo: String(own.endsOn) } : {};
+};
+
 /** The property's work orders, the open ones first, the soonest scheduled first. */
-export function maintenanceRows(page: Json | Json[] | null): MaintenanceRow[] {
+export function maintenanceRows(page: Json | Json[] | null, blocks: Json[] = []): MaintenanceRow[] {
   const list: Json[] = Array.isArray(page) ? page : (page?.content ?? []);
   const rank = (m: MaintenanceRow) => (m.status === "Done" || m.status === "Cancelled" ? 1 : 0);
   return list
@@ -834,6 +874,7 @@ export function maintenanceRows(page: Json | Json[] | null): MaintenanceRow[] {
         assignee: String(w.assignedToName ?? ""),
         completed: w.completedAt ? String(w.completedAt).slice(0, 10) : "",
         actions,
+        ...blockOf(w, blocks),
       };
     })
     .sort((a, b) => rank(a) - rank(b) || (a.scheduled || "9999").localeCompare(b.scheduled || "9999") || a.number.localeCompare(b.number, undefined, { numeric: true }));
@@ -1709,6 +1750,15 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
   };
   /** The property's active rates; a desk that may not read them prices from base rates. */
   const ratesOf = async (req: IncomingMessage, res: ServerResponse, id: string, _units: Json[] = []): Promise<Json[]> => (await asUser(req, res, `/api/v1/property-rates/by-property/${id}/active`).catch(() => [])) ?? [];
+  /** The rooms out of service from now on; a backend that does not have blocks yet, or a person who may not read them, reads as none. */
+  const blocksOf = async (req: IncomingMessage, res: ServerResponse, id: string): Promise<Json[]> => {
+    try {
+      return (await asUser(req, res, `/api/v1/workflows/hotel-room-blocks?property=${id}`)) ?? [];
+    } catch (e) {
+      if ((e as { status?: number }).status === 401) throw e;
+      return [];
+    }
+  };
   const bookingsOf = async (req: IncomingMessage, res: ServerResponse, id: string): Promise<Json[]> => (await asUser(req, res, `/api/v1/bookings/property/${id}`)) ?? [];
 
   return {
@@ -2012,7 +2062,32 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       return { ok: true };
     },
     /** The property's maintenance work orders. */
-    "GET /api/bff/frontdesk/maintenance": async (req: IncomingMessage, res: ServerResponse) => maintenanceRows(await asUser(req, res, `/api/v1/work-orders/property/${await property(req, res)}?size=200&sort=createdAt,desc`)),
+    "GET /api/bff/frontdesk/maintenance": async (req: IncomingMessage, res: ServerResponse) => {
+      const id = await property(req, res);
+      const [orders, blocks] = await Promise.all([asUser(req, res, `/api/v1/work-orders/property/${id}?size=200&sort=createdAt,desc`), blocksOf(req, res, id)]);
+      return maintenanceRows(orders, blocks);
+    },
+    /** The rooms that are or will be out of service. */
+    "GET /api/bff/frontdesk/room-blocks": async (req: IncomingMessage, res: ServerResponse) => blockRows(await blocksOf(req, res, await property(req, res))),
+    /** Takes a room out of service between two dates (the second is the day it is back), for a reason of its own rather than a job. */
+    "POST /api/bff/frontdesk/room-block": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 2_048)) ?? {};
+      const dates = blockDates(said);
+      const reason = typeof said.reason === "string" ? said.reason.trim() : "";
+      const notes = typeof said.notes === "string" ? said.notes.trim() : "";
+      if (typeof said.room !== "string" || !UUID.test(said.room) || !dates || !reason || reason.length > 200 || notes.length > 500) throw refuse(400, "BAD_REQUEST", "Choose the room, the day it goes out of service and the day it is back, and give a reason.");
+      const made = await asUser(req, res, "/api/v1/workflows/hotel-room-blocks", { unitId: said.room, startsOn: dates.from, endsOn: dates.to, reason, ...(notes && { notes }) }, "POST");
+      return { id: String(made?.id ?? "") };
+    },
+    /** Puts a room back in service now. */
+    "POST /api/bff/frontdesk/room-block-release": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const said = (await body(req, 1_024)) ?? {};
+      if (typeof said.id !== "string" || !UUID.test(said.id)) throw bad();
+      await asUser(req, res, `/api/v1/workflows/hotel-room-blocks/${said.id}`, undefined, "DELETE");
+      return { ok: true };
+    },
     "POST /api/bff/frontdesk/maintenance": async (req: IncomingMessage, res: ServerResponse) => {
       requireOwnPage(req);
       const said = (await body(req, 8_192)) ?? {};
@@ -2021,9 +2096,18 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (!chosen) throw refuse(404, "NOT_FOUND", "No property has been set up for this hotel yet.");
       const order = newWorkOrder(said, String(chosen.id));
       if (!order) throw refuse(400, "BAD_REQUEST", "Give the job a name and a priority; a room, a day and who does it are optional.");
-      // The core API makes it open, or assigned when given to someone.
+      const dates = said.blockFrom || said.blockTo ? blockDates({ from: said.blockFrom, to: said.blockTo }) : undefined;
+      if ((said.blockFrom || said.blockTo) && (!dates || !said.room)) throw refuse(400, "BAD_REQUEST", "To take the room out of service, choose the room, the day it goes out and the day it is back.");
+      // A job that blocks a room is checked first, so a stay in the way is refused before anything is made.
       const made = await asUser(req, res, "/api/v1/work-orders", order, "POST");
-      return { id: String(made?.id ?? "") };
+      if (!dates) return { id: String(made?.id ?? "") };
+      // The job exists from here on: a block that can't be made is a warning, not a failure that invites adding the job twice.
+      try {
+        await asUser(req, res, "/api/v1/workflows/hotel-room-blocks", { unitId: said.room, startsOn: dates.from, endsOn: dates.to, reason: order.title, workOrderId: made?.id }, "POST");
+        return { id: String(made?.id ?? "") };
+      } catch (e) {
+        return { id: String(made?.id ?? ""), warning: `The job was added, but the room couldn't be taken out of service: ${(e as { message?: string }).message ?? "try again from the room blocks."}` };
+      }
     },
     /** Moves a work order on: start, hold, complete or cancel. */
     "POST /api/bff/frontdesk/maintenance-change": async (req: IncomingMessage, res: ServerResponse) => {
@@ -2032,6 +2116,8 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (typeof said.id !== "string" || !UUID.test(said.id) || !["assign", "start", "hold", "complete", "cancel"].includes(said.action)) throw bad();
       if (said.action === "assign" && (typeof said.assignee !== "string" || !UUID.test(said.assignee))) throw bad();
       await orRefuse(() => asUser(req, res, `/api/v1/work-orders/${said.id}/${said.action === "assign" ? `assign/${said.assignee}` : said.action}`, {}), refuse, "job");
+      // A job that is finished or called off no longer keeps its room out of service.
+      if (said.action === "complete" || said.action === "cancel") await asUser(req, res, `/api/v1/workflows/hotel-room-blocks/by-work-order/${said.id}`, undefined, "DELETE").catch(() => undefined);
       return { ok: true };
     },
     "GET /api/bff/frontdesk/report": async (req: IncomingMessage, res: ServerResponse) => {
@@ -2244,7 +2330,8 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if ((from || to) && !(isoDay(from) && isoDay(to) && to > from)) throw bad();
       const id = await property(req, res);
       const [units, bookings] = await Promise.all([asUser(req, res, `/api/v1/property-units/by-property/${id}`), bookingsOf(req, res, id)]);
-      return bookingOptions(units ?? [], bookings, from && to ? { from, to } : undefined, from && to ? await ratesOf(req, res, id, units ?? []) : []);
+      const window = from && to ? { from, to } : undefined;
+      return bookingOptions(units ?? [], bookings, window, window ? await ratesOf(req, res, id, units ?? []) : [], window ? await blocksOf(req, res, id) : []);
     },
     /** Takes a booking: finds or adds the guest, then makes the booking with a stay in each room. The core API refuses a clash again if one slipped in. */
     "POST /api/bff/frontdesk/booking-new": async (req: IncomingMessage, res: ServerResponse) => {

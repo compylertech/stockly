@@ -686,13 +686,29 @@ export interface MaintenanceRow {
   assignee: string;
   completed: string;
   actions: ("assign" | "start" | "hold" | "complete" | "cancel")[];
+  /** The stretch the job keeps its room out of service: the first night and the day the room is back. */
+  blockFrom?: string;
+  blockTo?: string;
 }
+export interface RoomBlock {
+  id: string;
+  roomId: string;
+  room: string;
+  from: string;
+  to: string;
+  reason: string;
+  notes: string;
+  workOrderId: string;
+}
+export const useRoomBlocks = () => useForProperty<RoomBlock>("room-blocks");
+export const blockRoom = (input: { room: string; from: string; to: string; reason: string; notes?: string }) => call<{ id: string }>("POST", "room-block", input);
+export const releaseRoomBlock = (id: string) => call<{ ok: true }>("POST", "room-block-release", { id });
 export const useTasks = () => useForProperty<TaskRow>("tasks");
 export const useTaskComments = (id: string | null) => useList<TaskComment>(id ? `task-comments?id=${encodeURIComponent(id)}` : null);
 export const changeTask = (input: { id: string; status?: TaskRow["status"]; priority?: TaskRow["priority"]; assignee?: string }) => call<{ ok: true }>("POST", "task-change", input);
 export const addTaskComment = (id: string, text: string) => call<{ ok: true }>("POST", "task-comment", { id, text });
 export const useMaintenance = () => useForProperty<MaintenanceRow>("maintenance");
-export const createMaintenance = (input: { property?: string; title: string; description: string; priority: TaskRow["priority"]; room: string; scheduled: string; assignee: string }) => call<{ id: string }>("POST", "maintenance", input);
+export const createMaintenance = (input: { property?: string; title: string; description: string; priority: TaskRow["priority"]; room: string; scheduled: string; assignee: string; blockFrom?: string; blockTo?: string }) => call<{ id: string; warning?: string }>("POST", "maintenance", input);
 export const moveMaintenance = (id: string, action: MaintenanceRow["actions"][number], assignee?: string) => call<{ ok: true }>("POST", "maintenance-change", { id, action, ...(assignee && { assignee }) });
 /** The people a job can be given to; only an administrator can read them, anyone else gives work to nobody in particular. */
 export const useAssignees = (enabled: boolean) => useList<Staff>(enabled ? "staff" : null, true);

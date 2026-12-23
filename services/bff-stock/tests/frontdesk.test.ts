@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput, housekeepingDetailsInput } from "../src/frontdesk.ts";
+import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput, housekeepingDetailsInput, isBlocked, blockRows, blockDates } from "../src/frontdesk.ts";
 import { stayPrice } from "../src/pricing.ts";
 import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
@@ -296,6 +296,11 @@ test("the form offers each room type's bookable rooms, and which are free in the
   const b = [stayIn(U1, "2027-03-10", "2027-03-12")];
   expect(bookingOptions(rooms, b)).toEqual([{ id: TYPE, name: "Studio Suites", rate: 1200, currency: "GHS", maxGuests: 2, rooms: [{ id: U1, name: "Chara I", free: true }, { id: U2, name: "Chara II", free: true }] }]);
   expect(bookingOptions(rooms, b, { from: "2027-03-11", to: "2027-03-13" })[0].rooms).toEqual([{ id: U1, name: "Chara I", free: false }, { id: U2, name: "Chara II", free: true }]);
+  // A room out of service for any night of the stay is not offered, though the day it is back is a free arrival day, as a checkout day is.
+  const blocks = [{ id: "k1", unitId: U2, startsOn: "2027-03-12", endsOn: "2027-03-15" }];
+  expect(bookingOptions(rooms, b, { from: "2027-03-13", to: "2027-03-14" }, [], blocks)[0].rooms).toEqual([{ id: U1, name: "Chara I", free: true }, { id: U2, name: "Chara II", free: false }]);
+  expect(bookingOptions(rooms, b, { from: "2027-03-15", to: "2027-03-17" }, [], blocks)[0].rooms.find((r) => r.id === U2)?.free).toBe(true);
+  expect(bookingOptions(rooms, b, { from: "2027-03-10", to: "2027-03-12" }, [], blocks)[0].rooms.find((r) => r.id === U2)?.free).toBe(true);
   expect(bookingOptions([{ id: "x", unitType: "STUDIO", name: "Annex", status: "AVAILABLE", bookable: true, propertyId: "p1" }], [])[0]).toMatchObject({ id: "none", name: "Other rooms" });
 });
 
@@ -1042,4 +1047,26 @@ test("a room's cleaning priority and note: either may be left out, both are repl
   expect(housekeepingDetailsInput({ priority: 1 })).toBeUndefined();
   expect(housekeepingDetailsInput({ note: "x".repeat(501) })).toBeUndefined();
   expect(housekeepingDetailsInput({ note: 5 })).toBeUndefined();
+});
+
+test("a block: a room is out of service for its nights only, the day it is back is free, and the dates must run forward", () => {
+  const blocks = [{ unitId: "r1", startsOn: "2027-03-12", endsOn: "2027-03-15" }];
+  expect(isBlocked(blocks, "r1", "2027-03-11", "2027-03-13")).toBe(true);
+  expect(isBlocked(blocks, "r1", "2027-03-14", "2027-03-16")).toBe(true);
+  expect(isBlocked(blocks, "r1", "2027-03-15", "2027-03-17")).toBe(false);
+  expect(isBlocked(blocks, "r1", "2027-03-10", "2027-03-12")).toBe(false);
+  expect(isBlocked(blocks, "r2", "2027-03-12", "2027-03-14")).toBe(false);
+  expect(isBlocked([], "r1", "2027-03-12", "2027-03-14")).toBe(false);
+  expect(blockDates({ from: "2027-03-12", to: "2027-03-15" })).toEqual({ from: "2027-03-12", to: "2027-03-15" });
+  expect(blockDates({ from: "2027-03-12", to: "2027-03-12" })).toBeUndefined();
+  expect(blockDates({ from: "2027-03-15", to: "2027-03-12" })).toBeUndefined();
+  expect(blockDates({ from: "soon", to: "2027-03-12" })).toBeUndefined();
+  expect(blockRows([{ id: "b", unitId: "r1", room: "102", startsOn: "2027-04-01", endsOn: "2027-04-03", reason: "Repaint" }, { id: "a", unitId: "r2", room: "101", startsOn: "2027-03-12", endsOn: "2027-03-15", reason: "Leak", notes: "Ceiling", workOrderId: "w1" }]).map((r) => [r.id, r.room, r.from, r.to, r.reason, r.notes, r.workOrderId])).toEqual([
+    ["a", "101", "2027-03-12", "2027-03-15", "Leak", "Ceiling", "w1"],
+    ["b", "102", "2027-04-01", "2027-04-03", "Repaint", "", ""],
+  ]);
+  // A job shows the stretch its room is out of service for.
+  const rows = maintenanceRows({ content: [{ id: "w1", woNumber: "WO-1", title: "Leak", status: "OPEN", priority: "HIGH" }, { id: "w2", woNumber: "WO-2", title: "Paint", status: "OPEN", priority: "LOW" }] }, [{ workOrderId: "w1", startsOn: "2027-03-12", endsOn: "2027-03-15" }]);
+  expect(rows.find((r) => r.id === "w1")).toMatchObject({ blockFrom: "2027-03-12", blockTo: "2027-03-15" });
+  expect(rows.find((r) => r.id === "w2")?.blockFrom).toBeUndefined();
 });
