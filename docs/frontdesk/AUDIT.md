@@ -1,6 +1,6 @@
 # Frontdesk integration audit
 
-As of 2026-12-16, STOCKLY `main` at `fc096e5`. Taken from reading the code (`apps/frontdesk`, `services/bff-stock`) and project-x's controllers, not from clicking through every screen.
+First written 2026-12-16 and corrected 2026-12-23 (the tables below were out of date). Taken from reading the code (`apps/frontdesk`, `services/bff-stock`) and project-x's controllers, not from clicking through every screen.
 
 **Live** = reads and writes real data. **Partial** = real data, with parts that are sample or do nothing. **Sample** = the prototype's made-up data; nothing is read or saved.
 
@@ -20,15 +20,15 @@ As of 2026-12-16, STOCKLY `main` at `fc096e5`. Taken from reading the code (`app
 | Front Desk (calendar) | Live | — |
 | Room Assignments | Live | Moves stays that have not started; same calendar as Front Desk |
 | Payments & Invoices | Live | The bookings' payments only; invoices left out, as nothing raises them for bookings |
-| Revenue Overview | Real (step 7) | Revenue, occupancy and RevPAR/ADR from the property's report; Export saves a CSV |
-| Reports | Real (step 7) | Financial, Occupancy and Daily (front desk) reports; Housekeeping and Inventory are not offered until they have data |
-| Loyalty Programs (list, details, new) | Sample | Saves nothing; edit and delete do nothing |
-| Account Settings | Sample | Shows "Sophia Williams", not the signed-in person; password change does nothing |
-| Organisation Settings | Sample | Users, roles, room types and rates, policies and meals; saves nothing |
+| Revenue Overview | Real (steps 7, 12) | Revenue, occupancy, RevPAR, ADR, gross operating profit and GOPPAR from the property's report; Export saves a CSV. Market penetration index is left out (needs competitor data nobody keeps) |
+| Reports | Real (steps 7, 12) | Financial, Occupancy, Housekeeping, Inventory and Daily (front desk) reports |
+| Loyalty Programs (list, details, new) | Live (step 9, 11) | One programme: earning, tiers, rewards (amount off or a free night, with a last day), points at check-out, taken back on cancellation |
+| Account Settings | Live (8a) | Profile and password. No Notification tab (nothing sends staff notifications) |
+| Organisation Settings | Live (8b-8d) | Hotel information, room types and rates, cancellation rule and words, users, roles. No Meals or General Settings tab (see step 12) |
 
-Across all screens: the header's search, notifications and language menu are sample, and "Add Task" saves nothing.
+Across all screens: the header's search, notifications and language menu are sample.
 
-Housekeeping, Tasks & Maintenance, Staff, Attendance, Shift Scheduling, Inventory and POS are in the prototype's menu but not brought over, so they are hidden.
+Housekeeping, Tasks & Maintenance, Staff, Attendance and Shift Scheduling are now built (step 10 and its notes below). Inventory and POS are the Stockly and POS apps' own screens and stay out; the Inventory report reads stock but does not change it.
 
 ## Suggested order
 
@@ -43,9 +43,12 @@ Each step is small enough to build, test and ship on its own. The first ones fix
 | 5 | ~~Record payments on a booking, then Payments & Invoices~~ **Done 2026-12-16** | New: `/api/v1/booking-payments` (`modules/workflows/booking`) |
 | 6 | ~~Dashboard~~ **Done 2026-12-17** | New statistics workflow in project-x, `modules/workflows/statistics` (owner, 2026-12-16): counts from rooms and bookings, reviews from `property-reviews`; tasks need a decision. `GET /api/v1/workflows/statistics/hotel/{propertyId}`; tasks are tickets of type TASK. Research below |
 | 7 | ~~Revenue Overview and Reports~~ **Done 2026-12-17** | New: `GET /api/v1/workflows/statistics/hotel/{propertyId}/report?from=&to=` (revenue, occupancy, expenses). Screens are hand-written in `apps/frontdesk/src/reports`. Not yet tried against live data (tunnel was down) |
-| 8 | Organisation and Account Settings, in four parts (see Step 8 research). **8a Account Settings done 2026-12-18** (local, not yet live-checked); **8b Hotel Information done 2026-12-21** (checked live on Elysium; committed, not pushed); **8c Users and Roles done 2026-12-21** (pushed), **8d Room types and Rates built 2026-12-21** (live-checked, not pushed) | `users`, `roles`, `properties`, `property-rates` exist; new: phone and email on the property, a hotel user invite, a cancellation-policy page, rates in booking prices |
+| 8 | Organisation and Account Settings, in four parts (see Step 8 research). **8a Account Settings done 2026-12-18** (local, not yet live-checked); **8b Hotel Information done 2026-12-21** (checked live on Elysium); **8c Users and Roles done 2026-12-21**; **8d Room types and Rates built 2026-12-21** (live-checked) | `users`, `roles`, `properties`, `property-rates` exist; new: phone and email on the property, a hotel user invite, a cancellation-policy page, rates in booking prices |
 | 9 | ~~Loyalty Programs~~ **Done 2026-12-21** | One programme; points at check-out; new `workflows/hospitality/loyalty` |
-| 10 | Screens not brought over: research done 2026-12-21, see below. **10a Attendance built 2026-12-21** | Attendance and Staff have `hr/*`; maintenance has `work-orders`; housekeeping is the room's own status; shift scheduling has no backend |
+| 10 | Screens not brought over: research done 2026-12-21, see below. **10a to 10e built 2026-12-21** (Attendance, Staff, Housekeeping, Tasks & Maintenance, Shift Scheduling) | Attendance and Staff have `hr/*`; maintenance has `work-orders`; housekeeping is the room's own status; shift scheduling has no backend |
+
+| 11 | **Follow-ups built 2026-12-22 and 23** (see "Follow-ups" at the end): staff details can be cleared, comment authors, housekeeping priority and note, rooms out of service between two dates that bookings respect, rates price every booking, the cancellation rule is the hotel's own, loyalty free nights, expiry and take-back | project-x V218 and V219, new endpoints |
+| 12 | **Reports and Revenue Overview 2026-12-23:** Housekeeping and Inventory reports, gross operating profit and GOPPAR | None (BFF reads existing endpoints) |
 
 "Exists" means a controller is there, not that it has been tried against these screens.
 
@@ -53,7 +56,7 @@ Each step is small enough to build, test and ship on its own. The first ones fix
 
 1. ~~Unfinished screens~~ **Hidden 2026-12-16** (`apps/frontdesk/src/compat/unfinished.ts`): out of the menus, and Frontdesk opens on Bookings. Each comes back as it is connected. To show them: `localStorage.setItem("frontdesk:unfinished", "show")`.
 2. ~~Payments~~ **Both** (owner, 2026-12-16): by hand at the desk, and Paystack links.
-3. **Housekeeping and maintenance:** use project-x work orders (`work-orders`), or build a module?
+3. ~~Housekeeping and maintenance~~ **Work orders for jobs, two small fields on rooms for priority and note, and a `room_blocks` table for out-of-service dates** (decided and built 2026-12-22).
 
 ## Step 6 research: Dashboard (2026-12-17)
 
@@ -175,7 +178,7 @@ Organisation Settings now opens on Hotel Information (`apps/frontdesk/src/settin
 
 Checked live on Elysium: contact saved and read back, a malformed email refused (400), an address created, changed and deleted.
 
-**Deploy note (found while applying V217):** tenant migrations run as each tenant's own database role. In `tenant_ometsey` and `tenant_owusuwaa`, `collection_launches` had been created by `postgres`, so V215 failed there ("must be owner of table") and V216 and V217 could not follow. The owner was changed to the tenant role in both (2026-12-21, with the owner's go-ahead); V215-V217 then applied on ometsey, owusuwaa, gryd, lodge and elysium. About 22 other tables in each of those two databases are still owned by `postgres`, which will fail the same way when a future migration alters one of them. `acme` has no migration history table and fails every time (separate, older problem).
+**Deploy note (found while applying V217):** tenant migrations run as each tenant's own database role. In `tenant_ometsey` and `tenant_owusuwaa`, `collection_launches` had been created by `postgres`, so V215 failed there ("must be owner of table") and V216 and V217 could not follow. The owner was changed to the tenant role in both (2026-12-21, with the owner's go-ahead); V215-V217 then applied on ometsey, owusuwaa, gryd, lodge and elysium. About 22 other tables in each of those two databases were still owned by `postgres`; on 2026-12-22, with the owner's go-ahead, all of them (21 tables and one sequence in `tenant_ometsey`, 23 and one in `tenant_owusuwaa`) were given to the tenant role, so none is left. The Elysium, Gryd, Lodge, Primeeval, Primeval LTP and AddTech databases have the same kind of tables owned by `postgres` and have not been touched. `acme` has no migration history table and fails every time (separate, older problem).
 
 ## Step 8c research: Users and Roles (2026-12-21)
 
@@ -319,13 +322,13 @@ The prototype has nine more screens. Five belong to the front desk's own work; f
 - **BFF** `frontdesk/staff-directory` (read) and `frontdesk/staff-profile` (save): checks the department exists, job title length, kind of work, status, and a hire date that is a real day not in the future. Setting "Terminated" records today as the end date. A person with no HR profile yet gets one created.
 - **Screen** (`apps/frontdesk/src/staff/Staff.tsx`): search, department and status filters (including "No HR details yet"), paging; administrators get an edit pencil and an "Invite Staff" link to Organisation Settings, the one place people are added.
 - **Not checked live** against Elysium (tests and mocks only).
-- **Known limits:** a department, job title or hire date that is set cannot be cleared (the core HR update ignores empty values). The Hotel Manager role has no HR area, so only administrators see this data.
+- **Known limits:** a department, job title or hire date that is set could not be cleared at first (fixed 2026-12-22, see Follow-ups). The Hotel Manager role has no HR area, so only administrators see this data.
 
 ### 10c Housekeeping built (2026-12-21)
 
 - **No backend change.** The screen (`apps/frontdesk/src/housekeeping/Housekeeping.tsx`) reads the rooms and bookings the desk already reads: every room's cleaning state (Cleaning, Cleaned, Inspected, Dirty, or Out of service for a room taken out of use), what is due in or out of it today (Check in, Check out, In house, Vacant), and the guest. Search and room type, housekeeping status and booking status filters; paging.
 - **Changing a room:** "Cleaning started", "Marked clean" or "Inspected", the same housekeeping call the room's page uses (a room is made Dirty by check-out, never by hand; a room out of service has no change menu).
-- **Left out:** the prototype's **Priority** and **Comment/Note** columns, because project-x has no place to keep them. Decision 2 above is still open: two small fields on a room would bring them back.
+- **Priority and note** were left out at first and added on 2026-12-22 (two nullable fields on a room; see Follow-ups).
 
 ### 10d Tasks & Maintenance built (2026-12-21)
 
@@ -333,9 +336,9 @@ The prototype has nine more screens. Five belong to the front desk's own work; f
 - **Tasks tab:** search and assignee, status, priority filters; task id, room, name, kind (Housekeeping / Guest Services), due date, assignee, priority, status. Status is set from the row; the details pop-up changes priority and assignee and holds the comments (kept as internal ticket comments). "Add Task" takes name, kind, room number, due date, assignee, priority and description; the room and kind are kept in the ticket's metadata.
 - **Maintenance tab:** job number, room, what and why, scheduled date, assignee, priority, status; the buttons shown are the ones the core API allows next. A job made with no assignee is open and can only be assigned or cancelled (the core API refuses to start an unassigned job); assigned, it can be started, held, completed or cancelled.
 - **Assignees:** administrators choose from the hotel's staff; anyone else can only give work to themselves.
-- **Left out:** the prototype's "blocked from / to" dates (a work order has one scheduled date, and a room's out-of-service status is still set from its page), attachments, and closing notes (no place for them). Decision 3 above is still open: real date blocking would be new backend, and bookings would have to respect it.
+- **Left out at first, added 2026-12-22:** the "blocked from / to" dates (see Follow-ups). Still left out: attachments and closing notes (no place for them).
 - **Checked live** on Elysium with throwaway data (all removed; tasks and work orders were empty before and after): a task made with room and kind, status/priority changes, a comment; work orders made open and assigned, unassigned start refused with a clear message, assign, start, hold, start, complete, cancel. One thing found and fixed: the core API refuses a task going from Done back to Pending, and its plain server error is now told as "can't be changed that way from where it stands".
-- **Notes:** comment authors read "Someone" (the core API doesn't return the author's name); who may see these depends on ticket and work-order permissions, which the hotel roles have no area for yet.
+- **Notes:** comment authors read "Someone" was wrong: the core API does return the author's name, but only when the comment is saved with the author's id, which the BFF did not send. Fixed 2026-12-22. Who may see these depends on ticket and work-order permissions, which the hotel roles have no area for yet.
 
 ### 10e Shift Scheduling built (2026-12-21)
 
@@ -351,3 +354,19 @@ The prototype has nine more screens. Five belong to the front desk's own work; f
 - A Hotel Manager is now offered the Staff edit pencil and the roster's changes (the server still decides what they may do); Invite Staff and the Users tab stay for administrators. Task assignees come from the staff list, which only administrators can read, so anyone else can only give work to themselves.
 - Ticket changes are also subject to the ticket scope rules (`TICKET_EDIT`), which this change does not alter; if a manager is refused changing someone else's task, that is where to look.
 - Fixed in the same pass: the Attendance page failed to load in production ("a.data.map is not a function") because the BFF's attendance route returned `{truncated, rows}` while the screen reads a list; it now returns the list. The browser tests had mocked the list shape, which hid it.
+
+## Follow-ups (2026-12-22 and 23)
+
+Everything here is committed locally in both repositories and **not pushed**. project-x migrations V218 and V219 have **not been applied to any database** yet (they apply when the backend next starts).
+
+- **Staff details can be cleared.** project-x: `clearDepartment` and `clearHireDate` on the employment update (and a blank job title now clears it); setting and clearing the same field is refused. The BFF sends them only when the box is blank over a set value, and the screen says "Leave a box empty to take that detail away."
+- **Comment authors.** The core API returns `authorName`, but only when the comment is saved with `authorId`; the BFF now looks up the signed-in person and sends it. Checked live on Elysium with a throwaway task (removed).
+- **Housekeeping priority and note** (V218): `housekeeping_priority` (Low, Normal, High) and `housekeeping_note` on a room, `PATCH /api/v1/property-units/{id}/housekeeping-details`. The screen has Priority and Note columns and a "Priority and note" pop-up.
+- **Rooms out of service between two dates** (V219, table `room_blocks`): `/api/v1/workflows/hotel-room-blocks` (list, make, release, release by work order). A block refuses a stay in the way, and a booking, a room move or an availability check refuses a blocked room (`UNIT_BLOCKED`). A hotel that makes no block sees no change. Maintenance jobs can carry the dates; completing or cancelling the job releases the room. The Maintenance screen has an "Out of service" column, "Block a room" and a panel of rooms out of service.
+- **Rates price every booking.** The rule for which rate applies to a night (highest priority, then latest start; own room, then room type, then property-wide, then base price) is now one shared class (`RatePricing`) used by the channel calendar and by booking. A booking that arrives through the core API with **neither** a nightly rate nor a price (the storefront and website) is priced from the rates, and refused with `MIN_STAY` when the first night's rate needs more nights. A booking that comes with a price keeps it, so desk and channel bookings are unchanged.
+- **The cancellation rule is the hotel's own.** Saved with the workspace (`PUT /api/v1/workflows/workspace/frontdesk/cancellation`, administrators): free hours before check-in (default 48), share refunded after that (default 50%) and the hour check-in opens (default 14). The BFF reads it for the booking's deadline and policy text and for the refund figure. Bookings already made keep the deadline they were given. Organisation Settings, Room type & Rate, Cancellation policy has a "What is refunded" card above the policy words. The money is still not moved from here: the refund is recorded as due.
+- **Loyalty.** A reward can be a free night (worth the stay's total spread over its nights, capped by what is left to pay) and can have a last day (it is not offered after it). Cancelling a booking now takes back the points the stay earned (once) and gives back the points spent on rewards for it, each recorded as a reversal in the ledger. Points do not expire; only rewards do.
+- **Reports.** Housekeeping report (rooms by cleaning state and priority, rooms out of service, housekeeping tasks by person, maintenance jobs) and Inventory report (items, stock value at cost, items at or below reorder level, value by department; a person who may not read stock is told so). Gross operating profit is revenue received less the expenses entered for the property, with its share of revenue and GOPPAR (that profit per available room-night). **Market penetration index is not built**: it compares the hotel with competitors, and no competitor figures exist anywhere.
+- **Not built, and why.** *Meals*: nothing in project-x knows what a meal plan is (no field on a rate, room type or booking), so a list of plans would change no price and no bill. *Notification tab*: nothing sends a member of staff a notification, so a set of toggles would do nothing. *General Settings*: the one setting with an effect, the hour check-in opens, went into the cancellation rule; language and region, data management and guest-communication toggles have nothing behind them. Each needs the thing it controls built first (a meal plan on rates and bookings; staff notifications).
+- **Service worker.** A new version is no longer applied silently: a bar offers "Update now" when a new worker is waiting. A page reload that was redirected (for example `/index.html` to `/`) no longer fails offline.
+- **Shop identity.** Not part of Frontdesk, but done in the same stretch: a shop name and logo per tenant (platform migration V9), editable from Shoply Settings.
