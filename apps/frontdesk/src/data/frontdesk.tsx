@@ -531,7 +531,7 @@ export interface LoyaltyProgram {
   cap: number | null;
   earningLine: string;
   tiers: { id: string; name: string; threshold: number; multiplier: number; perks: string }[];
-  rewards: { id: string; name: string; cost: number; worth: number | null; worthText: string; redeemed: number }[];
+  rewards: { id: string; name: string; cost: number; worth: number | null; worthText: string; redeemed: number; freeNight: boolean; expiresOn: string }[];
   stats: { members: number; issued: number; redeemed: number; popular: string };
 }
 export interface LoyaltyMember {
@@ -552,7 +552,7 @@ export interface LoyaltyInput {
   earningText: string;
   terms: string;
   tiers: { id?: string; name: string; threshold: number | ""; multiplier: number | ""; perks: string }[];
-  rewards: { id?: string; name: string; cost: number | ""; worth: number | "" }[];
+  rewards: { id?: string; name: string; cost: number | ""; worth: number | ""; freeNight: boolean; expiresOn: string }[];
 }
 export interface BookingLoyalty {
   bookingId: string;

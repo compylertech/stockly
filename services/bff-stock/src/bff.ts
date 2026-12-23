@@ -49,6 +49,7 @@ const CHANGE_REFUSALS = [
   "EMAIL_FAILED",
   // Taking a room out of service between two dates, and booking over one.
   "UNIT_BLOCKED",
+  "MIN_STAY",
   "STAY_IN_THE_WAY",
   "ALREADY_BLOCKED",
   "BAD_DATES",

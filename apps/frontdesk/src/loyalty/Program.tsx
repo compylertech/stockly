@@ -127,7 +127,7 @@ function Details({ program }: { program: LoyaltyProgram }) {
                     <tr key={r.id} className="border-b last:border-b-0">
                       <td className="px-4 py-3 text-sm text-gray-900">{r.name}</td>
                       <td className="px-4 py-3 text-sm text-gray-900">{num(r.cost)} points</td>
-                      <td className="px-4 py-3 text-sm text-gray-900">{r.worthText}</td>
+                      <td className="px-4 py-3 text-sm text-gray-900">{r.worthText}{r.expiresOn ? ` · until ${r.expiresOn}` : ""}</td>
                     </tr>
                   ))}
                 </tbody>

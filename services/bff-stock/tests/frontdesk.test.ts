@@ -852,7 +852,7 @@ test("the programme typed at the desk becomes what the core API keeps", () => {
     active: true,
     earn: { pointsPerCurrency: 0.1, minSpend: null, maxPoints: null, currency: "GHS" },
     tiers: [{ name: "Silver", threshold: 1000, multiplier: 1.5, perks: "Late check-out" }],
-    rewards: [{ name: "GH₵50 off", pointsCost: 500, value: 50 }, { name: "Late check-out", pointsCost: 200, value: null }],
+    rewards: [{ name: "GH₵50 off", pointsCost: 500, value: 50, freeNight: false, expiresOn: null }, { name: "Late check-out", pointsCost: 200, value: null, freeNight: false, expiresOn: null }],
   });
 });
 
@@ -1084,4 +1084,15 @@ test("the cancellation rule is saved figures or Elysium's own; the deadline and 
   expect(cancellationRuleInput({ freeHours: 72.5, lateRefundPercent: 10 })).toBeUndefined();
   expect(cancellationRuleInput({ freeHours: 1000, lateRefundPercent: 10 })).toBeUndefined();
   expect(cancellationRuleInput({ freeHours: "7", lateRefundPercent: 10 })).toBeUndefined();
+});
+
+test("a reward can be a free night and can stop being offered on a day; both are checked", () => {
+  const ok = loyaltyInput({ ...SAID, rewards: [{ name: "A free night", cost: 5000, worth: "", freeNight: true, expiresOn: "2027-12-31" }] });
+  expect(ok.ok && ok.program.rewards).toEqual([{ name: "A free night", pointsCost: 5000, value: null, freeNight: true, expiresOn: "2027-12-31" }]);
+  const both = loyaltyInput({ ...SAID, rewards: [{ name: "Night", cost: 5000, worth: "50", freeNight: true }] });
+  expect(both.ok).toBe(false);
+  const badDay = loyaltyInput({ ...SAID, rewards: [{ name: "Night", cost: 5000, worth: "", expiresOn: "31/12/2027" }] });
+  expect(badDay.ok).toBe(false);
+  const view = loyaltyView({ ...CORE_PROGRAM, rewards: [{ id: "r1", name: "A free night", pointsCost: 5000, value: null, currency: "GHS", redeemed: 0, freeNight: true, expiresOn: "2027-12-31" }] });
+  expect(view.rewards[0]).toMatchObject({ worthText: "One free night", freeNight: true, expiresOn: "2027-12-31" });
 });

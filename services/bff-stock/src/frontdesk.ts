@@ -1403,7 +1403,7 @@ export interface LoyaltyView {
   /** The earning rule in a sentence, worked out from the numbers above. */
   earningLine: string;
   tiers: { id: string; name: string; threshold: number; multiplier: number; perks: string }[];
-  rewards: { id: string; name: string; cost: number; worth: number | null; worthText: string; redeemed: number }[];
+  rewards: { id: string; name: string; cost: number; worth: number | null; worthText: string; redeemed: number; freeNight: boolean; expiresOn: string }[];
   stats: { members: number; issued: number; redeemed: number; popular: string };
 }
 
@@ -1435,8 +1435,10 @@ export function loyaltyView(core: Json | null | undefined): LoyaltyView {
       name: String(r.name ?? ""),
       cost: Number(r.pointsCost ?? 0),
       worth: r.value === null || r.value === undefined ? null : Number(r.value),
-      worthText: r.value === null || r.value === undefined ? "No discount" : `${money(String(r.currency ?? currency), r.value)} off`,
+      worthText: r.freeNight === true ? "One free night" : r.value === null || r.value === undefined ? "No discount" : `${money(String(r.currency ?? currency), r.value)} off`,
       redeemed: Number(r.redeemed ?? 0),
+      freeNight: r.freeNight === true,
+      expiresOn: typeof r.expiresOn === "string" ? r.expiresOn : "",
     })),
     stats: { members: Number(stats.members ?? 0), issued: Number(stats.pointsIssued ?? 0), redeemed: Number(stats.pointsRedeemed ?? 0), popular: String(stats.mostPopularReward ?? "") },
   };
@@ -1486,7 +1488,11 @@ export function loyaltyInput(said: Json): { ok: true; program: Json } | { ok: fa
     if (!Number.isInteger(cost) || cost < 1) return { ok: false, message: `${rewardName} needs a points cost of 1 or more.` };
     if (worth !== null && (!Number.isFinite(worth) || worth < 0 || worth > 10_000_000)) return { ok: false, message: `${rewardName}: what it takes off the bill can't be negative.` };
     if (r?.id !== undefined && r.id !== "" && (typeof r.id !== "string" || !UUID.test(r.id))) return { ok: false, message: "The rewards couldn't be read." };
-    rewards.push({ ...(r?.id ? { id: r.id } : {}), name: rewardName, pointsCost: cost, value: worth });
+    const freeNight = r?.freeNight === true;
+    if (freeNight && worth) return { ok: false, message: `${rewardName} is a free night, so it can't also take an amount off the bill.` };
+    const expiresOn = r?.expiresOn === undefined || r.expiresOn === null || r.expiresOn === "" ? null : r.expiresOn;
+    if (expiresOn !== null && !isoDay(expiresOn)) return { ok: false, message: `${rewardName}: give the last day it is offered as a date.` };
+    rewards.push({ ...(r?.id ? { id: r.id } : {}), name: rewardName, pointsCost: cost, value: freeNight ? null : worth, freeNight, expiresOn });
   }
   const currency = typeof said.currency === "string" && /^[A-Za-z]{3}$/.test(said.currency) ? said.currency.toUpperCase() : "GHS";
   return {
@@ -1498,7 +1504,7 @@ export function loyaltyInput(said: Json): { ok: true; program: Json } | { ok: fa
       active,
       earn: { pointsPerCurrency: perCurrency, minSpend, maxPoints: cap, currency },
       tiers: tiers.map((t) => ({ ...(t.id ? { id: t.id } : {}), name: t.name, threshold: t.threshold, multiplier: t.multiplier, perks: t.perks })),
-      rewards: rewards.map((r) => ({ ...(r.id ? { id: r.id } : {}), name: r.name, pointsCost: r.pointsCost, value: r.value })),
+      rewards: rewards.map((r) => ({ ...(r.id ? { id: r.id } : {}), name: r.name, pointsCost: r.pointsCost, value: r.value, freeNight: r.freeNight, expiresOn: r.expiresOn })),
     },
   };
 }
@@ -1551,7 +1557,7 @@ export function bookingLoyalty(core: Json): BookingLoyalty {
       id: String(r.id),
       name: String(r.name ?? ""),
       cost: Number(r.pointsCost ?? 0),
-      worthText: r.value === null || r.value === undefined ? "No discount" : `${money(currency, r.value)} off`,
+      worthText: r.freeNight === true ? "One free night" : r.value === null || r.value === undefined ? "No discount" : `${money(currency, r.value)} off`,
       canUse: r.canUse === true,
       why: String(r.why ?? ""),
     })),

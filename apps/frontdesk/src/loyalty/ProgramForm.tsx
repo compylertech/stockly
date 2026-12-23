@@ -17,7 +17,7 @@ const EMPTY: LoyaltyInput = {
   earningText: "",
   terms: "",
   tiers: [{ name: "", threshold: "", multiplier: 1, perks: "" }],
-  rewards: [{ name: "", cost: "", worth: "" }],
+  rewards: [{ name: "", cost: "", worth: "", freeNight: false, expiresOn: "" }],
 };
 
 /** Sets up, or changes, the hotel's loyalty programme. Administrators only: the core API refuses anyone else. */
@@ -43,7 +43,7 @@ export default function ProgramForm() {
             earningText: program.earningText,
             terms: program.terms,
             tiers: program.tiers.length ? program.tiers.map((t) => ({ id: t.id, name: t.name, threshold: t.threshold, multiplier: t.multiplier, perks: t.perks })) : EMPTY.tiers,
-            rewards: program.rewards.length ? program.rewards.map((r) => ({ id: r.id, name: r.name, cost: r.cost, worth: r.worth ?? "" })) : EMPTY.rewards,
+            rewards: program.rewards.length ? program.rewards.map((r) => ({ id: r.id, name: r.name, cost: r.cost, worth: r.worth ?? "", freeNight: r.freeNight, expiresOn: r.expiresOn })) : EMPTY.rewards,
           }
         : EMPTY,
     );
@@ -139,15 +139,17 @@ export default function ProgramForm() {
                   <div key={r.id ?? `new-${i}`} className="grid grid-cols-1 gap-4 md:grid-cols-[2fr_1fr_1fr_auto]">
                     <label className="block text-sm text-gray-700"><span className={label}>Reward</span><input className={field} value={r.name} maxLength={200} onChange={(e) => set({ rewards: form.rewards.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} /></label>
                     <label className="block text-sm text-gray-700"><span className={label}>Points Required</span><input className={field} type="number" min="1" step="1" value={r.cost} onChange={(e) => set({ rewards: form.rewards.map((x, j) => (j === i ? { ...x, cost: num(e.target.value) } : x)) })} /></label>
-                    <label className="block text-sm text-gray-700"><span className={label}>Takes off the bill (GH₵)</span><input className={field} type="number" min="0" step="0.01" value={r.worth} placeholder="None" onChange={(e) => set({ rewards: form.rewards.map((x, j) => (j === i ? { ...x, worth: num(e.target.value) } : x)) })} /></label>
-                    <div className="flex items-end">
+                    <label className="block text-sm text-gray-700"><span className={label}>Takes off the bill (GH₵)</span><input className={field} type="number" min="0" step="0.01" value={r.freeNight ? "" : r.worth} disabled={r.freeNight} placeholder={r.freeNight ? "One night" : "None"} onChange={(e) => set({ rewards: form.rewards.map((x, j) => (j === i ? { ...x, worth: num(e.target.value) } : x)) })} /></label>
+                    <div className="flex items-end gap-3">
+                      <label className="flex h-10 items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={r.freeNight} onChange={(e) => set({ rewards: form.rewards.map((x, j) => (j === i ? { ...x, freeNight: e.target.checked, worth: e.target.checked ? "" : x.worth } : x)) })} aria-label={`Reward ${i + 1} is a free night`} />Free night</label>
+                      <label className="block text-sm text-gray-700"><span className="sr-only">{`Reward ${i + 1} offered until`}</span><input className={field} type="date" value={r.expiresOn} title="Last day it is offered" aria-label={`Reward ${i + 1} offered until`} onChange={(e) => set({ rewards: form.rewards.map((x, j) => (j === i ? { ...x, expiresOn: e.target.value } : x)) })} /></label>
                       <button type="button" aria-label={`Remove reward ${i + 1}`} className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-md border border-gray-300 text-gray-600 hover:bg-gray-50" onClick={() => set({ rewards: form.rewards.filter((_, j) => j !== i) })}><Trash2 className="h-4 w-4" /></button>
                     </div>
                   </div>
                 ))}
               </div>
-              <button type="button" className="mt-4 inline-flex cursor-pointer items-center gap-2 text-sm text-brand" onClick={() => set({ rewards: [...form.rewards, { name: "", cost: "", worth: "" }] })}><Plus className="h-4 w-4" />Add a reward</button>
-              <p className="mt-2 text-xs text-gray-500">A reward with an amount takes that much off a guest's bill when it is spent at the desk. Leave the amount empty for a perk the staff give by hand, such as late check-out.</p>
+              <button type="button" className="mt-4 inline-flex cursor-pointer items-center gap-2 text-sm text-brand" onClick={() => set({ rewards: [...form.rewards, { name: "", cost: "", worth: "", freeNight: false, expiresOn: "" }] })}><Plus className="h-4 w-4" />Add a reward</button>
+              <p className="mt-2 text-xs text-gray-500">A reward with an amount takes that much off a guest's bill when it is spent at the desk. Tick Free night to take one night of the stay off instead. Leave the amount empty for a perk the staff give by hand, such as late check-out. A reward with a date stops being offered after that day.</p>
             </section>
 
             <section className={card} aria-label="Terms and conditions">

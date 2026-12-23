@@ -48,7 +48,7 @@ const PROGRAM = {
   set: true, active: true, name: "Elysium Rewards", earningText: "Earn on every stay.", terms: "Points expire after two years.", currency: "GHS", perCurrency: 0.1, minSpend: null, cap: null,
   earningLine: "0.1 points for every GH₵1 paid for a stay.",
   tiers: [{ id: "00000000-0000-4000-8000-0000000000e1", name: "Silver", threshold: 1000, multiplier: 1.5, perks: "Late check-out" }],
-  rewards: [{ id: "00000000-0000-4000-8000-0000000000f1", name: "GH₵50 off", cost: 500, worth: 50, worthText: "GH₵50.00 off", redeemed: 3 }],
+  rewards: [{ id: "00000000-0000-4000-8000-0000000000f1", name: "GH₵50 off", cost: 500, worth: 50, worthText: "GH₵50.00 off", redeemed: 3, freeNight: false, expiresOn: "" }],
   stats: { members: 4, issued: 9000, redeemed: 1500, popular: "GH₵50 off" },
 };
 const MEMBERS = [{ id: "m1", name: "Ama Mensah", email: "ama@example.com", tier: "Silver", points: 600, lifetime: 1200, status: "Active" }, { id: "m2", name: "Kofi Boateng", email: "kofi@example.com", tier: "-", points: 50, lifetime: 50, status: "Active" }];
@@ -544,7 +544,7 @@ test("an administrator edits the loyalty programme and what is sent is the progr
     body: {
       name: "Elysium Club", active: true, perCurrency: 0.2, minSpend: "", cap: "", earningText: "Earn on every stay.", terms: "Points expire after two years.",
       tiers: [{ id: "00000000-0000-4000-8000-0000000000e1", name: "Silver", threshold: 1000, multiplier: 1.5, perks: "Late check-out" }, { name: "Gold", threshold: 5000, multiplier: 1, perks: "" }],
-      rewards: [{ id: "00000000-0000-4000-8000-0000000000f1", name: "GH₵50 off", cost: 500, worth: 50 }, { name: "Late check-out", cost: 200, worth: "" }],
+      rewards: [{ id: "00000000-0000-4000-8000-0000000000f1", name: "GH₵50 off", cost: 500, worth: 50, freeNight: false, expiresOn: "" }, { name: "Late check-out", cost: 200, worth: "", freeNight: false, expiresOn: "" }],
     },
   }]);
 });
