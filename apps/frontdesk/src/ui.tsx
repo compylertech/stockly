@@ -7,7 +7,7 @@ export function Logo({ wordmark = false }: { wordmark?: boolean }) {
       <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
         <span className="font-display text-[15px] font-bold leading-none text-primary-foreground">F</span>
       </div>
-      {wordmark && <span className="font-display text-[17px] leading-none text-foreground">Frontdesk</span>}
+      {wordmark && <span className="font-display text-[17px] leading-none text-foreground">FrontDesk</span>}
     </div>
   );
 }

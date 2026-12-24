@@ -2506,3 +2506,6 @@ edit("AppLayout.tsx", (t) => {
   t = t.split("title: \"ESP Hotel Dashboard\",\n          subtitle: `Welcome ${who.firstName}! 👋`,").join("title: `${greeting()}, ${who.firstName}`,\n          subtitle: \"Here is how the hotel is doing today.\",");
   return swap(t, "export default function AppLayout() {", "/** What to say on arriving: by the hour of the day on the desk's own clock. */\nconst greeting = (hour = new Date().getHours()) => (hour < 12 ? \"Good Morning\" : hour < 17 ? \"Good Afternoon\" : \"Good Evening\");\n\nexport default function AppLayout() {");
 });
+
+// The product is written FrontDesk.
+edit("components/Sidebar.tsx", (t) => t.replace(/>Frontdesk</g, ">FrontDesk<"));

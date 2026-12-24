@@ -250,7 +250,7 @@ export function Sidebar({
             <>
               <div className="flex items-center gap-2.5">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary"><span className="text-[15px] font-bold leading-none text-primary-foreground">F</span></div>
-                <span className="font-display text-[17px] leading-none text-foreground">Frontdesk</span>
+                <span className="font-display text-[17px] leading-none text-foreground">FrontDesk</span>
               </div>
               {/* Close button for mobile */}
               <button

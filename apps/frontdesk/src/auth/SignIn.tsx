@@ -67,7 +67,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
   return (
     <AuthShell>
       <div className="eyebrow">Welcome</div>
-      <h1 className="mt-3 font-display text-4xl leading-[1.1] text-foreground">Sign in to Frontdesk.</h1>
+      <h1 className="mt-3 font-display text-4xl leading-[1.1] text-foreground">Sign in to FrontDesk.</h1>
       <p className="mt-3 text-sm text-muted-foreground">Use your staff account to see today's arrivals, the rooms and the calendar.</p>
       <form
         className="mt-8 space-y-4"

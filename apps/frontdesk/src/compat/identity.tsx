@@ -23,7 +23,7 @@ export function IdentityProvider({ me, children }: { me: Me; children: ReactNode
     firstName: words(name)[0] ?? name,
     role,
     initials: words(name).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "?",
-    organisation: me.organisation || "Frontdesk",
+    organisation: me.organisation || "FrontDesk",
     signOut: () => void signOut(),
   };
   return <IdentityContext.Provider value={value}>{children}</IdentityContext.Provider>;
@@ -31,6 +31,6 @@ export function IdentityProvider({ me, children }: { me: Me; children: ReactNode
 
 export function useIdentity(): Identity {
   const identity = useContext(IdentityContext);
-  if (!identity) throw new Error("Frontdesk's screens are used before anyone is signed in");
+  if (!identity) throw new Error("FrontDesk's screens are used before anyone is signed in");
   return identity;
 }

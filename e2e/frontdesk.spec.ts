@@ -436,8 +436,8 @@ test("Frontdesk has its own sign-in: signing in opens the desk, a wrong password
     return json(404, { code: "NOT_FOUND", message: "No such address." });
   });
   await tab.goto("/#/frontdesk");
-  await expect(tab.getByRole("heading", { name: "Sign in to Frontdesk." })).toBeVisible();
-  await expect(tab.getByRole("complementary", { name: "About Frontdesk" })).toContainText("Every guest,");
+  await expect(tab.getByRole("heading", { name: "Sign in to FrontDesk." })).toBeVisible();
+  await expect(tab.getByRole("complementary", { name: "About FrontDesk" })).toContainText("Every guest,");
   expect((await new AxeBuilder({ page: tab }).analyze()).violations).toEqual([]);
   await tab.getByLabel("Email or username").fill("esi@elysium.example");
   await tab.getByLabel("Password").fill("nope");
@@ -452,7 +452,7 @@ test("Frontdesk has its own sign-in: signing in opens the desk, a wrong password
   // Signing out returns to Frontdesk's own sign-in.
   await tab.getByRole("button", { name: /Esi Owusu/ }).click();
   await tab.getByRole("menuitem", { name: "Logout" }).click();
-  await expect(tab.getByRole("heading", { name: "Sign in to Frontdesk." })).toBeVisible();
+  await expect(tab.getByRole("heading", { name: "Sign in to FrontDesk." })).toBeVisible();
   // Forgot password is its own page here, and asks the suite to email the link.
   await tab.getByRole("link", { name: "Forgot password?" }).click();
   await expect(tab.getByRole("heading", { name: "Forgot your password?" })).toBeVisible();
@@ -473,7 +473,7 @@ test("an organisation without Frontdesk is taken to the app it has, and one with
   await all.goto("/#/frontdesk");
   await all.getByRole("button", { name: "Switch app" }).click();
   const apps = all.getByRole("navigation", { name: "Apps" });
-  await expect(apps.getByRole("link")).toHaveText([/Frontdesk/, /POS/, /Tickets/, /Stockly/]);
+  await expect(apps.getByRole("link")).toHaveText([/FrontDesk/, /POS/, /Tickets/, /Stockly/]);
   expect((await new AxeBuilder({ page: all }).include("nav[aria-label=Apps]").analyze()).violations).toEqual([]);
 });
 
@@ -1824,4 +1824,16 @@ test("a hotel manager is offered the roster's and the staff list's changes, but 
   await tab.goto("/#/frontdesk/staff");
   await expect(tab.getByRole("link", { name: "Invite Staff" })).toHaveCount(0);
   await expect(tab.getByRole("button", { name: /^Edit / }).first()).toBeVisible();
+});
+
+test("the general view opens on this week: today's column is in view, not January's", async ({ page: tab }) => {
+  await serve(tab, ME, { asStaff: true });
+  await tab.goto("/#/frontdesk/front-desk");
+  const today = new Date();
+  const monday = Math.max(1, today.getDate() - ((today.getDay() + 6) % 7));
+  const header = tab.locator(`th[data-day="${monday}"]`);
+  await expect(header).toBeInViewport();
+  const scrolled = await tab.locator("th[data-day]").first().evaluate((el) => el.closest(".overflow-x-auto")!.scrollLeft);
+  // Late in the month the first day is scrolled out of view; early in it nothing needs scrolling.
+  if (monday > 4) expect(scrolled).toBeGreaterThan(0);
 });

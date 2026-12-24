@@ -1,7 +1,7 @@
 // Rooms down the side, the days of a month across the top, and each stay laid across its nights. Frontdesk's calendar has it.
 // A stay covers its check-in day up to, not including, its check-out day. Choosing a day shows only the stays that include it.
 import { ChevronDown, ChevronUp, Plus } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, type ReactNode } from "react";
 import { cx } from "./kit";
 
 export interface TimelineCategory {
@@ -58,6 +58,17 @@ export function RoomTimeline({
   selectedDayClassName?: string;
   hoverDayClassName?: string;
 }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const today = new Date();
+  const thisMonth = today.getFullYear() === year && today.getMonth() === month;
+  // Opening the month on the current one, the calendar starts at the Monday of this week (the first of the month if that is earlier), so now is in view.
+  const firstDay = thisMonth ? Math.max(1, today.getDate() - ((today.getDay() + 6) % 7)) : 1;
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    const column = box?.querySelector<HTMLElement>(`th[data-day="${firstDay}"]`);
+    const rooms = box?.querySelector<HTMLElement>("th");
+    if (box && column && rooms) box.scrollLeft = firstDay === 1 ? 0 : column.offsetLeft - rooms.offsetWidth;
+  }, [year, month, firstDay, categories.length]);
   const count = new Date(year, month + 1, 0).getDate();
   const days = Array.from({ length: count }, (_, i) => {
     const date = new Date(year, month, i + 1);
@@ -85,7 +96,7 @@ export function RoomTimeline({
 
   return (
     <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
-      <div className="overflow-x-auto">
+      <div ref={scroller} className="overflow-x-auto">
         <div className="inline-block min-w-full align-middle">
           <table className="min-w-full border-collapse">
             <thead>
@@ -99,11 +110,12 @@ export function RoomTimeline({
                 {days.map((d) => (
                   <th
                     key={d.day}
+                    data-day={d.day}
                     onClick={() => onSelectDate(selected && same(selected, d.date) ? null : d.date)}
                     className={cx(
                       "min-w-[100px] cursor-pointer border-r border-gray-200 px-4 py-3 text-center text-xs transition-colors",
                       hoverDayClassName,
-                      selected && same(selected, d.date) ? selectedDayClassName : "bg-gray-50 text-gray-600",
+                      selected && same(selected, d.date) ? selectedDayClassName : same(d.date, today) ? "bg-teal-50 font-semibold text-teal-800" : "bg-gray-50 text-gray-600",
                     )}
                   >
                     <div className="flex flex-col">

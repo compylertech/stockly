@@ -25,13 +25,13 @@ export function AuthShell({ children }: { children: ReactNode }) {
           <div className="w-full max-w-[460px]">{children}</div>
         </main>
         <footer className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>© {new Date().getFullYear()} Frontdesk</span>
+          <span>© {new Date().getFullYear()} FrontDesk</span>
           <span className="flex items-center gap-1.5">
             <Globe className="h-3.5 w-3.5" /> EN-GB · Africa/Accra
           </span>
         </footer>
       </div>
-      <aside aria-label="About Frontdesk" className="relative hidden overflow-hidden bg-primary lg:block">
+      <aside aria-label="About FrontDesk" className="relative hidden overflow-hidden bg-primary lg:block">
         <svg className="absolute inset-0 h-full w-full opacity-[0.08]" aria-hidden>
           <defs>
             <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">

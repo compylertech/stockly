@@ -40,7 +40,7 @@ export default function FrontdeskApp({ suite }: RemoteProps) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
 
   useEffect(() => {
-    document.title = "Frontdesk · Stockly";
+    document.title = "FrontDesk · Stockly";
     setFavicon("frontdesk");
     void whoAmI().then(setMe);
     const out = () => setMe(null);
@@ -80,7 +80,7 @@ export default function FrontdeskApp({ suite }: RemoteProps) {
   if (!apps.includes("frontdesk"))
     return root(
       <div className="grid min-h-screen place-items-center px-6 text-center text-sm text-muted-foreground">
-        <p>Your organisation doesn't have Frontdesk. Use the app switcher to open another app.</p>
+        <p>Your organisation doesn't have FrontDesk. Use the app switcher to open another app.</p>
       </div>,
       "frontdesk-auth",
     );

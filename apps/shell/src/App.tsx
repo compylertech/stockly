@@ -6,7 +6,7 @@ import { UpdateBar } from "./UpdateBar";
 
 // Every app is listed for everyone until sign-in moves into the shell.
 const APPS: SuiteApp[] = [
-  { id: "frontdesk", name: "Frontdesk", description: "Reservations", href: "#/frontdesk" },
+  { id: "frontdesk", name: "FrontDesk", description: "Reservations", href: "#/frontdesk" },
   { id: "pos", name: "POS", description: "Point of sale", href: "#/pos" },
   { id: "shoply", name: "Shoply", description: "Online store", href: "#/shoply" },
   { id: "tickets", name: "Tickets", description: "Support tickets", href: "#/tickets/dashboard" },
