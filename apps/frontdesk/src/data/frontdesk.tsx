@@ -198,7 +198,7 @@ export interface GuestPage {
   phone: string;
   address: string;
   comment: string;
-  stay: { bookingId: string; number: string; status: BookingRow["status"]; checkIn: string; checkOut: string; nights: number; source: string; room: string; roomType: string };
+  stay: { bookingId: string; number: string; status: BookingRow["status"]; checkIn: string; checkOut: string; nights: number; source: string; room: string; roomType: string; arrived: string; left: string };
   payment: { status: string; lines: { label: string; amount: string }[]; total: string; paid: string; balance: string; owing: boolean };
   bookings: (BookingRow & { bookedOn: string; guests: number })[];
 }
@@ -247,7 +247,7 @@ export interface BookingDetail {
   internalNotes: string;
   cancellationPolicy: string;
   payment: { status: string; lines: { label: string; amount: string }[]; total: string; paid: string; balance: string; owing: boolean };
-  stays: { id: string; room: string; roomType: string; dates: string; nights: number; adults: number; children: number; rate: string; status: string; moveTo: { id: string; name: string; roomType: string }[] }[];
+  stays: { id: string; room: string; roomType: string; dates: string; nights: number; adults: number; children: number; rate: string; status: string; arrived: string; left: string; moveTo: { id: string; name: string; roomType: string }[] }[];
   canEmail: boolean;
   /** Present while the booking can still be cancelled: what cancelling now would do under the cancellation policy. */
   cancellation?: { policy: string; deadline: string; late: boolean; hasPaid: boolean; paid: string; refund: string; kept: string };

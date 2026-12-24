@@ -2,7 +2,7 @@
 import { Calendar, DoorOpen, ClipboardList, ArrowUpRight, ArrowDownLeft } from "lucide-react";
 import { Fragment } from "react";
 
-export default function Cards({ cards }) {
+export default function Cards({ cards, onOpen }) {
   return (
     <div className="bg-white relative rounded-[12px] size-full" data-name="Cards">
       <div aria-hidden="true" className="absolute border border-line border-solid inset-0 pointer-events-none rounded-[12px]" />
@@ -22,7 +22,14 @@ export default function Cards({ cards }) {
           ].map((card, index) => (
             <Fragment key={index}>
               {/* Card */}
-              <div className="content-stretch flex flex-col gap-2 md:gap-3 items-start relative shrink-0 w-full sm:w-[calc(50%-1rem)] lg:w-[210px] xl:w-[210px] self-stretch">
+              <div
+                role={onOpen ? "button" : undefined}
+                tabIndex={onOpen ? 0 : undefined}
+                aria-label={onOpen ? card.title + ": show the list" : undefined}
+                onClick={onOpen ? () => onOpen(index) : undefined}
+                onKeyDown={onOpen ? (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen(index)) : undefined}
+                className={"content-stretch flex flex-col gap-2 md:gap-3 items-start relative shrink-0 w-full sm:w-[calc(50%-1rem)] lg:w-[210px] xl:w-[210px] self-stretch" + (onOpen ? " cursor-pointer rounded-lg hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700" : "")}
+              >
                 <div className="content-stretch flex items-start justify-between relative shrink-0 w-full">
                   <div className="content-stretch flex flex-col items-start leading-[1.5] relative shrink-0 text-ink text-nowrap whitespace-pre">
                     <p className="relative shrink-0 text-lg md:text-xl lg:text-2xl font-bold">{card.value}</p>

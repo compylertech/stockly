@@ -1106,7 +1106,7 @@ export interface NewBooking {
   checkInTime: string;
   checkOutTime: string;
   rooms: { unitId: string; adults: number }[];
-  guest: { firstName: string; lastName: string; email: string; phone: string };
+  guest: { firstName: string; lastName: string; email: string; phone: string; address: string };
   specialRequests: string;
 }
 
@@ -1127,13 +1127,16 @@ export function newBooking(input: Json | null, today = day(new Date())): NewBook
   // The email is optional; the phone number is how the desk reaches a guest, so it is required.
   const email = guest?.email === undefined || guest?.email === null || guest?.email === "" ? "" : text(guest.email, 255);
   const phone = text(guest?.phone, 20);
+  // Where the guest lives is optional.
+  const address = guest?.address === undefined || guest?.address === null || guest?.address === "" ? "" : text(guest.address, 255);
+  if (address === undefined) return undefined;
   if (!firstName || !lastName || email === undefined || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || !phone) return undefined;
   const clock = (v: unknown, fallback: string) => (v === undefined || v === "" ? fallback : typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : undefined);
   const checkInTime = clock(input.checkInTime, "14:00");
   const checkOutTime = clock(input.checkOutTime, "12:00");
   if (!checkInTime || !checkOutTime) return undefined;
   if (typeof specialRequests !== "string" || specialRequests.length > 1000) return undefined;
-  return { checkIn, checkOut, checkInTime, checkOutTime, rooms: picked as NewBooking["rooms"], guest: { firstName, lastName, email, phone }, specialRequests: specialRequests.trim() };
+  return { checkIn, checkOut, checkInTime, checkOutTime, rooms: picked as NewBooking["rooms"], guest: { firstName, lastName, email, phone, address }, specialRequests: specialRequests.trim() };
 }
 
 /** Why a booking cannot be made as asked, in words for the person at the desk; undefined if it can. */
@@ -1183,6 +1186,12 @@ export function bookingPayload(booking: NewBooking, units: Json[], propertyId: s
 const PAYMENT_STATUSES: Record<string, string> = { PENDING: "Not paid", PARTIAL: "Part paid", PAID: "Paid", REFUND_PENDING: "Refund pending", PARTIALLY_REFUNDED: "Part refunded", REFUNDED: "Refunded", FAILED: "Payment failed", CANCELLED: "Payment cancelled" };
 const dayRange = (from?: string, to?: string) => (from && to ? `${long(from)} - ${long(to)}` : "");
 
+/** When something really happened, as the desk reads it ("23 Dec 2026, 14:32"); empty if it hasn't. The hotel's clock is UTC (Ghana). */
+export const clockTime = (value: unknown): string => {
+  const at = typeof value === "string" || typeof value === "number" ? new Date(value) : undefined;
+  return at && !Number.isNaN(at.getTime()) ? at.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }) : "";
+};
+
 export interface FrontdeskBookingDetail {
   /** The core API's id, for actions. */
   id: string;
@@ -1200,7 +1209,7 @@ export interface FrontdeskBookingDetail {
   internalNotes: string;
   cancellationPolicy: string;
   payment: { status: string; lines: { label: string; amount: string }[]; total: string; paid: string; balance: string; owing: boolean };
-  stays: { id: string; room: string; roomType: string; dates: string; nights: number; adults: number; children: number; rate: string; status: string; moveTo: { id: string; name: string; roomType: string }[] }[];
+  stays: { id: string; room: string; roomType: string; dates: string; nights: number; adults: number; children: number; rate: string; status: string; arrived: string; left: string; moveTo: { id: string; name: string; roomType: string }[] }[];
   /** Whether the guest has an email address, for the emails the desk can send. */
   canEmail: boolean;
   /** Set while the booking can still be cancelled: what cancelling now would do under the policy. */
@@ -1292,6 +1301,8 @@ export function bookingDetail(booking: Json, guests: Json[], stays: Json[], prop
       children: Number(u.children ?? 0),
       rate: u.ratePerNight != null ? `${money(u.currency ?? currency, Number(u.ratePerNight))} a night` : "",
       status: words(String(u.status ?? "")),
+      arrived: clockTime(u.actualCheckInTime),
+      left: clockTime(u.actualCheckOutTime),
     })),
   };
 }
@@ -1307,7 +1318,7 @@ export interface FrontdeskGuest {
   /** What was asked for on the stay shown. */
   comment: string;
   /** The stay that matters now: the one in house, else the next one to come, else the last one. */
-  stay: { bookingId: string; number: string; status: FrontdeskBooking["status"]; checkIn: string; checkOut: string; nights: number; source: string; room: string; roomType: string };
+  stay: { bookingId: string; number: string; status: FrontdeskBooking["status"]; checkIn: string; checkOut: string; nights: number; source: string; room: string; roomType: string; arrived: string; left: string };
   payment: FrontdeskBookingDetail["payment"];
   bookings: (FrontdeskBooking & { bookedOn: string; guests: number })[];
 }
@@ -1341,6 +1352,8 @@ export function guestDetail(id: string, bookings: Json[], propertyUnits: Json[],
       source: row.source,
       room: stays.map((u) => u.unitName ?? u.unitCode).filter(Boolean).join(", "),
       roomType: row.roomTypes.join(", "),
+      arrived: detail.stays.map((s) => s.arrived).filter(Boolean)[0] ?? "",
+      left: detail.stays.map((s) => s.left).filter(Boolean).slice(-1)[0] ?? "",
     },
     payment: detail.payment,
     bookings: rows.map((r, i) => ({ ...r, bookedOn: String(latestFirst[i].createdAt ?? "").slice(0, 10), guests: Number(latestFirst[i].adults ?? 0) + Number(latestFirst[i].children ?? 0) })),

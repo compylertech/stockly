@@ -416,6 +416,8 @@ function BookingDetailsView({ booking: loaded, reload }) {
                   <th className="text-left py-3 px-4 text-sm text-gray-600">Room</th>
                   <th className="text-left py-3 px-4 text-sm text-gray-600">Room rate</th>
                   <th className="text-left py-3 px-4 text-sm text-gray-600">Status</th>
+                  <th className="text-left py-3 px-4 text-sm text-gray-600">Checked in</th>
+                  <th className="text-left py-3 px-4 text-sm text-gray-600">Checked out</th>
                 </tr>
               </thead>
               <tbody>
@@ -428,10 +430,12 @@ function BookingDetailsView({ booking: loaded, reload }) {
                     <td className="py-3 px-4 text-sm text-gray-900">{stay.room}</td>
                     <td className="py-3 px-4 text-sm text-gray-900">{stay.rate || "-"}</td>
                     <td className="py-3 px-4 text-sm text-gray-900">{stay.status || "-"}</td>
+                    <td className="py-3 px-4 text-sm text-gray-900">{stay.arrived || "-"}</td>
+                    <td className="py-3 px-4 text-sm text-gray-900">{stay.left || "-"}</td>
                   </tr>
                 ))}
                 {booking.stays.length === 0 && (
-                  <tr><td colSpan={7} className="py-6 text-center text-sm text-gray-500">No room has been added to this booking.</td></tr>
+                  <tr><td colSpan={9} className="py-6 text-center text-sm text-gray-500">No room has been added to this booking.</td></tr>
                 )}
               </tbody>
             </table>

@@ -95,6 +95,8 @@ function GuestView({ guest, reload }) {
               <Field label="Booking source">{stay.source}</Field>
               <Field label="Room type">{stay.roomType}</Field>
               <Field label="Room">{stay.room}</Field>
+              <Field label="Checked in at">{stay.arrived || "-"}</Field>
+              <Field label="Checked out at">{stay.left || "-"}</Field>
             </div>
           </section>
           <section aria-label="Payment summary" className="bg-white rounded-lg p-6 border border-line">

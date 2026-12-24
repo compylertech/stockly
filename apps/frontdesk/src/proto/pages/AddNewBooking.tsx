@@ -36,6 +36,7 @@ export default function AddNewBooking() {
   const [checkOutTime, setCheckOutTime] = useState("12:00");
   const [countryCode, setCountryCode] = useState("GH");
   const [phoneNumber, setPhoneNumber] = useState("");
+  const [address, setAddress] = useState("");
   const [requests, setRequests] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -87,6 +88,7 @@ export default function AddNewBooking() {
     setCheckOutTime("12:00");
     setCountryCode("GH");
     setPhoneNumber("");
+    setAddress("");
     setRequests("");
     setProblem("");
     setMade(null);
@@ -131,7 +133,7 @@ export default function AddNewBooking() {
           checkInTime,
           checkOutTime,
           rooms: rooms.map((r) => ({ unitId: r.unitId, adults: parseInt(r.adults, 10) })),
-          guest: { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), phone },
+          guest: { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), phone, address: address.trim() },
           specialRequests: requests,
         }),
       );
@@ -284,6 +286,10 @@ export default function AddNewBooking() {
                     <Input id="guest-phone" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} maxLength={14} placeholder="Enter phone number" className="border border-gray-300" />
                   </div>
                 </div>
+              </div>
+              <div>
+                <Label htmlFor="guest-address" className="text-gray-700 text-sm mb-2 block">Address <span className="text-gray-400 font-normal">(optional)</span></Label>
+                <Input id="guest-address" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={255} placeholder="Street, city" className="border border-gray-300" />
               </div>
               <div>
                 <Label htmlFor="requests" className="text-gray-700 text-sm mb-2 block">Special requests <span className="text-gray-400 font-normal">(optional)</span></Label>

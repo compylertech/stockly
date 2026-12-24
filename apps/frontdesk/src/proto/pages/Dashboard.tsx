@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Pending, TASKS_CHANGED, useBookings, useDashboard } from "../../data/frontdesk";
 import { BarsChart } from "@stockly/ui/BarsChart";
 import { DonutChart } from "@stockly/ui/DonutChart";
@@ -38,6 +38,7 @@ import {
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import ScheduleCard from "../components/ScheduleCard";
+import { CardModal } from "../../dashboardExtras";
 
 export default function Dashboard() {
   const live = useDashboard();
@@ -63,6 +64,7 @@ const niceTicks = (values) => {
 };
 
 function DashboardView({ dash, reload }) {
+  const [openCard, setOpenCard] = useState(null);
   const bookingRows = useBookings().data;
   // A task added from anywhere in the app is read again here.
   useEffect(() => {
@@ -143,7 +145,8 @@ function DashboardView({ dash, reload }) {
   return (
     <div className="p-6 space-y-6">
       {/* Stats Cards */}
-      <Cards cards={cards} />
+      <Cards cards={cards} onOpen={setOpenCard} />
+      {openCard !== null && <CardModal card={openCard} dash={dash} onClose={() => setOpenCard(null)} />}
 
       {/* Charts Section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

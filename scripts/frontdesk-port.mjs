@@ -663,6 +663,7 @@ export default function AddNewBooking() {
   const [checkOutTime, setCheckOutTime] = useState("12:00");
   const [countryCode, setCountryCode] = useState("GH");
   const [phoneNumber, setPhoneNumber] = useState("");
+  const [address, setAddress] = useState("");
   const [requests, setRequests] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -714,6 +715,7 @@ export default function AddNewBooking() {
     setCheckOutTime("12:00");
     setCountryCode("GH");
     setPhoneNumber("");
+    setAddress("");
     setRequests("");
     setProblem("");
     setMade(null);
@@ -758,7 +760,7 @@ export default function AddNewBooking() {
           checkInTime,
           checkOutTime,
           rooms: rooms.map((r) => ({ unitId: r.unitId, adults: parseInt(r.adults, 10) })),
-          guest: { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), phone },
+          guest: { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), phone, address: address.trim() },
           specialRequests: requests,
         }),
       );
@@ -911,6 +913,10 @@ export default function AddNewBooking() {
                     <Input id="guest-phone" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} maxLength={14} placeholder="Enter phone number" className="border border-gray-300" />
                   </div>
                 </div>
+              </div>
+              <div>
+                <Label htmlFor="guest-address" className="text-gray-700 text-sm mb-2 block">Address <span className="text-gray-400 font-normal">(optional)</span></Label>
+                <Input id="guest-address" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={255} placeholder="Street, city" className="border border-gray-300" />
               </div>
               <div>
                 <Label htmlFor="requests" className="text-gray-700 text-sm mb-2 block">Special requests <span className="text-gray-400 font-normal">(optional)</span></Label>
@@ -1400,6 +1406,8 @@ function BookingDetailsView({ booking: loaded, reload }) {
                   <th className="text-left py-3 px-4 text-sm text-gray-600">Room</th>
                   <th className="text-left py-3 px-4 text-sm text-gray-600">Room rate</th>
                   <th className="text-left py-3 px-4 text-sm text-gray-600">Status</th>
+                  <th className="text-left py-3 px-4 text-sm text-gray-600">Checked in</th>
+                  <th className="text-left py-3 px-4 text-sm text-gray-600">Checked out</th>
                 </tr>
               </thead>
               <tbody>
@@ -1412,10 +1420,12 @@ function BookingDetailsView({ booking: loaded, reload }) {
                     <td className="py-3 px-4 text-sm text-gray-900">{stay.room}</td>
                     <td className="py-3 px-4 text-sm text-gray-900">{stay.rate || "-"}</td>
                     <td className="py-3 px-4 text-sm text-gray-900">{stay.status || "-"}</td>
+                    <td className="py-3 px-4 text-sm text-gray-900">{stay.arrived || "-"}</td>
+                    <td className="py-3 px-4 text-sm text-gray-900">{stay.left || "-"}</td>
                   </tr>
                 ))}
                 {booking.stays.length === 0 && (
-                  <tr><td colSpan={7} className="py-6 text-center text-sm text-gray-500">No room has been added to this booking.</td></tr>
+                  <tr><td colSpan={9} className="py-6 text-center text-sm text-gray-500">No room has been added to this booking.</td></tr>
                 )}
               </tbody>
             </table>
@@ -1653,6 +1663,8 @@ function GuestView({ guest, reload }) {
               <Field label="Booking source">{stay.source}</Field>
               <Field label="Room type">{stay.roomType}</Field>
               <Field label="Room">{stay.room}</Field>
+              <Field label="Checked in at">{stay.arrived || "-"}</Field>
+              <Field label="Checked out at">{stay.left || "-"}</Field>
             </div>
           </section>
           <section aria-label="Payment summary" className="bg-white rounded-lg p-6 border border-line">
@@ -2206,7 +2218,7 @@ edit("components/CreateTaskModal.tsx", () => TASK_MODAL);
 // The dashboard's cards, charts, reviews, channels and schedule come from the property's own figures.
 edit("lib/status-tone.ts", (t) => swap(t, '  Cancelled: "danger",\n};', '  Cancelled: "danger",\n  "Awaiting confirmation": "warning",\n  "Due in": "success",\n  "Check in": "info",\n  "Due out": "info",\n  "Checked out": "neutral",\n};'));
 edit("components/Cards.tsx", (t) => {
-  t = swap(t, "export default function Cards() {", "export default function Cards({ cards }) {");
+  t = swap(t, "export default function Cards() {", "export default function Cards({ cards, onOpen }) {");
   let i = 0;
   t = t.replace(/value: "[^"]*",\s*title: "[^"]*",\s*metric: "[^"]*",\s*change: "[^"]*",\s*trend: "(?:up|down)",/g, () => `value: cards[${i}].value, title: cards[${i}].title, note: cards[${i++}].note,`);
   if (i !== 5) throw new Error("the dashboard cards were not found");
@@ -2214,7 +2226,16 @@ edit("components/Cards.tsx", (t) => {
   const b = t.indexOf("{card.change}</p>", a);
   if (a < 0 || b < 0) throw new Error("the card trend was not found");
   const end = t.indexOf("</div>", b) + "</div>".length;
-  return t.slice(0, a) + `<p className="mt-auto leading-[1.5] text-ink-muted text-xs md:text-sm">{card.note}</p>` + t.slice(end);
+  t = t.slice(0, a) + `<p className="mt-auto leading-[1.5] text-ink-muted text-xs md:text-sm">{card.note}</p>` + t.slice(end);
+  // A card opens the list behind it (the dashboard passes onOpen): it can be reached by keyboard as well as by mouse.
+  return swap(t, `<div className="content-stretch flex flex-col gap-2 md:gap-3 items-start relative shrink-0 w-full sm:w-[calc(50%-1rem)] lg:w-[210px] xl:w-[210px] self-stretch">`, `<div
+                role={onOpen ? "button" : undefined}
+                tabIndex={onOpen ? 0 : undefined}
+                aria-label={onOpen ? card.title + ": show the list" : undefined}
+                onClick={onOpen ? () => onOpen(index) : undefined}
+                onKeyDown={onOpen ? (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onOpen(index)) : undefined}
+                className={"content-stretch flex flex-col gap-2 md:gap-3 items-start relative shrink-0 w-full sm:w-[calc(50%-1rem)] lg:w-[210px] xl:w-[210px] self-stretch" + (onOpen ? " cursor-pointer rounded-lg hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700" : "")}
+              >`);
 });
 edit("components/ScheduleCard.tsx", (t) => {
   t = swap(t, "export default function ScheduleCard({\n  bookings = [],\n}: ScheduleCardProps) {", "export default function ScheduleCard({\n  bookings = [],\n  tasks = [],\n}: ScheduleCardProps) {");
@@ -2266,6 +2287,7 @@ const niceTicks = (values) => {
 };
 
 function DashboardView({ dash, reload }) {
+  const [openCard, setOpenCard] = useState(null);
   const bookingRows = useBookings().data;
   // A task added from anywhere in the app is read again here.
   useEffect(() => {
@@ -2315,8 +2337,9 @@ function DashboardView({ dash, reload }) {
     { value: String(tasks.open), title: "Pending Tasks", note: "open tasks" },
     { value: money.today, title: "Revenue Today", note: "payments received" },
   ];`);
-  t = `import { useEffect } from "react";\nimport { Pending, TASKS_CHANGED, useBookings, useDashboard } from "../../data/frontdesk";\n` + t;
-  t = swap(t, "<Cards />", "<Cards cards={cards} />");
+  t = `import { useEffect, useState } from "react";\nimport { Pending, TASKS_CHANGED, useBookings, useDashboard } from "../../data/frontdesk";\n` + t;
+  t = swap(t, "<Cards />", `<Cards cards={cards} onOpen={setOpenCard} />\n      {openCard !== null && <CardModal card={openCard} dash={dash} onClose={() => setOpenCard(null)} />}`);
+  t = `import { CardModal } from "../../dashboardExtras";\n` + t;
   const centre = /(text-4xl font-semibold text-gray-900">\s*)80(\s*<\/div>)/;
   if (!centre.test(t)) throw new Error("the donut centres were not found");
   t = t.replace(centre, "$1{rooms.total - rooms.outOfService}$2").replace(centre, "$1{bookingsData.reduce((sum, x) => sum + x.value, 0)}$2");
@@ -2432,3 +2455,6 @@ void readdirSync;
 
 // Add New Booking: the header keeps only Cancel. Book Room and Clear form sit beside the form, so Save is not mistaken for a second confirm button.
 edit("AppLayout.tsx", (t) => swap(t, "          actions: (\n            <>\n              <Button \n                variant=\"outline\"\n                className=\"cursor-pointer h-9\"\n                onClick={() => {\n                  // Reset logic will be handled in the AddNewBooking component\n                  window.dispatchEvent(new CustomEvent('reset-booking-form'));\n                }}\n              >\n                Reset\n              </Button>\n              <Button \n                variant=\"outline\"\n                className=\"cursor-pointer h-9 border-brand text-brand hover:bg-brand/10\"\n                onClick={() => navigate(-1)}\n              >\n                Cancel\n              </Button>\n              <Button \n                className=\"bg-teal-700 hover:bg-teal-800 text-white cursor-pointer h-9\"\n                onClick={() => {\n                  // Save logic will be handled in the AddNewBooking component\n                  window.dispatchEvent(new CustomEvent('save-booking-form'));\n                }}\n              >\n                Save\n              </Button>\n            </>\n          ),", "          // One way to make the booking (Book Room, beside the form) and one to leave; clearing the form is beside Book Room.\n          actions: (\n            <Button\n              variant=\"outline\"\n              className=\"cursor-pointer h-9 border-brand text-brand hover:bg-brand/10\"\n              onClick={() => navigate(-1)}\n            >\n              Cancel\n            </Button>\n          ),"));
+
+// The dashboard header's Select Date and Export buttons did nothing; they become a date and an Export of that day's report.
+edit("AppLayout.tsx", (t) => swap(swap(t, "              <Button variant=\"outline\" className=\"cursor-pointer h-9\">\n                <Calendar className=\"w-4 h-4 mr-2\" />\n                Select Date\n              </Button>\n              <Button variant=\"outline\" className=\"cursor-pointer h-9\">\n                <Download className=\"w-4 h-4 mr-2\" />\n                Export\n              </Button>\n", "              <ExportControls />\n"), "import { Button } from", `import { ExportControls } from "../dashboardExtras";\nimport { Button } from`));

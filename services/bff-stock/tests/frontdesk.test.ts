@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput, housekeepingDetailsInput, isBlocked, blockRows, blockDates, housekeepingReport, inventoryReport, guestEmailsOf, guestEmailsInput } from "../src/frontdesk.ts";
 import { stayPrice } from "../src/pricing.ts";
-import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, cancellationRuleOf, cancellationRuleInput, cancellationPolicyText, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, realEmail, standInEmail, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
+import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, cancellationRuleOf, cancellationRuleInput, cancellationPolicyText, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, clockTime, realEmail, standInEmail, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
 const unit = (over: object = {}) => ({ id: "u1", name: "Suite 101", code: "101", unitType: "ROOM", floorNumber: 1, status: "AVAILABLE", active: true, ...over });
 const booking = (over: object = {}) => ({ id: "b1", bookingNumber: "12270", guestName: "John Smith", checkInDate: "2025-06-10", checkOutDate: "2025-06-12", currency: "GHS", totalAmount: 1234.5, source: "WEBSITE", status: "CONFIRMED", units: [{ unitId: "u1", unitName: "Luxury suite", unitCode: "101" }], ...over });
@@ -306,17 +306,24 @@ test("the form offers each room type's bookable rooms, and which are free in the
 
 test("a new booking is checked: dates, rooms, guests and the guest's details", () => {
   const ok = { checkIn: "2027-03-10", checkOut: "2027-03-12", rooms: [{ unitId: U1, adults: 2 }], guest: { firstName: " Ama ", lastName: "Mensah", email: "ama@example.com", phone: "024 123 4567" }, specialRequests: " late arrival " };
-  expect(newBooking(ok, "2027-03-01")).toEqual({ checkIn: "2027-03-10", checkOut: "2027-03-12", checkInTime: "14:00", checkOutTime: "12:00", rooms: [{ unitId: U1, adults: 2 }], guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "024 123 4567" }, specialRequests: "late arrival" });
+  expect(newBooking(ok, "2027-03-01")).toEqual({ checkIn: "2027-03-10", checkOut: "2027-03-12", checkInTime: "14:00", checkOutTime: "12:00", rooms: [{ unitId: U1, adults: 2 }], guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "024 123 4567", address: "" }, specialRequests: "late arrival" });
   const bad = (change: object) => newBooking({ ...ok, ...change }, "2027-03-01");
   for (const change of [
     { checkIn: "2027-02-28", checkOut: "2027-03-02" }, { checkOut: "2027-03-10" }, { checkOut: "2027-03-09" }, { checkIn: "2027-02-30" }, { checkOut: "2027-06-30" },
     { rooms: [] }, { rooms: [{ unitId: "nope", adults: 1 }] }, { rooms: [{ unitId: U1, adults: 0 }] }, { rooms: [{ unitId: U1, adults: 1 }, { unitId: U1, adults: 1 }] },
-    { guest: { ...ok.guest, lastName: "" } }, { guest: { ...ok.guest, email: "not an email" } }, { guest: { ...ok.guest, phone: "" } }, { checkInTime: "25:00" }, { checkOutTime: "noon" }, { guest: { ...ok.guest, phone: "x".repeat(21) } }, { guest: null }, { specialRequests: "x".repeat(1001) },
+    { guest: { ...ok.guest, lastName: "" } }, { guest: { ...ok.guest, email: "not an email" } }, { guest: { ...ok.guest, phone: "" } }, { guest: { ...ok.guest, address: "x".repeat(256) } }, { checkInTime: "25:00" }, { checkOutTime: "noon" }, { guest: { ...ok.guest, phone: "x".repeat(21) } }, { guest: null }, { specialRequests: "x".repeat(1001) },
   ])
     expect(bad(change)).toBeUndefined();
   // The email is optional, and the hotel's usual times stand when none are given; the desk's own times are kept.
-  expect(newBooking({ ...ok, guest: { ...ok.guest, email: "" }, checkInTime: "16:30" }, "2027-03-01")).toMatchObject({ guest: { email: "", phone: "024 123 4567" }, checkInTime: "16:30", checkOutTime: "12:00" });
+  expect(newBooking({ ...ok, guest: { ...ok.guest, email: "" }, checkInTime: "16:30" }, "2027-03-01")).toMatchObject({ guest: { email: "", phone: "024 123 4567", address: "" }, checkInTime: "16:30", checkOutTime: "12:00" });
+  expect(newBooking({ ...ok, guest: { ...ok.guest, address: " 12 Ring Road, Accra " } }, "2027-03-01")?.guest.address).toBe("12 Ring Road, Accra");
   expect(newBooking(null)).toBeUndefined();
+});
+
+test("the real times of arriving and leaving are read as the desk reads them", () => {
+  expect(clockTime("2026-12-23T14:32:10Z")).toBe("23 Dec 2026, 14:32");
+  expect(clockTime(null)).toBe("");
+  expect(clockTime("nonsense")).toBe("");
 });
 
 test("a guest taken without an email is kept under a stand-in address that is never shown", () => {
@@ -401,7 +408,7 @@ test("a booking's page: the guest, the dates, what is owed, and a stay in each r
     lines: [{ label: "Rooms (2 nights)", amount: "GH₵2,400.00" }, { label: "Service fee", amount: "GH₵50.00" }, { label: "Discount (WELCOME)", amount: "-GH₵100.00" }],
     total: "GH₵2,350.00", paid: "GH₵1,000.00", balance: "GH₵1,350.00", owing: true,
   });
-  expect(detail.stays).toEqual([{ id: "st1", room: "Chara I", roomType: "Studio Suites", dates: "Mar 11, 2027 - Mar 13, 2027", nights: 2, adults: 2, children: 0, rate: "GH₵1,200.00 a night", status: "Confirmed", moveTo: [{ id: U2, name: "Chara II", roomType: "Studio Suites" }] }]);
+  expect(detail.stays).toEqual([{ id: "st1", room: "Chara I", roomType: "Studio Suites", dates: "Mar 11, 2027 - Mar 13, 2027", nights: 2, adults: 2, children: 0, rate: "GH₵1,200.00 a night", status: "Confirmed", arrived: "", left: "", moveTo: [{ id: U2, name: "Chara II", roomType: "Studio Suites" }] }]);
   expect(detail.canEmail).toBe(true);
 });
 

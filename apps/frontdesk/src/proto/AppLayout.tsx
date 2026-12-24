@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Outlet, useLocation, useNavigate } from "./../compat/router";
 import { Sidebar } from "./components/Sidebar";
 import { Header } from "./components/Header";
+import { ExportControls } from "../dashboardExtras";
 import { Button } from "./components/ui/button";
 import { Calendar, Download, Plus, CalendarPlus, ChevronDown } from "lucide-react";
 import AddPaymentModal from "./components/AddPaymentModal";
@@ -84,14 +85,7 @@ export default function AppLayout() {
           subtitle: `Welcome ${who.firstName}! 👋`,
           actions: (
             <>
-              <Button variant="outline" className="cursor-pointer h-9">
-                <Calendar className="w-4 h-4 mr-2" />
-                Select Date
-              </Button>
-              <Button variant="outline" className="cursor-pointer h-9">
-                <Download className="w-4 h-4 mr-2" />
-                Export
-              </Button>
+              <ExportControls />
               <Button 
                 variant="outline" 
                 className="cursor-pointer h-9 border-brand text-brand hover:bg-brand/10"

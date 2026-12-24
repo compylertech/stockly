@@ -1,3 +1,4 @@
+import fs from "node:fs";
 // Frontdesk inside the suite, with the BFF stood in for. The screens are the prototype's own, on its sample data.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
@@ -714,7 +715,7 @@ test("Add New Booking offers only the rooms free in the dates, and takes the boo
     body: {
       property: "p1", checkIn: "2099-03-11", checkOut: "2099-03-13", checkInTime: "14:00", checkOutTime: "12:00",
       rooms: [{ unitId: "00000000-0000-4000-8000-000000000e02", adults: 2 }],
-      guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "+233 0244123456" },
+      guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "+233 0244123456", address: "" },
       specialRequests: "",
     },
   });
@@ -764,9 +765,10 @@ test("Add New Booking: email is optional, two can share a room, times are sent, 
   await tab.getByLabel("First name").fill("Kofi");
   await tab.getByLabel("Last name").fill("Boateng");
   await tab.getByLabel("Phone number").fill("0201112222");
+  await tab.getByLabel("Address").fill("12 Ring Road, Accra");
   await tab.getByRole("button", { name: "Book Room" }).click();
   await expect(tab.getByRole("status")).toContainText("is confirmed for");
-  expect(sent.at(-1)).toMatchObject({ path: "frontdesk/booking-new", body: { checkInTime: "16:30", checkOutTime: "12:00", rooms: [{ adults: 2 }], guest: { email: "", phone: "+233 0201112222" } } });
+  expect(sent.at(-1)).toMatchObject({ path: "frontdesk/booking-new", body: { checkInTime: "16:30", checkOutTime: "12:00", rooms: [{ adults: 2 }], guest: { email: "", phone: "+233 0201112222", address: "12 Ring Road, Accra" } } });
 });
 
 test("Add New Booking says what is missing before it asks the server, and says what the server refuses", async ({ page: tab }) => {
@@ -1151,7 +1153,7 @@ test("the dashboard shows the property's own figures and tasks, and a task is ad
   await expect(tab.getByText("GH₵300.00")).toBeVisible();
   await expect(tab.getByText("Owing from past stays")).toBeVisible();
   await expect(tab.getByText("89%").first()).toBeVisible();
-  await tab.getByRole("button", { name: "Tasks" }).click();
+  await tab.getByRole("button", { name: "Tasks", exact: true }).click();
   await expect(tab.getByText("Fix the AC in Chara I")).toBeVisible();
   await tab.getByRole("button", { name: "Add Task" }).first().click();
   await tab.getByLabel("Title").fill("Restock minibars");
@@ -1159,6 +1161,32 @@ test("the dashboard shows the property's own figures and tasks, and a task is ad
   await tab.getByRole("button", { name: "Create task" }).click();
   await expect(tab.getByRole("dialog")).toHaveCount(0);
   expect(sent).toEqual([{ path: "frontdesk/task", body: expect.objectContaining({ title: "Restock minibars", priority: "low", description: "", due: "" }) }]);
+});
+
+test("a dashboard card opens the list behind it in a small window, and the day's report is saved as a read-only Excel file", async ({ page: tab }) => {
+  await serve(tab, ME, { asStaff: true });
+  await tab.goto("/#/frontdesk");
+  await tab.getByRole("button", { name: "Available Rooms: show the list" }).click();
+  const window = tab.getByRole("dialog", { name: "Available rooms" });
+  await expect(window).toBeVisible();
+  await expect(tab).toHaveURL(/#\/frontdesk$/);
+  await expect(window).toContainText("Room 102");
+  await tab.keyboard.press("Escape");
+  await expect(window).toHaveCount(0);
+  await tab.getByRole("button", { name: "Revenue Today: show the list" }).click();
+  await expect(tab.getByRole("dialog", { name: "Payments received today" })).toBeVisible();
+  await tab.getByRole("button", { name: "Close" }).click();
+  await expect(tab.getByRole("dialog")).toHaveCount(0);
+
+  const saved = tab.waitForEvent("download");
+  await tab.getByLabel("Report for").fill("2027-03-10");
+  await tab.getByRole("button", { name: "Export" }).click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toMatch(/-daily-report-2027-03-10\.xlsx$/);
+  const bytes = fs.readFileSync(await file.path());
+  expect(bytes.subarray(0, 2).toString()).toBe("PK");
+  expect(bytes.toString("latin1")).toContain("<sheetProtection");
+  await expect(tab.getByText("Saved as a read-only Excel file.")).toBeVisible();
 });
 
 test("Revenue Overview shows the property's figures for the period, switches views, and exports a CSV", async ({ page: tab }) => {
