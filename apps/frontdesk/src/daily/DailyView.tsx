@@ -41,11 +41,11 @@ export default function DailyView({ calendar, stays, onOpen, onNew }: { calendar
     <section aria-label="Daily view">
       <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white p-3">
         <button type="button" aria-label="Previous day" onClick={() => setDay(addDays(day, -1))} className={arrow}><ChevronLeft className="h-4 w-4" /></button>
-        <label className="relative flex h-10 cursor-pointer items-center gap-2 rounded-md border border-gray-300 bg-white pl-3 pr-3 text-sm text-gray-900">
+        <label style={{ position: "relative" }} className="flex h-10 cursor-pointer items-center gap-2 rounded-md border border-gray-300 bg-white pl-3 pr-3 text-sm text-gray-900">
           <CalendarDays className="h-4 w-4 text-gray-700" />
           <span>{dateText(day)}</span>
           <ChevronDown className="h-4 w-4 text-gray-700" />
-          <input aria-label="Day" type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} onClick={(e) => { try { e.currentTarget.showPicker(); } catch { /* no picker */ } }} className="absolute inset-0 cursor-pointer opacity-0" />
+          <input aria-label="Day" type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} onClick={(e) => { try { e.currentTarget.showPicker(); } catch { /* no picker */ } }} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }} />
         </label>
         <button type="button" aria-label="Next day" onClick={() => setDay(addDays(day, 1))} className={arrow}><ChevronRight className="h-4 w-4" /></button>
         <button type="button" onClick={() => setDay(isoDay(new Date()))} className="h-10 cursor-pointer rounded-md border border-gray-300 bg-white px-4 text-sm">Today</button>
