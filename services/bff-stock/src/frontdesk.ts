@@ -319,11 +319,20 @@ export function isTaken(bookings: Json[], unitId: string, from: string, to: stri
   );
 }
 
+/** Whether a guest is in the room right now: a stay checked in and not yet checked out. */
+export function isInHouse(bookings: Json[], unitId: string): boolean {
+  return bookings.some((b) =>
+    (b.units ?? []).some((u: Json) => String(u.unitId) === unitId && (u.status === "CHECKED_IN" || (b.status === "CHECKED_IN" && !["CHECKED_OUT", "COMPLETED", "CANCELLED"].includes(String(u.status))))),
+  );
+}
+
 export interface BookingOptionRoom {
   id: string;
   name: string;
-  /** False when a stay in the dates asked about clashes. Always true when no dates were given. */
+  /** False when a stay in the dates asked about clashes, or, with no dates yet, when a guest is in the room now. */
   free: boolean;
+  /** A guest is in the room now. */
+  occupied: boolean;
 }
 export interface BookingOptionKind {
   id: string;
@@ -357,7 +366,7 @@ export function bookingOptions(units: Json[], bookings: Json[], dates?: { from: 
     if (kind) byKind.set(String(kind.id), [...(byKind.get(String(kind.id)) ?? []), u]);
     else loose.push(u);
   }
-  const room = (u: Json): BookingOptionRoom => ({ id: String(u.id), name: String(u.name ?? u.code), free: !dates || (!isTaken(bookings, String(u.id), dates.from, dates.to) && !isBlocked(blocks, String(u.id), dates.from, dates.to)) });
+  const room = (u: Json): BookingOptionRoom => ({ id: String(u.id), name: String(u.name ?? u.code), occupied: isInHouse(bookings, String(u.id)), free: !dates ? !isInHouse(bookings, String(u.id)) : (!isTaken(bookings, String(u.id), dates.from, dates.to) && !isBlocked(blocks, String(u.id), dates.from, dates.to)) });
   const out: BookingOptionKind[] = kinds
     .filter((k) => byKind.has(String(k.id)))
     .map((k) => ({ id: String(k.id), name: String(k.name ?? k.code), ...priced(k, dates, rates), currency: String(k.currency ?? ""), maxGuests: Number(k.maxGuests ?? 0), rooms: byKind.get(String(k.id))!.map(room).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })) }));

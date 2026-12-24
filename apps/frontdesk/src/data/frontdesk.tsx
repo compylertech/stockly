@@ -294,7 +294,7 @@ export interface BookingOptionKind {
   minStay?: number;
   currency: string;
   maxGuests: number;
-  rooms: { id: string; name: string; free: boolean }[];
+  rooms: { id: string; name: string; free: boolean; occupied?: boolean }[];
 }
 
 /** The property's room types with their rooms; once both dates are given, which rooms are free in them. */

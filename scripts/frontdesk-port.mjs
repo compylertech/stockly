@@ -869,7 +869,7 @@ export default function AddNewBooking() {
                       <select id={"room-" + row.key} value={row.unitId} onChange={(e) => change(row.key, "unitId", e.target.value)} disabled={!kind} className={SELECT}>
                         <option value="">Select room</option>
                         {kind && kind.rooms.map((r) => (
-                          <option key={r.id} value={r.id} disabled={!r.free || taken.includes(r.id)}>{r.free ? r.name : r.name + " (booked)"}</option>
+                          <option key={r.id} value={r.id} disabled={!r.free || taken.includes(r.id)}>{r.free ? r.name : r.name + (r.occupied && nights === 0 ? " (occupied)" : " (booked)")}</option>
                         ))}
                       </select>
                     </div>

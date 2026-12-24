@@ -776,6 +776,15 @@ test("Add New Booking: email is optional, two can share a room, times are sent, 
   expect(sent.at(-1)).toMatchObject({ path: "frontdesk/booking-new", body: { checkInTime: "16:30", checkOutTime: "12:00", rooms: [{ adults: 2 }], guest: { email: "", phone: "+233 0201112222", address: "12 Ring Road", city: "Accra", region: "Greater Accra", postalCode: "GA1", country: "Ghana" } } });
 });
 
+test("Add New Booking greys out a room with a guest in it before any dates are chosen", async ({ page: tab }) => {
+  await serve(tab, ME);
+  await tab.route("**/frontdesk/booking-options**", (route) => route.fulfill({ json: [{ id: "k1", name: "Studio Suites", rate: 1200, currency: "GHS", maxGuests: 2, rooms: [{ id: "00000000-0000-4000-8000-000000000e01", name: "Chara I", free: false, occupied: true }, { id: "00000000-0000-4000-8000-000000000e02", name: "Chara II", free: true, occupied: false }] }] }));
+  await tab.goto("/#/frontdesk/add-new-booking");
+  await tab.getByLabel("Room Type").selectOption({ label: "Studio Suites (GHS 1,200.00)" });
+  await expect(tab.getByLabel("Room", { exact: true }).locator("option", { hasText: "Chara I (occupied)" })).toBeDisabled();
+  await expect(tab.getByLabel("Room", { exact: true }).locator("option", { hasText: "Chara II" })).toBeEnabled();
+});
+
 test("Add New Booking says what is missing before it asks the server, and says what the server refuses", async ({ page: tab }) => {
   const sent: { path: string; body: unknown }[] = [];
   await serve(tab, ME, { sent, refuseBooking: "Chara II is already booked in those dates." });

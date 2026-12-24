@@ -294,11 +294,15 @@ test("a room clashes with a stay that is not cancelled and overlaps the dates, t
 
 test("the form offers each room type's bookable rooms, and which are free in the dates; out-of-service rooms are not offered", () => {
   const b = [stayIn(U1, "2027-03-10", "2027-03-12")];
-  expect(bookingOptions(rooms, b)).toEqual([{ id: TYPE, name: "Studio Suites", rate: 1200, currency: "GHS", maxGuests: 2, rooms: [{ id: U1, name: "Chara I", free: true }, { id: U2, name: "Chara II", free: true }] }]);
-  expect(bookingOptions(rooms, b, { from: "2027-03-11", to: "2027-03-13" })[0].rooms).toEqual([{ id: U1, name: "Chara I", free: false }, { id: U2, name: "Chara II", free: true }]);
+  expect(bookingOptions(rooms, b)).toEqual([{ id: TYPE, name: "Studio Suites", rate: 1200, currency: "GHS", maxGuests: 2, rooms: [{ id: U1, name: "Chara I", free: true, occupied: false }, { id: U2, name: "Chara II", free: true, occupied: false }] }]);
+  expect(bookingOptions(rooms, b, { from: "2027-03-11", to: "2027-03-13" })[0].rooms).toEqual([{ id: U1, name: "Chara I", free: false, occupied: false }, { id: U2, name: "Chara II", free: true, occupied: false }]);
+  // With no dates yet, a room with a guest in it now is not offered; with dates it is judged by the dates alone.
+  const inHouse = [stayIn(U1, "2027-03-10", "2027-03-12", { status: "CHECKED_IN" })];
+  expect(bookingOptions(rooms, inHouse)[0].rooms).toEqual([{ id: U1, name: "Chara I", free: false, occupied: true }, { id: U2, name: "Chara II", free: true, occupied: false }]);
+  expect(bookingOptions(rooms, inHouse, { from: "2027-03-20", to: "2027-03-22" })[0].rooms[0]).toMatchObject({ free: true, occupied: true });
   // A room out of service for any night of the stay is not offered, though the day it is back is a free arrival day, as a checkout day is.
   const blocks = [{ id: "k1", unitId: U2, startsOn: "2027-03-12", endsOn: "2027-03-15" }];
-  expect(bookingOptions(rooms, b, { from: "2027-03-13", to: "2027-03-14" }, [], blocks)[0].rooms).toEqual([{ id: U1, name: "Chara I", free: true }, { id: U2, name: "Chara II", free: false }]);
+  expect(bookingOptions(rooms, b, { from: "2027-03-13", to: "2027-03-14" }, [], blocks)[0].rooms).toEqual([{ id: U1, name: "Chara I", free: true, occupied: false }, { id: U2, name: "Chara II", free: false, occupied: false }]);
   expect(bookingOptions(rooms, b, { from: "2027-03-15", to: "2027-03-17" }, [], blocks)[0].rooms.find((r) => r.id === U2)?.free).toBe(true);
   expect(bookingOptions(rooms, b, { from: "2027-03-10", to: "2027-03-12" }, [], blocks)[0].rooms.find((r) => r.id === U2)?.free).toBe(true);
   expect(bookingOptions([{ id: "x", unitType: "STUDIO", name: "Annex", status: "AVAILABLE", bookable: true, propertyId: "p1" }], [])[0]).toMatchObject({ id: "none", name: "Other rooms" });
