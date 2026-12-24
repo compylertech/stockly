@@ -63,7 +63,7 @@ for (const a of assets) {
 }
 // What the suite changes about the prototype's chrome: the signed-in person instead of one made-up one, the app switcher, sign-out,
 // and a sidebar that lists only the screens brought over.
-const PORTED = ["/", "/front-desk", "/bookings", "/guests", "/loyalty-programs", "/room-status", "/room-assignments", "/staff", "/attendance", "/housekeeping", "/tasks-maintenance", "/shift-scheduling", "/revenue-overview", "/payments-invoices", "/reports"];
+const PORTED = ["/", "/front-desk", "/bookings", "/guests", "/loyalty-programs", "/room-status", "/room-assignments", "/staff", "/guest-directory", "/attendance", "/housekeeping", "/tasks-maintenance", "/shift-scheduling", "/revenue-overview", "/payments-invoices", "/reports"];
 const edit = (rel, fn) => {
   const to = join(OUT, rel);
   const before = readFileSync(to, "utf8").replace(/^\/\/ @ts-nocheck\n/, "");
@@ -2544,3 +2544,13 @@ edit("AppLayout.tsx", (t) => {
 
 // The product is written FrontDesk.
 edit("components/Sidebar.tsx", (t) => t.replace(/>Frontdesk</g, ">FrontDesk<"));
+
+// Guest Directory: every guest with name, phone and email and nothing about bookings, beside Staff (a screen written by hand in src/staff).
+edit("components/Sidebar.tsx", (t) => {
+  t = swap(t, "  UserCog,\n", "  UserCog,\n  BookUser,\n");
+  return swap(t, "        {\n          icon: <Clock className=\"w-4 h-4\" />,\n          label: \"Attendance\",", "        {\n          icon: <BookUser className=\"w-4 h-4\" />,\n          label: \"Guest Directory\",\n          path: \"/guest-directory\",\n        },\n        {\n          icon: <Clock className=\"w-4 h-4\" />,\n          label: \"Attendance\",");
+});
+edit("AppLayout.tsx", (t) => {
+  t = swap(t, "    \"/staff\": \"Staff\",\n", "    \"/staff\": \"Staff\",\n    \"/guest-directory\": \"Guest Directory\",\n");
+  return swap(t, "      case \"/attendance\":", "      case \"/guest-directory\":\n        return {\n          title: \"Guest Directory\",\n          subtitle: \"Everyone who has stayed, with their phone and email\",\n          actions: null,\n        };\n      case \"/attendance\":");
+});

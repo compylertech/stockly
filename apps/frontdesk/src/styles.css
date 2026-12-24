@@ -13,6 +13,7 @@
 @source "./data";
 /* The hand-written pages and windows beside the prototype: without these their classes are not built and they show unstyled. */
 @source "./daily";
+@source "./staff";
 @source "./housekeeping";
 @source "./dashboardExtras.tsx";
 /* The suite's app switcher sits in the header, and the Schedule card's day strip is the suite's. */

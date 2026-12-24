@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput, housekeepingDetailsInput, isBlocked, blockRows, blockDates, housekeepingReport, inventoryReport, guestEmailsOf, guestEmailsInput, guestTextsOf, guestTextsInput } from "../src/frontdesk.ts";
+import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput, housekeepingDetailsInput, isBlocked, blockRows, blockDates, housekeepingReport, inventoryReport, guestEmailsOf, guestEmailsInput, guestTextsOf, guestTextsInput, guestDirectory } from "../src/frontdesk.ts";
 import { stayPrice } from "../src/pricing.ts";
 import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, cancellationRuleOf, cancellationRuleInput, cancellationPolicyText, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, clockTime, realEmail, standInEmail, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
@@ -1187,4 +1187,18 @@ test("guest texts are on until switched off, say whether a provider is connected
   expect(guestTextsInput({ ASSIGNED: false, MOVED: true, connected: true })).toEqual({ ASSIGNED: false, MOVED: true });
   expect(guestTextsInput({ ASSIGNED: "off", MOVED: true })).toBeUndefined();
   expect(guestTextsInput({ MOVED: true })).toBeUndefined();
+});
+
+test("the guest directory is one line a person with their name, phone and email, newest details first, and never the stand-in email", () => {
+  const b = (guestId: string, checkInDate: string, over: object = {}) => ({ guestId, guestName: "Ama Mensah", checkInDate, guests: [{ primaryGuest: true, phone: "+233 024 000 0000", email: "ama@example.com" }], ...over });
+  const list = guestDirectory([
+    b("g1", "2027-01-01", { guests: [{ primaryGuest: true, phone: "old", email: "old@example.com" }] }),
+    b("g1", "2027-03-01", { guestEmail: "ama@example.com" }),
+    b("g2", "2027-02-01", { guestName: "Kofi Boateng", guestEmail: "phone-233200000000@guest.invalid", guests: [{ primaryGuest: true, phone: "0200000000" }] }),
+    { guestName: "No id", checkInDate: "2027-01-01" },
+  ]);
+  expect(list).toEqual([
+    { id: "g1", name: "Ama Mensah", email: "ama@example.com", phone: "+233 024 000 0000" },
+    { id: "g2", name: "Kofi Boateng", email: "", phone: "0200000000" },
+  ]);
 });

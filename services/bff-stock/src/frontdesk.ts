@@ -1347,6 +1347,33 @@ export function bookingDetail(booking: Json, guests: Json[], stays: Json[], prop
   };
 }
 
+export interface GuestPerson {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+}
+
+/** The people who have stayed or will stay at the property, one line each: name, phone and email, and nothing about their bookings. */
+export function guestDirectory(bookings: Json[]): GuestPerson[] {
+  const byId = new Map<string, GuestPerson>();
+  // Newest booking first, so the most recent phone and email win.
+  for (const b of [...bookings].sort((x, y) => String(y.checkInDate).localeCompare(String(x.checkInDate)))) {
+    const id = String(b.guestId ?? "");
+    if (!id) continue;
+    const guests: Json[] = b.guests ?? [];
+    const primary = guests.find((g) => g.primaryGuest) ?? guests[0];
+    const seen = byId.get(id) ?? { id, name: "", email: "", phone: "" };
+    byId.set(id, {
+      id,
+      name: seen.name || String(b.guestName ?? primary?.fullName ?? "").trim(),
+      email: seen.email || realEmail(b.guestEmail ?? primary?.email),
+      phone: seen.phone || String(b.guestPhone ?? primary?.phone ?? "").trim(),
+    });
+  }
+  return [...byId.values()].filter((g) => g.name).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export interface FrontdeskGuest {
   id: string;
   name: string;
@@ -2616,6 +2643,7 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (made?.status !== "CONFIRMED") await asUser(req, res, `/api/v1/bookings/${made.id}/confirm`, {}, "POST");
       return { id: String(made.id), number: String(made.bookingNumber ?? ""), guest: `${booking.guest.firstName} ${booking.guest.lastName}`, newGuest: guest.created === true };
     },
+    "GET /api/bff/frontdesk/guest-directory": async (req: IncomingMessage, res: ServerResponse) => guestDirectory(await bookingsOf(req, res, await property(req, res))),
     "GET /api/bff/frontdesk/guest-detail": async (req: IncomingMessage, res: ServerResponse) => {
       const id = new URLSearchParams((req.url ?? "").split("?")[1] ?? "").get("id") ?? "";
       if (!UUID.test(id)) throw bad();

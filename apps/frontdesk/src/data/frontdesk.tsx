@@ -651,6 +651,13 @@ export interface StaffDirectory {
   people: StaffPerson[];
 }
 /** `data` holds the directory as the only row. */
+export interface GuestPerson {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+}
+export const useGuestDirectory = () => useList<GuestPerson>("guest-directory");
 export const useStaffDirectory = () => useList<StaffDirectory>("staff-directory", true);
 export const saveStaffProfile = (input: { user: string; profile?: string; department?: string; jobTitle?: string; type?: string; status?: string; hireDate?: string }) => call<{ ok: true }>("POST", "staff-profile", input);
 

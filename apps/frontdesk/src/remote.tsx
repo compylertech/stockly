@@ -24,6 +24,7 @@ import Housekeeping from "./proto/pages/Housekeeping";
 import TasksMaintenance from "./proto/pages/TasksMaintenance";
 import ShiftScheduling from "./proto/pages/ShiftScheduling";
 import Staff from "./proto/pages/Staff";
+import GuestDirectory from "./staff/GuestDirectory";
 import LoyaltyProgramDetails from "./proto/pages/LoyaltyProgramDetails";
 import LoyaltyPrograms from "./proto/pages/LoyaltyPrograms";
 import PaymentsInvoices from "./proto/pages/PaymentsInvoices";
@@ -107,6 +108,7 @@ export default function FrontdeskApp({ suite }: RemoteProps) {
             <Route path="loyalty-program/:programId" element={<LoyaltyProgramDetails />} />
             <Route path="add-new-program" element={<AddNewProgram />} />
             <Route path="staff" element={<Staff />} />
+            <Route path="guest-directory" element={<GuestDirectory />} />
             <Route path="attendance" element={<Attendance />} />
             <Route path="housekeeping" element={<Housekeeping />} />
             <Route path="tasks-maintenance" element={<TasksMaintenance />} />

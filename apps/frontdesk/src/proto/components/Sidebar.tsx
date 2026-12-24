@@ -13,6 +13,7 @@ import {
   Sparkles,
   Wrench,
   UserCog,
+  BookUser,
   Clock,
   CalendarClock,
   Radio,
@@ -140,6 +141,11 @@ export function Sidebar({
           path: "/staff",
         },
         {
+          icon: <BookUser className="w-4 h-4" />,
+          label: "Guest Directory",
+          path: "/guest-directory",
+        },
+        {
           icon: <Clock className="w-4 h-4" />,
           label: "Attendance",
           path: "/attendance",
@@ -213,7 +219,7 @@ export function Sidebar({
     },
   ];
 
-  const ported = new Set(["/","/front-desk","/bookings","/guests","/loyalty-programs","/room-status","/room-assignments","/staff","/attendance","/housekeeping","/tasks-maintenance","/shift-scheduling","/revenue-overview","/payments-invoices","/reports"]);
+  const ported = new Set(["/","/front-desk","/bookings","/guests","/loyalty-programs","/room-status","/room-assignments","/staff","/guest-directory","/attendance","/housekeeping","/tasks-maintenance","/shift-scheduling","/revenue-overview","/payments-invoices","/reports"]);
   const menuSections = allSections.map((s) => ({ ...s, items: s.items.filter((i) => ported.has(i.path) && !hidden(i.path)) })).filter((s) => s.items.length);
 
   return (

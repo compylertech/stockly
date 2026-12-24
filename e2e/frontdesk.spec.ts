@@ -1906,3 +1906,21 @@ test("the general view opens on this week: today's column is in view, not Januar
   // Late in the month the first day is scrolled out of view; early in it nothing needs scrolling.
   if (monday > 4) expect(scrolled).toBeGreaterThan(0);
 });
+
+test("Guest Directory sits under Staff Management and lists guests by name, phone and email, with nothing about bookings", async ({ page: tab }) => {
+  await serve(tab, ME, { asStaff: true });
+  await tab.route("**/frontdesk/guest-directory**", (route) =>
+    route.fulfill({ json: [
+      { id: "00000000-0000-4000-8000-0000000000e1", name: "Ama Mensah", phone: "+233 024 000 0000", email: "ama@example.com" },
+      { id: "00000000-0000-4000-8000-0000000000e2", name: "Kofi Boateng", phone: "0200000000", email: "" },
+    ] }),
+  );
+  await tab.goto("/#/frontdesk/staff");
+  await side(tab).getByRole("link", { name: "Guest Directory" }).click();
+  await expect(tab).toHaveURL(/#\/frontdesk\/guest-directory$/);
+  await expect(tab.getByRole("columnheader")).toHaveText(["Guest Name", "Phone Number", "Email Address"]);
+  await expect(tab.getByRole("row", { name: /Ama Mensah/ })).toContainText("ama@example.com");
+  await tab.getByLabel("Search guests").fill("0200");
+  await expect(tab.getByRole("cell", { name: "Kofi Boateng" })).toBeVisible();
+  await expect(tab.getByRole("cell", { name: "Ama Mensah" })).toHaveCount(0);
+});

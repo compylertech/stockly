@@ -27,6 +27,7 @@ const getPageTitle = (pathname: string): string => {
     "/housekeeping": "Housekeeping",
     "/tasks-maintenance": "Tasks & Maintenance",
     "/staff": "Staff",
+    "/guest-directory": "Guest Directory",
     "/attendance": "Attendance",
     "/shift-scheduling": "Shift Scheduling",
     "/channels": "Channels",
@@ -202,6 +203,12 @@ export default function AppLayout() {
               Add Staff
             </Button>
           ),
+        };
+      case "/guest-directory":
+        return {
+          title: "Guest Directory",
+          subtitle: "Everyone who has stayed, with their phone and email",
+          actions: null,
         };
       case "/attendance":
         return {
