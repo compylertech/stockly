@@ -306,16 +306,16 @@ test("the form offers each room type's bookable rooms, and which are free in the
 
 test("a new booking is checked: dates, rooms, guests and the guest's details", () => {
   const ok = { checkIn: "2027-03-10", checkOut: "2027-03-12", rooms: [{ unitId: U1, adults: 2 }], guest: { firstName: " Ama ", lastName: "Mensah", email: "ama@example.com", phone: "024 123 4567" }, specialRequests: " late arrival " };
-  expect(newBooking(ok, "2027-03-01")).toEqual({ checkIn: "2027-03-10", checkOut: "2027-03-12", checkInTime: "14:00", checkOutTime: "12:00", rooms: [{ unitId: U1, adults: 2 }], guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "024 123 4567", address: "" }, specialRequests: "late arrival" });
+  expect(newBooking(ok, "2027-03-01")).toEqual({ checkIn: "2027-03-10", checkOut: "2027-03-12", checkInTime: "14:00", checkOutTime: "12:00", rooms: [{ unitId: U1, adults: 2 }], guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "024 123 4567", address: "", city: "", region: "", postalCode: "", country: "" }, specialRequests: "late arrival" });
   const bad = (change: object) => newBooking({ ...ok, ...change }, "2027-03-01");
   for (const change of [
     { checkIn: "2027-02-28", checkOut: "2027-03-02" }, { checkOut: "2027-03-10" }, { checkOut: "2027-03-09" }, { checkIn: "2027-02-30" }, { checkOut: "2027-06-30" },
     { rooms: [] }, { rooms: [{ unitId: "nope", adults: 1 }] }, { rooms: [{ unitId: U1, adults: 0 }] }, { rooms: [{ unitId: U1, adults: 1 }, { unitId: U1, adults: 1 }] },
-    { guest: { ...ok.guest, lastName: "" } }, { guest: { ...ok.guest, email: "not an email" } }, { guest: { ...ok.guest, phone: "" } }, { guest: { ...ok.guest, address: "x".repeat(256) } }, { checkInTime: "25:00" }, { checkOutTime: "noon" }, { guest: { ...ok.guest, phone: "x".repeat(21) } }, { guest: null }, { specialRequests: "x".repeat(1001) },
+    { guest: { ...ok.guest, lastName: "" } }, { guest: { ...ok.guest, email: "not an email" } }, { guest: { ...ok.guest, phone: "" } }, { guest: { ...ok.guest, address: "x".repeat(256) } }, { guest: { ...ok.guest, postalCode: "x".repeat(21) } }, { checkInTime: "25:00" }, { checkOutTime: "noon" }, { guest: { ...ok.guest, phone: "x".repeat(21) } }, { guest: null }, { specialRequests: "x".repeat(1001) },
   ])
     expect(bad(change)).toBeUndefined();
   // The email is optional, and the hotel's usual times stand when none are given; the desk's own times are kept.
-  expect(newBooking({ ...ok, guest: { ...ok.guest, email: "" }, checkInTime: "16:30" }, "2027-03-01")).toMatchObject({ guest: { email: "", phone: "024 123 4567", address: "" }, checkInTime: "16:30", checkOutTime: "12:00" });
+  expect(newBooking({ ...ok, guest: { ...ok.guest, email: "" }, checkInTime: "16:30" }, "2027-03-01")).toMatchObject({ guest: { email: "", phone: "024 123 4567", address: "", city: "", region: "", postalCode: "", country: "" }, checkInTime: "16:30", checkOutTime: "12:00" });
   expect(newBooking({ ...ok, guest: { ...ok.guest, address: " 12 Ring Road, Accra " } }, "2027-03-01")?.guest.address).toBe("12 Ring Road, Accra");
   expect(newBooking(null)).toBeUndefined();
 });

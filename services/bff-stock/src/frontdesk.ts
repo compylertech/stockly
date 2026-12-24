@@ -1117,7 +1117,7 @@ export interface NewBooking {
   checkInTime: string;
   checkOutTime: string;
   rooms: { unitId: string; adults: number }[];
-  guest: { firstName: string; lastName: string; email: string; phone: string; address: string };
+  guest: { firstName: string; lastName: string; email: string; phone: string; address: string; city: string; region: string; postalCode: string; country: string };
   specialRequests: string;
 }
 
@@ -1139,15 +1139,20 @@ export function newBooking(input: Json | null, today = day(new Date())): NewBook
   const email = guest?.email === undefined || guest?.email === null || guest?.email === "" ? "" : text(guest.email, 255);
   const phone = text(guest?.phone, 20);
   // Where the guest lives is optional.
-  const address = guest?.address === undefined || guest?.address === null || guest?.address === "" ? "" : text(guest.address, 255);
-  if (address === undefined) return undefined;
+  const optional = (v: unknown, max: number) => (v === undefined || v === null || v === "" ? "" : text(v, max));
+  const address = optional(guest?.address, 255);
+  const city = optional(guest?.city, 100);
+  const region = optional(guest?.region, 100);
+  const postalCode = optional(guest?.postalCode, 20);
+  const country = optional(guest?.country, 100);
+  if (address === undefined || city === undefined || region === undefined || postalCode === undefined || country === undefined) return undefined;
   if (!firstName || !lastName || email === undefined || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || !phone) return undefined;
   const clock = (v: unknown, fallback: string) => (v === undefined || v === "" ? fallback : typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : undefined);
   const checkInTime = clock(input.checkInTime, "14:00");
   const checkOutTime = clock(input.checkOutTime, "12:00");
   if (!checkInTime || !checkOutTime) return undefined;
   if (typeof specialRequests !== "string" || specialRequests.length > 1000) return undefined;
-  return { checkIn, checkOut, checkInTime, checkOutTime, rooms: picked as NewBooking["rooms"], guest: { firstName, lastName, email, phone, address }, specialRequests: specialRequests.trim() };
+  return { checkIn, checkOut, checkInTime, checkOutTime, rooms: picked as NewBooking["rooms"], guest: { firstName, lastName, email, phone, address, city, region, postalCode, country }, specialRequests: specialRequests.trim() };
 }
 
 /** Why a booking cannot be made as asked, in words for the person at the desk; undefined if it can. */

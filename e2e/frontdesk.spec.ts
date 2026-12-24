@@ -716,7 +716,7 @@ test("Add New Booking offers only the rooms free in the dates, and takes the boo
     body: {
       property: "p1", checkIn: "2099-03-11", checkOut: "2099-03-13", checkInTime: "14:00", checkOutTime: "12:00",
       rooms: [{ unitId: "00000000-0000-4000-8000-000000000e02", adults: 2 }],
-      guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "+233 0244123456", address: "" },
+      guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "+233 0244123456", address: "", city: "", region: "", postalCode: "", country: "" },
       specialRequests: "",
     },
   });
@@ -766,10 +766,14 @@ test("Add New Booking: email is optional, two can share a room, times are sent, 
   await tab.getByLabel("First name").fill("Kofi");
   await tab.getByLabel("Last name").fill("Boateng");
   await tab.getByLabel("Phone number").fill("0201112222");
-  await tab.getByLabel("Address").fill("12 Ring Road, Accra");
+  await tab.getByLabel("Address").fill("12 Ring Road");
+  await tab.getByLabel("City").fill("Accra");
+  await tab.getByLabel("Region or state").fill("Greater Accra");
+  await tab.getByLabel("Postal code").fill("GA1");
+  await tab.getByLabel("Country", { exact: true }).selectOption("Ghana");
   await tab.getByRole("button", { name: "Book Room" }).click();
   await expect(tab.getByRole("status")).toContainText("is confirmed for");
-  expect(sent.at(-1)).toMatchObject({ path: "frontdesk/booking-new", body: { checkInTime: "16:30", checkOutTime: "12:00", rooms: [{ adults: 2 }], guest: { email: "", phone: "+233 0201112222", address: "12 Ring Road, Accra" } } });
+  expect(sent.at(-1)).toMatchObject({ path: "frontdesk/booking-new", body: { checkInTime: "16:30", checkOutTime: "12:00", rooms: [{ adults: 2 }], guest: { email: "", phone: "+233 0201112222", address: "12 Ring Road", city: "Accra", region: "Greater Accra", postalCode: "GA1", country: "Ghana" } } });
 });
 
 test("Add New Booking says what is missing before it asks the server, and says what the server refuses", async ({ page: tab }) => {

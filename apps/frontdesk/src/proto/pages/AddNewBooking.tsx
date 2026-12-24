@@ -37,6 +37,10 @@ export default function AddNewBooking() {
   const [countryCode, setCountryCode] = useState("GH");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [region, setRegion] = useState("");
+  const [postalCode, setPostalCode] = useState("");
+  const [country, setCountry] = useState("");
   const [requests, setRequests] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -89,6 +93,10 @@ export default function AddNewBooking() {
     setCountryCode("GH");
     setPhoneNumber("");
     setAddress("");
+    setCity("");
+    setRegion("");
+    setPostalCode("");
+    setCountry("");
     setRequests("");
     setProblem("");
     setMade(null);
@@ -133,7 +141,7 @@ export default function AddNewBooking() {
           checkInTime,
           checkOutTime,
           rooms: rooms.map((r) => ({ unitId: r.unitId, adults: parseInt(r.adults, 10) })),
-          guest: { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), phone, address: address.trim() },
+          guest: { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), phone, address: address.trim(), city: city.trim(), region: region.trim(), postalCode: postalCode.trim(), country },
           specialRequests: requests,
         }),
       );
@@ -289,7 +297,28 @@ export default function AddNewBooking() {
               </div>
               <div>
                 <Label htmlFor="guest-address" className="text-gray-700 text-sm mb-2 block">Address <span className="text-gray-400 font-normal">(optional)</span></Label>
-                <Input id="guest-address" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={255} placeholder="Street, city" className="border border-gray-300" />
+                <Input id="guest-address" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={255} placeholder="Street and number" className="border border-gray-300" />
+              </div>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div>
+                  <Label htmlFor="guest-city" className="text-gray-700 text-sm mb-2 block">City</Label>
+                  <Input id="guest-city" value={city} onChange={(e) => setCity(e.target.value)} maxLength={100} placeholder="City" className="border border-gray-300" />
+                </div>
+                <div>
+                  <Label htmlFor="guest-region" className="text-gray-700 text-sm mb-2 block">Region or state</Label>
+                  <Input id="guest-region" value={region} onChange={(e) => setRegion(e.target.value)} maxLength={100} placeholder="Region or state" className="border border-gray-300" />
+                </div>
+                <div>
+                  <Label htmlFor="guest-postal" className="text-gray-700 text-sm mb-2 block">Postal code</Label>
+                  <Input id="guest-postal" value={postalCode} onChange={(e) => setPostalCode(e.target.value)} maxLength={20} placeholder="Postal code" className="border border-gray-300" />
+                </div>
+                <div>
+                  <Label htmlFor="guest-country" className="text-gray-700 text-sm mb-2 block">Country</Label>
+                  <select id="guest-country" value={country} onChange={(e) => setCountry(e.target.value)} className={SELECT}>
+                    <option value="">Select country</option>
+                    {COUNTRIES.map((c) => <option key={c.iso} value={c.name}>{c.name}</option>)}
+                  </select>
+                </div>
               </div>
               <div>
                 <Label htmlFor="requests" className="text-gray-700 text-sm mb-2 block">Special requests <span className="text-gray-400 font-normal">(optional)</span></Label>
