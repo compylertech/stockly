@@ -238,7 +238,7 @@ export function roomDetail(unit: Json, type: Json | undefined, bookings: Json[],
       stay: {
         booking: stayed.bookingNumber ?? String(stayed.id),
         name: stayed.guestName ?? primary?.fullName ?? "Guest",
-        email: stayed.guestEmail ?? primary?.email ?? "",
+        email: realEmail(stayed.guestEmail ?? primary?.email),
         phone: stayed.guestPhone ?? primary?.phone ?? "",
         checkIn: stayed.checkInDate ? long(stayed.checkInDate) : "",
         checkOut: stayed.checkOutDate ? long(stayed.checkOutDate) : "",
@@ -1094,9 +1094,17 @@ export const CANCELLATION_REASONS = new Set(["GUEST_REQUEST", "HOST_CANCELLATION
 /** A booking can be cancelled until the guest checks in. */
 const CANCELLABLE = new Set(["DRAFT", "PENDING", "CONFIRMED"]);
 
+/** A guest the desk took without an email address is kept under a stand-in address on this reserved domain, because the core API needs one for every guest; it is never shown or written to. */
+const NO_EMAIL = /@guest\.invalid$/i;
+export const realEmail = (value: unknown): string => (typeof value === "string" && value && !NO_EMAIL.test(value) ? value : "");
+export const standInEmail = (phone: string): string => `phone-${phone.replace(/\D/g, "") || "none"}@guest.invalid`;
+
 export interface NewBooking {
   checkIn: string;
   checkOut: string;
+  /** The hour of arrival and of leaving, "HH:MM"; the hotel's usual times when the desk left them. */
+  checkInTime: string;
+  checkOutTime: string;
   rooms: { unitId: string; adults: number }[];
   guest: { firstName: string; lastName: string; email: string; phone: string };
   specialRequests: string;
@@ -1116,11 +1124,16 @@ export function newBooking(input: Json | null, today = day(new Date())): NewBook
   const text = (v: unknown, max: number) => (typeof v === "string" && v.trim().length > 0 && v.trim().length <= max ? v.trim() : undefined);
   const firstName = text(guest?.firstName, 100);
   const lastName = text(guest?.lastName, 100);
-  const email = text(guest?.email, 255);
-  const phone = guest?.phone === undefined || guest?.phone === "" ? "" : text(guest.phone, 20);
-  if (!firstName || !lastName || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone === undefined) return undefined;
+  // The email is optional; the phone number is how the desk reaches a guest, so it is required.
+  const email = guest?.email === undefined || guest?.email === null || guest?.email === "" ? "" : text(guest.email, 255);
+  const phone = text(guest?.phone, 20);
+  if (!firstName || !lastName || email === undefined || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || !phone) return undefined;
+  const clock = (v: unknown, fallback: string) => (v === undefined || v === "" ? fallback : typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : undefined);
+  const checkInTime = clock(input.checkInTime, "14:00");
+  const checkOutTime = clock(input.checkOutTime, "12:00");
+  if (!checkInTime || !checkOutTime) return undefined;
   if (typeof specialRequests !== "string" || specialRequests.length > 1000) return undefined;
-  return { checkIn, checkOut, rooms: picked as NewBooking["rooms"], guest: { firstName, lastName, email, phone }, specialRequests: specialRequests.trim() };
+  return { checkIn, checkOut, checkInTime, checkOutTime, rooms: picked as NewBooking["rooms"], guest: { firstName, lastName, email, phone }, specialRequests: specialRequests.trim() };
 }
 
 /** Why a booking cannot be made as asked, in words for the person at the desk; undefined if it can. */
@@ -1153,6 +1166,8 @@ export function bookingPayload(booking: NewBooking, units: Json[], propertyId: s
     guestId,
     checkInDate: booking.checkIn,
     checkOutDate: booking.checkOut,
+    checkInTime: booking.checkInTime,
+    checkOutTime: booking.checkOutTime,
     adults: booking.rooms.reduce((sum, r) => sum + r.adults, 0),
     status: "CONFIRMED",
     source: "DIRECT",
@@ -1161,7 +1176,7 @@ export function bookingPayload(booking: NewBooking, units: Json[], propertyId: s
     cancellationDeadline: cancellationDeadline(booking.checkIn, rule),
     ...(booking.specialRequests && { specialRequests: booking.specialRequests }),
     units: stays,
-    guests: [{ userId: guestId, guestType: "PRIMARY", primaryGuest: true, firstName: booking.guest.firstName, lastName: booking.guest.lastName, email: booking.guest.email, ...(booking.guest.phone && { phone: booking.guest.phone }) }],
+    guests: [{ userId: guestId, guestType: "PRIMARY", primaryGuest: true, firstName: booking.guest.firstName, lastName: booking.guest.lastName, ...(booking.guest.email && { email: booking.guest.email }), ...(booking.guest.phone && { phone: booking.guest.phone }) }],
   };
 }
 
@@ -1222,7 +1237,7 @@ export function bookingDetail(booking: Json, guests: Json[], stays: Json[], prop
     guest: {
       firstName: primary?.firstName ?? first,
       lastName: primary?.lastName ?? rest.join(" "),
-      email: primary?.email ?? booking.guestEmail ?? "",
+      email: realEmail(primary?.email ?? booking.guestEmail),
       phone: primary?.phone ?? "",
     },
     checkIn: booking.checkInDate ? long(booking.checkInDate) : "",
@@ -1249,7 +1264,7 @@ export function bookingDetail(booking: Json, guests: Json[], stays: Json[], prop
       balance: amount(booking.balanceDue ?? Number(booking.totalAmount ?? 0) - Number(booking.amountPaid ?? 0)),
       owing: Number(booking.balanceDue ?? 0) > 0,
     },
-    canEmail: !!(primary?.email ?? booking.guestEmail),
+    canEmail: !!realEmail(primary?.email ?? booking.guestEmail),
     ...(outcome && {
       cancellation: {
         policy: booking.cancellationPolicy ?? "",
@@ -1312,7 +1327,7 @@ export function guestDetail(id: string, bookings: Json[], propertyUnits: Json[],
     name: `${firstName} ${lastName}`.trim() || row.name,
     firstName,
     lastName,
-    email: email || String(account?.email ?? ""),
+    email: realEmail(email) || realEmail(account?.email),
     phone: phone || String(account?.phoneNumber ?? ""),
     address: String(account?.addressSummary ?? ""),
     comment: detail.specialRequests,
@@ -1622,7 +1637,7 @@ export interface LoyaltyMember {
 }
 
 export function memberRows(core: Json[]): LoyaltyMember[] {
-  return core.map((m) => ({ id: String(m.id), name: String(m.name ?? ""), email: String(m.email ?? ""), tier: String(m.tier ?? "-"), points: Number(m.points ?? 0), lifetime: Number(m.lifetime ?? 0), status: words(String(m.status ?? "ACTIVE")) }));
+  return core.map((m) => ({ id: String(m.id), name: String(m.name ?? ""), email: realEmail(m.email), tier: String(m.tier ?? "-"), points: Number(m.points ?? 0), lifetime: Number(m.lifetime ?? 0), status: words(String(m.status ?? "ACTIVE")) }));
 }
 
 export interface BookingLoyalty {
@@ -2509,7 +2524,7 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       requireOwnPage(req);
       const said = (await body(req, 16_384)) ?? {};
       const booking = newBooking(said);
-      if (!booking) throw refuse(400, "BAD_REQUEST", "Check the dates, rooms and the guest's name and email.");
+      if (!booking) throw refuse(400, "BAD_REQUEST", "Check the dates, rooms, and the guest's name and phone number.");
       if (said.property !== undefined && (typeof said.property !== "string" || !UUID.test(said.property))) throw bad();
       const chosen = typeof said.property === "string" ? { id: said.property } : chooseProperty(await asUser(req, res, "/api/v1/properties?size=50"));
       if (!chosen) throw refuse(404, "NOT_FOUND", "No property has been set up for this hotel yet.");
@@ -2518,7 +2533,7 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       const rates = await ratesOf(req, res, propertyId, units ?? []);
       const problem = bookingProblem(booking, units ?? [], bookings, propertyId, rates);
       if (problem) throw refuse(409, "NOT_AVAILABLE", problem);
-      const guest = await asUser(req, res, "/api/v1/bookings/guests", { ...booking.guest, phoneNumber: booking.guest.phone });
+      const guest = await asUser(req, res, "/api/v1/bookings/guests", { ...booking.guest, email: booking.guest.email || standInEmail(booking.guest.phone), phoneNumber: booking.guest.phone });
       const made = await asUser(req, res, "/api/v1/bookings", bookingPayload(booking, units ?? [], propertyId, String(guest.id), rates, await cancellationRuleNow(req, res)));
       // A booking the desk takes is confirmed; if the core API kept it pending, confirm it.
       if (made?.status !== "CONFIRMED") await asUser(req, res, `/api/v1/bookings/${made.id}/confirm`, {}, "POST");

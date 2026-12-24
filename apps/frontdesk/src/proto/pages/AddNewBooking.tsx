@@ -17,7 +17,9 @@ const addDays = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 864000
 const nightsOf = (from, to) => Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86400000);
 const money = (currency, amount) => (currency || "GHS") + " " + amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const SELECT = "h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900 disabled:opacity-60";
-const NO_ROOM = { key: 0, kind: "", unitId: "", adults: "1" };
+const NO_ROOM = { key: 0, kind: "", unitId: "", adults: "2" };
+// Opens the calendar from a click anywhere on the field; typing a date still works.
+const openPicker = (e) => { try { e.currentTarget.showPicker(); } catch { /* the browser has no picker, or it is already open */ } };
 
 export default function AddNewBooking() {
   const navigate = useNavigate();
@@ -30,6 +32,8 @@ export default function AddNewBooking() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
+  const [checkInTime, setCheckInTime] = useState("14:00");
+  const [checkOutTime, setCheckOutTime] = useState("12:00");
   const [countryCode, setCountryCode] = useState("GH");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [requests, setRequests] = useState("");
@@ -61,7 +65,14 @@ export default function AddNewBooking() {
     const n = parseInt(value, 10);
     if (checkInDate && n > 0) setCheckOutDate(addDays(checkInDate, n));
   };
-  const change = (key, field, value) => setRooms((all) => all.map((r) => (r.key === key ? { ...r, [field]: value, ...(field === "kind" && { unitId: "" }) } : r)));
+  // A room type that sleeps fewer than the guests entered lowers them to what it sleeps.
+  const change = (key, field, value) => setRooms((all) => all.map((r) => {
+    if (r.key !== key) return r;
+    const next = { ...r, [field]: value, ...(field === "kind" && { unitId: "" }) };
+    const sleeps = field === "kind" && kindOf(value) ? kindOf(value).maxGuests : 0;
+    if (sleeps > 0 && (parseInt(next.adults, 10) || 0) > sleeps) next.adults = String(sleeps);
+    return next;
+  }));
   const addRoom = () => setRooms((all) => [...all, { ...NO_ROOM, key: Math.max(...all.map((r) => r.key)) + 1 }]);
   const removeRoom = (key) => setRooms((all) => (all.length > 1 ? all.filter((r) => r.key !== key) : all));
 
@@ -72,6 +83,8 @@ export default function AddNewBooking() {
     setFirstName("");
     setLastName("");
     setEmail("");
+    setCheckInTime("14:00");
+    setCheckOutTime("12:00");
     setCountryCode("GH");
     setPhoneNumber("");
     setRequests("");
@@ -98,7 +111,8 @@ export default function AddNewBooking() {
       if (roomOf(r) && !roomOf(r).free) return roomOf(r).name + " is already booked in those dates.";
     }
     if (!firstName.trim() || !lastName.trim()) return "Enter the guest's first and last name.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Enter the guest's email address.";
+    if (!phoneNumber.trim()) return "Enter the guest's phone number.";
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "That email address isn't valid. Fix it, or leave it blank.";
     return "";
   };
 
@@ -114,6 +128,8 @@ export default function AddNewBooking() {
           property: current ? current.id : undefined,
           checkIn: checkInDate,
           checkOut: checkOutDate,
+          checkInTime,
+          checkOutTime,
           rooms: rooms.map((r) => ({ unitId: r.unitId, adults: parseInt(r.adults, 10) })),
           guest: { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), phone },
           specialRequests: requests,
@@ -163,18 +179,26 @@ export default function AddNewBooking() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           <div className="bg-white rounded-lg p-6 border border-gray-200">
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
               <div>
-                <Label htmlFor="check-in" className="text-gray-700 text-sm mb-2 block">Check in</Label>
-                <Input id="check-in" type="date" min={todayIso()} value={checkInDate} onChange={(e) => setCheckIn(e.target.value)} className="cursor-pointer border border-gray-300" />
+                <Label htmlFor="check-in" className="text-gray-700 text-sm mb-2 block after:content-['*'] after:ml-1 after:text-red-600">Check in</Label>
+                <Input id="check-in" type="date" min={todayIso()} value={checkInDate} onChange={(e) => setCheckIn(e.target.value)} onClick={openPicker} className="cursor-pointer border border-gray-300" />
               </div>
               <div>
-                <Label htmlFor="check-out" className="text-gray-700 text-sm mb-2 block">Check out</Label>
-                <Input id="check-out" type="date" min={checkInDate ? addDays(checkInDate, 1) : todayIso()} value={checkOutDate} onChange={(e) => setCheckOutDate(e.target.value)} className="cursor-pointer border border-gray-300" />
+                <Label htmlFor="check-out" className="text-gray-700 text-sm mb-2 block after:content-['*'] after:ml-1 after:text-red-600">Check out</Label>
+                <Input id="check-out" type="date" min={checkInDate ? addDays(checkInDate, 1) : todayIso()} value={checkOutDate} onChange={(e) => setCheckOutDate(e.target.value)} onClick={openPicker} className="cursor-pointer border border-gray-300" />
               </div>
               <div>
                 <Label htmlFor="duration" className="text-gray-700 text-sm mb-2 block">Duration (nights)</Label>
                 <Input id="duration" type="number" min="1" max="60" value={nights > 0 ? nights : ""} onChange={(e) => setDuration(e.target.value)} placeholder="0" className="border border-gray-300" />
+              </div>
+              <div>
+                <Label htmlFor="check-in-time" className="text-gray-700 text-sm mb-2 block">Check-in time</Label>
+                <Input id="check-in-time" type="time" value={checkInTime} onChange={(e) => setCheckInTime(e.target.value || "14:00")} onClick={openPicker} className="cursor-pointer border border-gray-300" />
+              </div>
+              <div>
+                <Label htmlFor="check-out-time" className="text-gray-700 text-sm mb-2 block">Check-out time</Label>
+                <Input id="check-out-time" type="time" value={checkOutTime} onChange={(e) => setCheckOutTime(e.target.value || "12:00")} onClick={openPicker} className="cursor-pointer border border-gray-300" />
               </div>
             </div>
           </div>
@@ -196,14 +220,14 @@ export default function AddNewBooking() {
                 return (
                   <div key={row.key} className="grid grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto] gap-4 items-end">
                     <div>
-                      <Label htmlFor={"kind-" + row.key} className="text-gray-700 text-sm mb-2 block">Room Type</Label>
+                      <Label htmlFor={"kind-" + row.key} className="text-gray-700 text-sm mb-2 block after:content-['*'] after:ml-1 after:text-red-600">Room Type</Label>
                       <select id={"kind-" + row.key} value={row.kind} onChange={(e) => change(row.key, "kind", e.target.value)} className={SELECT}>
                         <option value="">Select room type</option>
                         {kinds.map((k) => <option key={k.id} value={k.id}>{k.rate ? k.name + " (" + money(k.currency, k.rate) + ")" : k.name}</option>)}
                       </select>
                     </div>
                     <div>
-                      <Label htmlFor={"room-" + row.key} className="text-gray-700 text-sm mb-2 block">Room</Label>
+                      <Label htmlFor={"room-" + row.key} className="text-gray-700 text-sm mb-2 block after:content-['*'] after:ml-1 after:text-red-600">Room</Label>
                       <select id={"room-" + row.key} value={row.unitId} onChange={(e) => change(row.key, "unitId", e.target.value)} disabled={!kind} className={SELECT}>
                         <option value="">Select room</option>
                         {kind && kind.rooms.map((r) => (
@@ -212,8 +236,12 @@ export default function AddNewBooking() {
                       </select>
                     </div>
                     <div>
-                      <Label htmlFor={"adults-" + row.key} className="text-gray-700 text-sm mb-2 block">Number of Guests</Label>
-                      <Input id={"adults-" + row.key} type="number" min="1" max={kind && kind.maxGuests ? kind.maxGuests : 20} value={row.adults} onChange={(e) => change(row.key, "adults", e.target.value)} className="border border-gray-300" />
+                      <Label htmlFor={"adults-" + row.key} className="text-gray-700 text-sm mb-2 block after:content-['*'] after:ml-1 after:text-red-600">Number of Guests</Label>
+                      <div className="flex items-center gap-1">
+                        <Button type="button" variant="outline" size="sm" aria-label="One fewer guest" disabled={(parseInt(row.adults, 10) || 1) <= 1} onClick={() => change(row.key, "adults", String(Math.max(1, (parseInt(row.adults, 10) || 1) - 1)))} className="cursor-pointer h-9 w-9 p-0">-</Button>
+                        <Input id={"adults-" + row.key} inputMode="numeric" value={row.adults} onChange={(e) => change(row.key, "adults", e.target.value.replace(/\D/g, "").slice(0, 2))} className="border border-gray-300 text-center" />
+                        <Button type="button" variant="outline" size="sm" aria-label="One more guest" disabled={(parseInt(row.adults, 10) || 1) >= (kind && kind.maxGuests ? kind.maxGuests : 20)} onClick={() => change(row.key, "adults", String((parseInt(row.adults, 10) || 0) + 1))} className="cursor-pointer h-9 w-9 p-0">+</Button>
+                      </div>
                     </div>
                     <div>
                       {rooms.length > 1 && (
@@ -234,21 +262,21 @@ export default function AddNewBooking() {
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label htmlFor="first-name" className="text-gray-700 text-sm mb-2 block">First name</Label>
+                  <Label htmlFor="first-name" className="text-gray-700 text-sm mb-2 block after:content-['*'] after:ml-1 after:text-red-600">First name</Label>
                   <Input id="first-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={100} placeholder="Enter first name" className="border border-gray-300" />
                 </div>
                 <div>
-                  <Label htmlFor="last-name" className="text-gray-700 text-sm mb-2 block">Last name</Label>
+                  <Label htmlFor="last-name" className="text-gray-700 text-sm mb-2 block after:content-['*'] after:ml-1 after:text-red-600">Last name</Label>
                   <Input id="last-name" value={lastName} onChange={(e) => setLastName(e.target.value)} maxLength={100} placeholder="Enter last name" className="border border-gray-300" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label htmlFor="guest-email" className="text-gray-700 text-sm mb-2 block">Email</Label>
+                  <Label htmlFor="guest-email" className="text-gray-700 text-sm mb-2 block">Email <span className="text-gray-400 font-normal">(optional)</span></Label>
                   <Input id="guest-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={255} placeholder="Enter email address" className="border border-gray-300" />
                 </div>
                 <div>
-                  <Label htmlFor="guest-phone" className="text-gray-700 text-sm mb-2 block">Phone number</Label>
+                  <Label htmlFor="guest-phone" className="text-gray-700 text-sm mb-2 block after:content-['*'] after:ml-1 after:text-red-600">Phone number</Label>
                   <div className="flex gap-2">
                     <select aria-label="Country code" value={countryCode} onChange={(e) => setCountryCode(e.target.value)} className={SELECT + " w-52"}>
                       {COUNTRIES.map((c) => <option key={c.iso} value={c.iso}>{c.name} ({c.dial})</option>)}
@@ -258,7 +286,7 @@ export default function AddNewBooking() {
                 </div>
               </div>
               <div>
-                <Label htmlFor="requests" className="text-gray-700 text-sm mb-2 block">Special requests</Label>
+                <Label htmlFor="requests" className="text-gray-700 text-sm mb-2 block">Special requests <span className="text-gray-400 font-normal">(optional)</span></Label>
                 <textarea id="requests" rows={3} value={requests} onChange={(e) => setRequests(e.target.value)} maxLength={1000} placeholder="Anything the guest has asked for" className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900" />
               </div>
             </div>
@@ -317,6 +345,10 @@ export default function AddNewBooking() {
           <Button disabled={busy} className="w-full bg-teal-700 hover:bg-teal-800 text-white cursor-pointer" onClick={save}>
             {busy ? "Booking…" : "Book Room"}
           </Button>
+          <Button type="button" variant="outline" disabled={busy} className="w-full cursor-pointer" onClick={reset}>
+            Clear form
+          </Button>
+          <p className="text-xs text-gray-500">Fields marked * are required.</p>
         </div>
       </div>
     </div>

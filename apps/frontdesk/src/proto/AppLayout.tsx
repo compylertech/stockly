@@ -280,35 +280,15 @@ export default function AppLayout() {
         return {
           title: "Add New Booking",
           subtitle: "Take a reservation: the dates, the rooms that are free in them, and the guest.",
+          // One way to make the booking (Book Room, beside the form) and one to leave; clearing the form is beside Book Room.
           actions: (
-            <>
-              <Button 
-                variant="outline"
-                className="cursor-pointer h-9"
-                onClick={() => {
-                  // Reset logic will be handled in the AddNewBooking component
-                  window.dispatchEvent(new CustomEvent('reset-booking-form'));
-                }}
-              >
-                Reset
-              </Button>
-              <Button 
-                variant="outline"
-                className="cursor-pointer h-9 border-brand text-brand hover:bg-brand/10"
-                onClick={() => navigate(-1)}
-              >
-                Cancel
-              </Button>
-              <Button 
-                className="bg-teal-700 hover:bg-teal-800 text-white cursor-pointer h-9"
-                onClick={() => {
-                  // Save logic will be handled in the AddNewBooking component
-                  window.dispatchEvent(new CustomEvent('save-booking-form'));
-                }}
-              >
-                Save
-              </Button>
-            </>
+            <Button
+              variant="outline"
+              className="cursor-pointer h-9 border-brand text-brand hover:bg-brand/10"
+              onClick={() => navigate(-1)}
+            >
+              Cancel
+            </Button>
           ),
         };
       default:

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput, housekeepingDetailsInput, isBlocked, blockRows, blockDates, housekeepingReport, inventoryReport, guestEmailsOf, guestEmailsInput } from "../src/frontdesk.ts";
 import { stayPrice } from "../src/pricing.ts";
-import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, cancellationRuleOf, cancellationRuleInput, cancellationPolicyText, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
+import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, cancellationRuleOf, cancellationRuleInput, cancellationPolicyText, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, realEmail, standInEmail, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
 const unit = (over: object = {}) => ({ id: "u1", name: "Suite 101", code: "101", unitType: "ROOM", floorNumber: 1, status: "AVAILABLE", active: true, ...over });
 const booking = (over: object = {}) => ({ id: "b1", bookingNumber: "12270", guestName: "John Smith", checkInDate: "2025-06-10", checkOutDate: "2025-06-12", currency: "GHS", totalAmount: 1234.5, source: "WEBSITE", status: "CONFIRMED", units: [{ unitId: "u1", unitName: "Luxury suite", unitCode: "101" }], ...over });
@@ -305,20 +305,29 @@ test("the form offers each room type's bookable rooms, and which are free in the
 });
 
 test("a new booking is checked: dates, rooms, guests and the guest's details", () => {
-  const ok = { checkIn: "2027-03-10", checkOut: "2027-03-12", rooms: [{ unitId: U1, adults: 2 }], guest: { firstName: " Ama ", lastName: "Mensah", email: "ama@example.com", phone: "" }, specialRequests: " late arrival " };
-  expect(newBooking(ok, "2027-03-01")).toEqual({ checkIn: "2027-03-10", checkOut: "2027-03-12", rooms: [{ unitId: U1, adults: 2 }], guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "" }, specialRequests: "late arrival" });
+  const ok = { checkIn: "2027-03-10", checkOut: "2027-03-12", rooms: [{ unitId: U1, adults: 2 }], guest: { firstName: " Ama ", lastName: "Mensah", email: "ama@example.com", phone: "024 123 4567" }, specialRequests: " late arrival " };
+  expect(newBooking(ok, "2027-03-01")).toEqual({ checkIn: "2027-03-10", checkOut: "2027-03-12", checkInTime: "14:00", checkOutTime: "12:00", rooms: [{ unitId: U1, adults: 2 }], guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "024 123 4567" }, specialRequests: "late arrival" });
   const bad = (change: object) => newBooking({ ...ok, ...change }, "2027-03-01");
   for (const change of [
     { checkIn: "2027-02-28", checkOut: "2027-03-02" }, { checkOut: "2027-03-10" }, { checkOut: "2027-03-09" }, { checkIn: "2027-02-30" }, { checkOut: "2027-06-30" },
     { rooms: [] }, { rooms: [{ unitId: "nope", adults: 1 }] }, { rooms: [{ unitId: U1, adults: 0 }] }, { rooms: [{ unitId: U1, adults: 1 }, { unitId: U1, adults: 1 }] },
-    { guest: { ...ok.guest, lastName: "" } }, { guest: { ...ok.guest, email: "not an email" } }, { guest: { ...ok.guest, phone: "x".repeat(21) } }, { guest: null }, { specialRequests: "x".repeat(1001) },
+    { guest: { ...ok.guest, lastName: "" } }, { guest: { ...ok.guest, email: "not an email" } }, { guest: { ...ok.guest, phone: "" } }, { checkInTime: "25:00" }, { checkOutTime: "noon" }, { guest: { ...ok.guest, phone: "x".repeat(21) } }, { guest: null }, { specialRequests: "x".repeat(1001) },
   ])
     expect(bad(change)).toBeUndefined();
+  // The email is optional, and the hotel's usual times stand when none are given; the desk's own times are kept.
+  expect(newBooking({ ...ok, guest: { ...ok.guest, email: "" }, checkInTime: "16:30" }, "2027-03-01")).toMatchObject({ guest: { email: "", phone: "024 123 4567" }, checkInTime: "16:30", checkOutTime: "12:00" });
   expect(newBooking(null)).toBeUndefined();
 });
 
+test("a guest taken without an email is kept under a stand-in address that is never shown", () => {
+  expect(standInEmail("+233 24-123 4567")).toBe("phone-233241234567@guest.invalid");
+  expect(realEmail("phone-233241234567@guest.invalid")).toBe("");
+  expect(realEmail("ama@example.com")).toBe("ama@example.com");
+  expect(realEmail(undefined)).toBe("");
+});
+
 test("a booking is refused, in words, for a room that is clashing, out of service, too small or in another property", () => {
-  const make = (rooms: { unitId: string; adults: number }[]) => newBooking({ checkIn: "2027-03-11", checkOut: "2027-03-13", rooms, guest: { firstName: "A", lastName: "B", email: "a@b.co" } }, "2027-03-01")!;
+  const make = (rooms: { unitId: string; adults: number }[]) => newBooking({ checkIn: "2027-03-11", checkOut: "2027-03-13", rooms, guest: { firstName: "A", lastName: "B", email: "a@b.co", phone: "024" } }, "2027-03-01")!;
   const b = [stayIn(U1, "2027-03-10", "2027-03-12")];
   expect(bookingProblem(make([{ unitId: U2, adults: 2 }]), rooms, b, "p1")).toBeUndefined();
   expect(bookingProblem(make([{ unitId: U1, adults: 1 }]), rooms, b, "p1")).toBe("Chara I is already booked in those dates.");
@@ -330,7 +339,7 @@ test("a booking is refused, in words, for a room that is clashing, out of servic
 test("the booking sent to the core API: a stay in each room at that room's rate, confirmed, with the guest as its primary guest", () => {
   const booking = newBooking({ checkIn: "2027-03-11", checkOut: "2027-03-13", rooms: [{ unitId: U1, adults: 2 }, { unitId: U2, adults: 1 }], guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "024" }, specialRequests: "Quiet" }, "2027-03-01")!;
   expect(bookingPayload(booking, rooms, "p1", "g1")).toEqual({
-    propertyId: "p1", guestId: "g1", checkInDate: "2027-03-11", checkOutDate: "2027-03-13", adults: 3, status: "CONFIRMED", source: "DIRECT", currency: "GHS", specialRequests: "Quiet",
+    propertyId: "p1", guestId: "g1", checkInDate: "2027-03-11", checkOutDate: "2027-03-13", checkInTime: "14:00", checkOutTime: "12:00", adults: 3, status: "CONFIRMED", source: "DIRECT", currency: "GHS", specialRequests: "Quiet",
     cancellationPolicy: "Free until 48 hours before check-in", cancellationDeadline: "2027-03-09T14:00:00.000Z",
     units: [
       { unitId: U1, checkInDate: "2027-03-11", checkOutDate: "2027-03-13", adults: 2, ratePerNight: 1200, basePrice: 2400, currency: "GHS" },
@@ -348,7 +357,7 @@ test("taking a booking finds or adds the guest, makes the booking, and confirms 
     "/api/v1/bookings/guests": { id: "g1", created: true },
     "/api/v1/bookings": { id: "b1", bookingNumber: "12345", status },
   });
-  const said = { checkIn: "2099-03-11", checkOut: "2099-03-13", rooms: [{ unitId: U1, adults: 2 }], guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "" } };
+  const said = { checkIn: "2099-03-11", checkOut: "2099-03-13", rooms: [{ unitId: U1, adults: 2 }], guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "024" } };
   const pending = desk(mk("PENDING"), said);
   const result = await at(pending.routes, "POST /api/bff/frontdesk/booking-new");
   expect(result).toEqual({ id: "b1", number: "12345", guest: "Ama Mensah", newGuest: true });
@@ -363,7 +372,7 @@ test("taking a booking finds or adds the guest, makes the booking, and confirms 
 
 test("a clash or a bad booking is refused before the guest or the booking is made", async () => {
   const replies = { "/api/v1/properties?size=50": { content: [{ id: "p1", propertyType: "HOTELS_AND_RENTALS" }] }, "/api/v1/property-units/by-property/p1": rooms, "/api/v1/bookings/property/p1": [stayIn(U1, "2099-03-10", "2099-03-12")] };
-  const clash = desk(replies, { checkIn: "2099-03-11", checkOut: "2099-03-13", rooms: [{ unitId: U1, adults: 1 }], guest: { firstName: "A", lastName: "B", email: "a@b.co" } });
+  const clash = desk(replies, { checkIn: "2099-03-11", checkOut: "2099-03-13", rooms: [{ unitId: U1, adults: 1 }], guest: { firstName: "A", lastName: "B", email: "a@b.co", phone: "024" } });
   await expect(at(clash.routes, "POST /api/bff/frontdesk/booking-new")).rejects.toMatchObject({ status: 409, message: "Chara I is already booked in those dates." });
   expect(clash.calls.some((c) => c.path === "/api/v1/bookings/guests" || c.path === "/api/v1/bookings")).toBe(false);
   const bad = desk(replies, { checkIn: "2099-03-13", checkOut: "2099-03-11", rooms: [], guest: {} });
@@ -756,7 +765,7 @@ test("a rate for certain days applies only on them, and its minimum stay is the 
   expect(p.nights).toEqual([1000, 2000, 2000]);
   expect(p.minStay).toBe(0);
   expect(stayPrice([weekend], { kind: "kind" }, 1000, "2027-03-05", "2027-03-06").minStay).toBe(2);
-  expect(bookingProblem(newBooking({ checkIn: "2099-03-05", checkOut: "2099-03-06", rooms: [{ unitId: U1, adults: 1 }], guest: { firstName: "A", lastName: "B", email: "a@b.co" } })!, rooms, [], "p1", [RATE({ unitId: null, price: 1, startDate: "2099-01-01T00:00:00Z", endDate: "2099-12-31T00:00:00Z", minStayNights: 3 })])).toBe("Chara I needs at least 3 nights from 2099-03-05.");
+  expect(bookingProblem(newBooking({ checkIn: "2099-03-05", checkOut: "2099-03-06", rooms: [{ unitId: U1, adults: 1 }], guest: { firstName: "A", lastName: "B", email: "a@b.co", phone: "024" } })!, rooms, [], "p1", [RATE({ unitId: null, price: 1, startDate: "2099-01-01T00:00:00Z", endDate: "2099-12-31T00:00:00Z", minStayNights: 3 })])).toBe("Chara I needs at least 3 nights from 2099-03-05.");
 });
 
 test("the room types offered with dates carry what the rates make of them", () => {

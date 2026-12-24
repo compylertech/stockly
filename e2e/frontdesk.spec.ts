@@ -712,8 +712,8 @@ test("Add New Booking offers only the rooms free in the dates, and takes the boo
   expect(sent.at(-1)).toEqual({
     path: "frontdesk/booking-new",
     body: {
-      property: "p1", checkIn: "2099-03-11", checkOut: "2099-03-13",
-      rooms: [{ unitId: "00000000-0000-4000-8000-000000000e02", adults: 1 }],
+      property: "p1", checkIn: "2099-03-11", checkOut: "2099-03-13", checkInTime: "14:00", checkOutTime: "12:00",
+      rooms: [{ unitId: "00000000-0000-4000-8000-000000000e02", adults: 2 }],
       guest: { firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "+233 0244123456" },
       specialRequests: "",
     },
@@ -742,6 +742,33 @@ test("Add New Booking offers every country's calling code, not four", async ({ p
   expect(sent.at(-1)).toMatchObject({ path: "frontdesk/booking-new", body: { guest: { phone: "+225 0707070707" } } });
 });
 
+test("Add New Booking: email is optional, two can share a room, times are sent, and the form clears from beside Book Room", async ({ page: tab }) => {
+  const sent: { path: string; body: unknown }[] = [];
+  await serve(tab, ME, { sent });
+  await tab.goto("/#/frontdesk/add-new-booking");
+  // One confirm action: no Save in the header, a Clear form beside Book Room.
+  await expect(tab.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+  await expect(tab.getByRole("button", { name: "Reset", exact: true })).toHaveCount(0);
+  await expect(tab.getByLabel("Number of Guests")).toHaveValue("2");
+  await tab.getByLabel("One more guest").click();
+  await expect(tab.getByLabel("Number of Guests")).toHaveValue("3");
+  await tab.getByLabel("First name").fill("Temp");
+  await tab.getByRole("button", { name: "Clear form" }).click();
+  await expect(tab.getByLabel("First name")).toHaveValue("");
+  await expect(tab.getByLabel("Number of Guests")).toHaveValue("2");
+  await tab.getByLabel("Check in", { exact: true }).fill("2099-03-11");
+  await tab.getByLabel("Check out").fill("2099-03-13");
+  await tab.getByLabel("Check-in time").fill("16:30");
+  await tab.getByLabel("Room Type").selectOption({ label: "Studio Suites (GHS 1,200.00)" });
+  await tab.getByLabel("Room", { exact: true }).selectOption({ label: "Chara II" });
+  await tab.getByLabel("First name").fill("Kofi");
+  await tab.getByLabel("Last name").fill("Boateng");
+  await tab.getByLabel("Phone number").fill("0201112222");
+  await tab.getByRole("button", { name: "Book Room" }).click();
+  await expect(tab.getByRole("status")).toContainText("is confirmed for");
+  expect(sent.at(-1)).toMatchObject({ path: "frontdesk/booking-new", body: { checkInTime: "16:30", checkOutTime: "12:00", rooms: [{ adults: 2 }], guest: { email: "", phone: "+233 0201112222" } } });
+});
+
 test("Add New Booking says what is missing before it asks the server, and says what the server refuses", async ({ page: tab }) => {
   const sent: { path: string; body: unknown }[] = [];
   await serve(tab, ME, { sent, refuseBooking: "Chara II is already booked in those dates." });
@@ -755,10 +782,13 @@ test("Add New Booking says what is missing before it asks the server, and says w
   await tab.getByLabel("Room", { exact: true }).selectOption({ label: "Chara II" });
   await tab.getByLabel("First name").fill("Ama");
   await tab.getByLabel("Last name").fill("Mensah");
+  await tab.getByRole("button", { name: "Book Room" }).click();
+  await expect(tab.getByRole("alert")).toContainText("Enter the guest's phone number.");
+  await tab.getByLabel("Phone number").fill("0244123456");
   await tab.getByLabel("Email").fill("not-an-email");
   await tab.getByRole("button", { name: "Book Room" }).click();
-  await expect(tab.getByRole("alert")).toContainText("Enter the guest's email address.");
-  await tab.getByLabel("Email").fill("ama@example.com");
+  await expect(tab.getByRole("alert")).toContainText("That email address isn't valid");
+  await tab.getByLabel("Email").fill("");
   await tab.getByRole("button", { name: "Book Room" }).click();
   await expect(tab.getByRole("alert")).toContainText("Chara II is already booked in those dates.");
   await expect(tab.getByRole("status")).toHaveCount(0);
