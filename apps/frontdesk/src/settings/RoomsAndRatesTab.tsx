@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { Pending, addKind, savePolicy, saveGuestEmails, useGuestEmails, type GuestEmails, saveCancellationRule, useCancellationRule, removeKind, removeRate, renameKind, saveRate, useKinds, usePolicy, useRates, useProperty, type KindRow, type RateRow } from "../data/frontdesk";
+import { Pending, addKind, savePolicy, saveGuestEmails, useGuestEmails, saveGuestTexts, useGuestTexts, type GuestTexts, type GuestEmails, saveCancellationRule, useCancellationRule, removeKind, removeRate, renameKind, saveRate, useKinds, usePolicy, useRates, useProperty, type KindRow, type RateRow } from "../data/frontdesk";
 import { Button } from "../proto/components/ui/button";
 
 const field = "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-brand";
@@ -11,7 +11,7 @@ type Say = (text: string, failed?: boolean) => void;
 
 /** Room types, the rates that change what a night costs, and the words of the cancellation policy. */
 export default function RoomsAndRatesTab({ admin }: { admin: boolean }) {
-  const subs = admin ? ["Room type", "Rate", "Cancellation policy", "Guest emails"] : ["Room type", "Rate"];
+  const subs = admin ? ["Room type", "Rate", "Cancellation policy", "Guest emails", "Guest texts"] : ["Room type", "Rate"];
   const [sub, setSub] = useState("Room type");
   const [note, setNote] = useState<{ text: string; failed?: boolean } | null>(null);
   const say: Say = (text, failed) => setNote({ text, failed });
@@ -30,6 +30,7 @@ export default function RoomsAndRatesTab({ admin }: { admin: boolean }) {
       {sub === "Rate" && <Rates say={say} />}
       {sub === "Cancellation policy" && admin && <Policy say={say} />}
       {sub === "Guest emails" && admin && <GuestEmailSwitches say={say} />}
+      {sub === "Guest texts" && admin && <GuestTextSwitches say={say} />}
     </div>
   );
 }
@@ -268,6 +269,53 @@ function GuestEmailForm({ saved, say, reload }: { saved: GuestEmails; say: Say; 
         ))}
       </div>
       <Button className="mt-4 h-9 cursor-pointer bg-brand text-white hover:bg-brand/90" disabled={busy || !changed} onClick={apply}>{busy ? "Saving…" : "Save Emails"}</Button>
+    </section>
+  );
+}
+
+const GUEST_TEXTS: ["ASSIGNED" | "MOVED", string, string][] = [
+  ["ASSIGNED", "Room given", "When a guest is given a room with their booking, such as a walk-in at the desk."],
+  ["MOVED", "Room changed", "When a guest's stay is moved to another room, naming the old and the new room."],
+];
+
+function GuestTextSwitches({ say }: { say: Say }) {
+  const live = useGuestTexts();
+  const saved = live.data[0];
+  return <Pending live={live} what="the guest texts">{saved && <GuestTextForm key={JSON.stringify(saved)} saved={saved} say={say} reload={live.reload} />}</Pending>;
+}
+
+function GuestTextForm({ saved, say, reload }: { saved: GuestTexts; say: Say; reload: () => void }) {
+  const [on, setOn] = useState({ ASSIGNED: saved.ASSIGNED, MOVED: saved.MOVED });
+  const [busy, setBusy] = useState(false);
+  const changed = GUEST_TEXTS.some(([k]) => on[k] !== saved[k]);
+  const apply = async () => {
+    setBusy(true);
+    try {
+      await saveGuestTexts(on);
+      say("The guest texts are saved.");
+      reload();
+    } catch (e) {
+      say((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="max-w-2xl rounded-lg border border-gray-200 bg-white p-6">
+      <h3 className="mb-1 text-sm text-gray-900">Texts to the guest</h3>
+      <p className="mb-4 text-sm text-gray-500">Sent by themselves, to the phone number on the booking. A guest with no usable number is skipped. Each one sent is noted in the booking's history.</p>
+      <p role="status" className={`mb-4 rounded-md px-3 py-2 text-sm ${saved.connected ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-800"}`}>
+        {saved.connected ? "A text provider is connected: texts that are switched on are sent." : "No text provider is connected yet, so nothing is sent, whatever is switched on here. Once one is connected, these switches take effect."}
+      </p>
+      <div className="space-y-3">
+        {GUEST_TEXTS.map(([k, name, note]) => (
+          <label key={k} className="flex items-start gap-3 text-sm text-gray-700">
+            <input type="checkbox" className="mt-1" checked={on[k]} onChange={(e) => setOn({ ...on, [k]: e.target.checked })} aria-label={name} />
+            <span><span className="block text-gray-900">{name}</span><span className="text-gray-500">{note}</span></span>
+          </label>
+        ))}
+      </div>
+      <Button className="mt-4 h-9 cursor-pointer bg-brand text-white hover:bg-brand/90" disabled={busy || !changed} onClick={apply}>{busy ? "Saving…" : "Save Texts"}</Button>
     </section>
   );
 }

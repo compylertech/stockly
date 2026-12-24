@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput, housekeepingDetailsInput, isBlocked, blockRows, blockDates, housekeepingReport, inventoryReport, guestEmailsOf, guestEmailsInput } from "../src/frontdesk.ts";
+import { policyPage, policyInput, kindRows, newKind, rateRows, rateInput, loyaltyView, loyaltyInput, memberRows, bookingLoyalty, attendanceRows, staffDirectory, staffProfileInput, taskRows, taskChange, taskComments, maintenanceRows, newWorkOrder, orRefuse, shiftRoster, shiftInput, housekeepingDetailsInput, isBlocked, blockRows, blockDates, housekeepingReport, inventoryReport, guestEmailsOf, guestEmailsInput, guestTextsOf, guestTextsInput } from "../src/frontdesk.ts";
 import { stayPrice } from "../src/pricing.ts";
 import { dashboardOf, reportOf, hotelOf, hotelChange, accountOf, staffInvite, roleNames, roleLevels, profileChange, passwordChange, newTask, calendarOf, paymentRow, paymentSummary, newRoom, roomTypes, amenityCatalog, amenityGroups, bookingDetail, bookingOptions, cancellationDeadline, cancellationOutcome, cancellationRuleOf, cancellationRuleInput, cancellationPolicyText, bookingPayload, bookingProblem, bookingRows, chooseProperty, isTaken, newBooking, clockTime, realEmail, standInEmail, propertiesOf, roomDetail, roomTypeEdit, roomsOf } from "../src/frontdesk.ts";
 
@@ -1178,4 +1178,13 @@ test("a room says when its guest really arrived, and who is due in today and at 
   expect(a.arriving).toBeUndefined();
   expect(b).toMatchObject({ arriving: { guest: "Ama Mensah", time: "15:00" } });
   expect(c.arriving).toBeUndefined();
+});
+
+test("guest texts are on until switched off, say whether a provider is connected, and are saved only as two true-or-false switches", () => {
+  expect(guestTextsOf({})).toEqual({ ASSIGNED: true, MOVED: true, connected: false });
+  expect(guestTextsOf({ ASSIGNED: true, MOVED: false, connected: true })).toEqual({ ASSIGNED: true, MOVED: false, connected: true });
+  expect(guestTextsOf({ MOVED: "no", connected: "yes" })).toEqual({ ASSIGNED: true, MOVED: true, connected: false });
+  expect(guestTextsInput({ ASSIGNED: false, MOVED: true, connected: true })).toEqual({ ASSIGNED: false, MOVED: true });
+  expect(guestTextsInput({ ASSIGNED: "off", MOVED: true })).toBeUndefined();
+  expect(guestTextsInput({ MOVED: true })).toBeUndefined();
 });

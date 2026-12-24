@@ -605,6 +605,21 @@ export function guestEmailsInput(said: Json): GuestEmails | undefined {
   return Object.fromEntries(GUEST_EMAIL_KINDS.map((k) => [k, said[k]])) as GuestEmails;
 }
 
+// ==================== GUEST TEXTS ====================
+
+export const GUEST_TEXT_KINDS = ["ASSIGNED", "MOVED"] as const;
+export type GuestTexts = Record<(typeof GUEST_TEXT_KINDS)[number], boolean> & { connected: boolean };
+
+/** Which guest texts are on, and whether an SMS provider is connected, from what the core API says: on until the hotel switches one off. */
+export function guestTextsOf(said: Json | null | undefined): GuestTexts {
+  return { ...(Object.fromEntries(GUEST_TEXT_KINDS.map((k) => [k, said?.[k] !== false])) as Record<(typeof GUEST_TEXT_KINDS)[number], boolean>), connected: said?.connected === true };
+}
+/** What is sent to save the switches: only the two kinds, each true or false; undefined otherwise. */
+export function guestTextsInput(said: Json): Record<(typeof GUEST_TEXT_KINDS)[number], boolean> | undefined {
+  if (!GUEST_TEXT_KINDS.every((k) => typeof said[k] === "boolean")) return undefined;
+  return Object.fromEntries(GUEST_TEXT_KINDS.map((k) => [k, said[k]])) as Record<(typeof GUEST_TEXT_KINDS)[number], boolean>;
+}
+
 // ==================== HOUSEKEEPING AND INVENTORY REPORTS ====================
 
 export interface HousekeepingReport {
@@ -2486,6 +2501,15 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       const input = guestEmailsInput((await body(req, 1_024)) ?? {});
       if (!input) throw bad();
       await asUser(req, res, "/api/v1/workflows/workspace/frontdesk/booking-emails", input, "PUT");
+      return input;
+    },
+    "GET /api/bff/frontdesk/guest-texts": async (req: IncomingMessage, res: ServerResponse) => guestTextsOf(await asUser(req, res, "/api/v1/workflows/hotel-texts")),
+    /** Administrators only: the core API refuses anyone else. */
+    "POST /api/bff/frontdesk/guest-texts": async (req: IncomingMessage, res: ServerResponse) => {
+      requireOwnPage(req);
+      const input = guestTextsInput((await body(req, 1_024)) ?? {});
+      if (!input) throw bad();
+      await asUser(req, res, "/api/v1/workflows/hotel-texts", input, "PUT");
       return input;
     },
     "GET /api/bff/frontdesk/cancellation-rule": async (req: IncomingMessage, res: ServerResponse) => cancellationRuleNow(req, res),
