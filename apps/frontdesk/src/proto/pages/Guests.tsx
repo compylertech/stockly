@@ -180,7 +180,7 @@ function GuestsView({ mockGuests, reload }) {
             </SelectContent>
           </Select>
 
-          <div className="relative w-full sm:w-40">
+          <div className="relative w-full sm:w-52 sm:mr-2">
             <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
             <Input
               type="date"

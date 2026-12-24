@@ -100,3 +100,65 @@ export function dailyReport(d: DailyData): Sheet[] {
     },
   ];
 }
+
+export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+/** The most days one report covers. */
+export const MAX_REPORT_DAYS = 93;
+
+const parse = (iso: string) => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
+
+/** The days from {@code from} to {@code to} (both included) that fall on one of the chosen weekdays (0 is Sunday), oldest first. */
+export function reportDays(from: string, to: string, weekdays: number[]): string[] {
+  const out: string[] = [];
+  if (!from || !to || to < from) return out;
+  for (let d = parse(from); isoDay(d) <= to && out.length <= MAX_REPORT_DAYS; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+    if (weekdays.includes(d.getDay())) out.push(isoDay(d));
+  }
+  return out;
+}
+
+/** A report over several days: one line a day in the summary, then every arrival, departure, stay and payment of those days, each with its day. */
+export function rangeReport(d: Omit<DailyData, "date"> & { days: string[] }): Sheet[] {
+  const first = d.days[0];
+  const last = d.days[d.days.length - 1];
+  const weekday = (day: string) => WEEKDAYS[parse(day).getDay()];
+  const per = d.days.map((day) => {
+    const s = stayRows(d.bookings, day);
+    const taken = d.payments.filter((p) => p.date === day && p.status === "Received");
+    return { day, s, taken, money: taken.reduce((sum, p) => sum + p.value, 0) };
+  });
+  const sum = (f: (x: (typeof per)[number]) => number) => per.reduce((n, x) => n + f(x), 0);
+  const listing = (name: string, pick: (x: (typeof per)[number]) => BookingRow[]): Sheet => {
+    const rows = per.flatMap((x) => pick(x).map((b) => [x.day, weekday(x.day), b.id, b.name, b.room + (b.roomNumber && b.roomNumber !== "-" ? " (" + b.roomNumber + ")" : ""), b.roomTypes.join(", "), b.checkIn, b.checkOut, nightsOf(b.checkIn, b.checkOut), b.source, b.status, b.amount]));
+    return {
+      name,
+      widths: [12, 8, 22, 28, 16, 22, 12, 12, 8, 16, 22, 16],
+      rows: [head("Day", "Weekday", "Booking", "Guest", "Room", "Room type", "Check in", "Check out", "Nights", "Source", "Status", "Amount"), ...rows, ...(rows.length === 0 ? [[{ v: "None on these days.", style: "note" as const }]] : [])],
+    };
+  };
+  const payments = per.flatMap((x) => d.payments.filter((p) => p.date === x.day).map((p) => [x.day, p.number, p.bookingNumber, p.guest, p.method, p.status, { v: p.value, style: "money" as const }, p.note]));
+  return [
+    {
+      name: "Summary",
+      widths: [14, 10, 12, 12, 12, 18, 18],
+      rows: [
+        [{ v: d.hotel + ": report for " + first + " to " + last, style: "title" }],
+        [{ v: "This file is read-only. It is a record of these days as the system held them; change things in the system, not here.", style: "note" }],
+        ["Days in the report", d.days.length],
+        ["Made at", d.generatedAt ?? ""],
+        [],
+        head("Day", "Weekday", "Arrivals", "Departures", "In house", "Payments received", "Money received"),
+        ...per.map((x) => [x.day, weekday(x.day), x.s.arrivals.length, x.s.departures.length, x.s.inHouse.length, x.taken.length, { v: x.money, style: "money" as const }]),
+        [{ v: "Total", style: "head" }, "", sum((x) => x.s.arrivals.length), sum((x) => x.s.departures.length), "", sum((x) => x.taken.length), { v: sum((x) => x.money), style: "money" as const }],
+      ],
+    },
+    listing("Arrivals", (x) => x.s.arrivals),
+    listing("Departures", (x) => x.s.departures),
+    listing("In house", (x) => x.s.inHouse),
+    {
+      name: "Payments",
+      widths: [12, 18, 18, 28, 26, 22, 16, 30],
+      rows: [head("Day", "Payment", "Booking", "Guest", "Method", "Status", "Amount", "Note"), ...payments, ...(payments.length === 0 ? [[{ v: "No payments on these days.", style: "note" as const }]] : [])],
+    },
+  ];
+}

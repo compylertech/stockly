@@ -1150,17 +1150,30 @@ test("the Front Desk calendar has a general view and a daily view with arrivals,
   await expect(tab.getByRole("tab", { name: "General view" })).toHaveAttribute("aria-selected", "true");
   await tab.getByRole("tab", { name: "Daily view" }).click();
   const view = tab.getByRole("region", { name: "Daily view" });
-  await expect(view.getByRole("button", { name: /Arrivals/ })).toContainText("1");
-  await expect(view.getByRole("button", { name: /Departures/ })).toContainText("1");
-  await expect(view.getByRole("button", { name: /In house/ })).toContainText("2");
+  // Tabs first, with the counts, then one table of guest, room, stay, guests, status and action.
+  await expect(view.getByRole("tab", { name: /Arrivals/ })).toContainText("1");
+  await expect(view.getByRole("tab", { name: /Departures/ })).toContainText("1");
+  await expect(view.getByRole("tab", { name: /In-house/ })).toContainText("2");
+  await expect(view.getByRole("columnheader")).toHaveText(["Guest", "Room", "Stay", "Guests", "Booking status", "Action"]);
   await expect(view).toContainText("Ama Mensah");
-  await view.getByRole("button", { name: /Departures/ }).click();
+  await expect(view.getByRole("row", { name: /Ama Mensah/ })).toContainText("Confirmed");
+  await view.getByRole("tab", { name: /Departures/ }).click();
   await expect(view).toContainText("Kofi Boateng");
   await expect(view).not.toContainText("Ama Mensah");
-  await view.getByRole("button", { name: /In house/ }).click();
+  await view.getByRole("tab", { name: /In-house/ }).click();
   await expect(view).toContainText("Esi Quaye");
+  // The filter beside the tabs narrows the list to one status.
+  await view.getByLabel("Show").selectOption({ label: "Awaiting confirmation" });
+  await expect(view).toContainText("None of these are awaiting confirmation.");
+  await view.getByLabel("Show").selectOption({ label: "Checked in" });
+  await expect(view).toContainText("Esi Quaye");
+  await expect(view).not.toContainText("Ama Mensah");
   await view.getByRole("button", { name: "Next day" }).click();
-  await expect(view.getByRole("button", { name: /Arrivals/ })).toContainText("0");
+  await expect(view.getByRole("tab", { name: /Arrivals/ })).toContainText("0");
+  await view.getByRole("button", { name: "New booking" }).click();
+  await expect(tab).toHaveURL(/#\/frontdesk\/add-new-booking$/);
+  await tab.goBack();
+  await tab.getByRole("tab", { name: "Daily view" }).click();
   await tab.getByRole("tab", { name: "General view" }).click();
   await expect(tab.getByLabel("Search guests and rooms")).toBeVisible();
 });
@@ -1249,15 +1262,35 @@ test("a dashboard card opens the list behind it in a small window, and the day's
   await tab.getByRole("button", { name: "Close" }).click();
   await expect(tab.getByRole("dialog")).toHaveCount(0);
 
-  const saved = tab.waitForEvent("download");
-  await tab.getByLabel("Report for").fill("2027-03-10");
+  // Export opens a window to choose the days; a single day saves that day's report.
   await tab.getByRole("button", { name: "Export" }).click();
+  const choose = tab.getByRole("dialog", { name: "Export report" });
+  await choose.getByLabel("From").fill("2027-03-10");
+  await choose.getByLabel("To").fill("2027-03-10");
+  const saved = tab.waitForEvent("download");
+  await choose.getByRole("button", { name: "Export" }).click();
   const file = await saved;
   expect(file.suggestedFilename()).toMatch(/-daily-report-2027-03-10\.xlsx$/);
   const bytes = fs.readFileSync(await file.path());
   expect(bytes.subarray(0, 2).toString()).toBe("PK");
   expect(bytes.toString("latin1")).toContain("<sheetProtection");
   await expect(tab.getByText("Saved as a read-only Excel file.")).toBeVisible();
+
+  // Several days: Monday to Friday of this week, one workbook over the range; a range with no chosen weekday is refused.
+  await tab.getByRole("button", { name: "Export" }).click();
+  await choose.getByRole("button", { name: "This week, Monday to Friday" }).click();
+  await expect(choose).toContainText("5 days");
+  await expect(choose.getByLabel("Sat")).not.toBeChecked();
+  await choose.getByLabel("Fri").uncheck({ force: true });
+  await expect(choose).toContainText("4 days");
+  await choose.getByLabel("From").fill("2027-03-13");
+  await choose.getByLabel("To").fill("2027-03-14");
+  await expect(choose.getByRole("alert")).toContainText("None of the chosen weekdays");
+  await expect(choose.getByRole("button", { name: "Export" })).toBeDisabled();
+  await choose.getByRole("button", { name: "This week, Monday to Friday" }).click();
+  const many = tab.waitForEvent("download");
+  await choose.getByRole("button", { name: "Export" }).click();
+  expect((await many).suggestedFilename()).toMatch(/-report-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.xlsx$/);
 });
 
 test("Revenue Overview shows the property's figures for the period, switches views, and exports a CSV", async ({ page: tab }) => {
