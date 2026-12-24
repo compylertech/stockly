@@ -50,7 +50,7 @@ function GuestView({ guest, reload }) {
     <div className="bg-surface-subtle min-h-full">
       <div className="bg-white border-b border-line px-8 py-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <button onClick={() => navigate("/guests")} aria-label="Back to guests" className="p-2.5 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer">
+          <button onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/guests"))} aria-label="Back to guests" className="p-2.5 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer">
             <ChevronLeft className="w-5 h-5 text-gray-700" />
           </button>
           <h1 className="text-gray-900">{guest.name}</h1>
@@ -71,10 +71,10 @@ function GuestView({ guest, reload }) {
       </div>
       <div className="p-6">
         {problem && <p role="alert" className="mb-4 rounded-lg border border-pill-danger-line bg-pill-danger-bg px-4 py-3 text-sm text-pill-danger-fg">{problem}</p>}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+        <div className="mb-6">
           <section aria-label="Guest details" className="bg-white rounded-lg p-6 border border-line">
             <h2 className="text-gray-900 mb-4">Guest Details</h2>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <Field label="First Name">{guest.firstName}</Field>
               <Field label="Last Name">{guest.lastName}</Field>
               <Field label="Email Address">{guest.email}</Field>
@@ -87,6 +87,32 @@ function GuestView({ guest, reload }) {
               <Field label="Comment">{guest.comment}</Field>
             </div>
           </section>
+        </div>
+        <h2 className="mb-3 text-gray-900">Bookings <span className="text-sm text-gray-500">({guest.bookings.length})</span></h2>
+        <section aria-label="Bookings" className="bg-white rounded-lg border border-line overflow-x-auto mb-6">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {["Booking", "Booked on", "Room", "Check in", "Check out", "Guests", "Amount", "Status"].map((h) => <TableHead key={h}>{h}</TableHead>)}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {guest.bookings.map((b) => (
+                <TableRow key={b.bookingId} onClick={() => navigate("/booking/" + b.bookingId)} className="cursor-pointer">
+                  <TableCell>{b.id}</TableCell>
+                  <TableCell>{b.bookedOn}</TableCell>
+                  <TableCell>{b.room}</TableCell>
+                  <TableCell>{b.checkIn}</TableCell>
+                  <TableCell>{b.checkOut}</TableCell>
+                  <TableCell>{b.guests || "-"}</TableCell>
+                  <TableCell>{b.amount}</TableCell>
+                  <TableCell><span className={pillClass(bookingTone(b.status))}>{b.status}</span></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <section aria-label="Recent stay" className="bg-white rounded-lg p-6 border border-line">
             <div className="mb-4 flex items-center justify-between gap-2">
               <h2 className="text-gray-900">{stay.status === "Checked out" || stay.status === "Cancelled" ? "Recent stay" : "Current or next stay"}</h2>
@@ -115,29 +141,6 @@ function GuestView({ guest, reload }) {
             </dl>
           </section>
         </div>
-        <section aria-label="Bookings" className="bg-white rounded-lg border border-line overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {["Booking", "Booked on", "Room", "Check in", "Check out", "Guests", "Amount", "Status"].map((h) => <TableHead key={h}>{h}</TableHead>)}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {guest.bookings.map((b) => (
-                <TableRow key={b.bookingId} onClick={() => navigate("/booking/" + b.bookingId)} className="cursor-pointer">
-                  <TableCell>{b.id}</TableCell>
-                  <TableCell>{b.bookedOn}</TableCell>
-                  <TableCell>{b.room}</TableCell>
-                  <TableCell>{b.checkIn}</TableCell>
-                  <TableCell>{b.checkOut}</TableCell>
-                  <TableCell>{b.guests || "-"}</TableCell>
-                  <TableCell>{b.amount}</TableCell>
-                  <TableCell><span className={pillClass(bookingTone(b.status))}>{b.status}</span></TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </section>
       </div>
     </div>
   );
