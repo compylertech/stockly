@@ -2,6 +2,11 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./styles.css";
+import { landingFor } from "./landing";
+
+// A hotel's own portal opens on its own app, not on Stockly (see landing.ts); replaced, so Back does not return to the default address.
+const landing = landingFor(window.location.hostname, window.location.hash);
+if (landing) window.history.replaceState(null, "", window.location.pathname + window.location.search + landing);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
