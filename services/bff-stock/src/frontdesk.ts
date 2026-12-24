@@ -1331,6 +1331,10 @@ export interface FrontdeskGuest {
   email: string;
   phone: string;
   address: string;
+  city: string;
+  region: string;
+  postalCode: string;
+  country: string;
   /** What was asked for on the stay shown. */
   comment: string;
   /** The stay that matters now: the one in house, else the next one to come, else the last one. */
@@ -1340,7 +1344,7 @@ export interface FrontdeskGuest {
 }
 
 /** One guest of the property, from their bookings (`bookings` are theirs only) and their account, if it could be read. */
-export function guestDetail(id: string, bookings: Json[], propertyUnits: Json[], account: Json | undefined, today = day(new Date())): FrontdeskGuest {
+export function guestDetail(id: string, bookings: Json[], propertyUnits: Json[], account: Json | undefined, today = day(new Date()), place?: Json): FrontdeskGuest {
   const latestFirst = [...bookings].sort((a, b) => String(b.checkInDate).localeCompare(String(a.checkInDate)));
   const coming = latestFirst.filter((b) => ["PENDING", "CONFIRMED", "DRAFT"].includes(String(b.status)) && String(b.checkOutDate) >= today);
   const booking = latestFirst.find((b) => b.status === "CHECKED_IN") ?? coming[coming.length - 1] ?? latestFirst[0];
@@ -1349,6 +1353,7 @@ export function guestDetail(id: string, bookings: Json[], propertyUnits: Json[],
   const [row] = bookingRows([booking], today, propertyUnits);
   const rows = bookingRows(latestFirst, today, propertyUnits);
   const { firstName, lastName, email, phone } = detail.guest;
+  const str = (v: unknown) => (v == null ? "" : String(v).trim());
   return {
     id,
     name: `${firstName} ${lastName}`.trim() || row.name,
@@ -1356,7 +1361,12 @@ export function guestDetail(id: string, bookings: Json[], propertyUnits: Json[],
     lastName,
     email: realEmail(email) || realEmail(account?.email),
     phone: phone || String(account?.phoneNumber ?? ""),
-    address: String(account?.addressSummary ?? ""),
+      // The saved address, part by part when it could be read; else the one-line summary the account carries.
+    address: place ? [place.address1, place.address2].map(str).filter(Boolean).join(", ") : String(account?.addressSummary ?? ""),
+    city: str(place?.cityName),
+    region: str(place?.regionName),
+    postalCode: str(place?.postalCode),
+    country: str(place?.countryName),
     comment: detail.specialRequests,
     stay: {
       bookingId: row.bookingId,
@@ -2582,7 +2592,9 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (!theirs.length) throw refuse(404, "NOT_FOUND", "This guest has no booking at this property.");
       // The account adds an address; a desk that may not read accounts still gets the rest.
       const [units, account] = await Promise.all([asUser(req, res, `/api/v1/property-units/by-property/${propertyId}`), asUser(req, res, `/api/v1/users/${id}`).catch(() => undefined)]);
-      return guestDetail(id, theirs, units ?? [], account);
+      // The address is read on its own to show it part by part; a desk that may not read it keeps the summary line.
+      const place = account?.addressId ? await asUser(req, res, `/api/v1/addresses/${account.addressId}`).catch(() => undefined) : undefined;
+      return guestDetail(id, theirs, units ?? [], account, undefined, place);
     },
     "GET /api/bff/frontdesk/room-types": async (req: IncomingMessage, res: ServerResponse) => roomTypes((await asUser(req, res, `/api/v1/property-units/by-property/${await property(req, res)}`)) ?? []),
     /** Adds a room of one of the property's room types. */

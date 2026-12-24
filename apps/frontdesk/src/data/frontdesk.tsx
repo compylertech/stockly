@@ -199,6 +199,10 @@ export interface GuestPage {
   email: string;
   phone: string;
   address: string;
+  city: string;
+  region: string;
+  postalCode: string;
+  country: string;
   comment: string;
   stay: { bookingId: string; number: string; status: BookingRow["status"]; checkIn: string; checkOut: string; nights: number; source: string; room: string; roomType: string; arrived: string; left: string };
   payment: { status: string; lines: { label: string; amount: string }[]; total: string; paid: string; balance: string; owing: boolean };

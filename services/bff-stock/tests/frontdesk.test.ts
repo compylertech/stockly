@@ -567,6 +567,10 @@ test("a guest's page shows the stay in house, else the next to come, else the la
   expect(all.bookings.map((x) => x.id)).toEqual(["later", "soon", "old"]);
   expect(all).toMatchObject({ name: "Ama Mensah", email: "ama@example.com", phone: "024", address: "Accra" });
   expect(all.bookings[0]).toMatchObject({ bookedOn: "2027-01-01", guests: 2 });
+  // The saved address is shown part by part when it could be read; otherwise the account's summary line stands.
+  const place = { address1: "12 Ring Road", address2: "Block B", cityName: "Accra", regionName: "Greater Accra", postalCode: "GA1", countryName: "Ghana" };
+  expect(guestDetail("g", [soon], units, { phoneNumber: "024", addressSummary: "Accra" }, "2027-02-01", place)).toMatchObject({ address: "12 Ring Road, Block B", city: "Accra", region: "Greater Accra", postalCode: "GA1", country: "Ghana" });
+  expect(all).toMatchObject({ city: "", region: "", postalCode: "", country: "" });
   expect(shown([soon, b("here", "CHECKED_IN", "2027-01-30", "2027-02-03")]).stay.number).toBe("here");
   expect(shown([past]).stay.number).toBe("old");
 });

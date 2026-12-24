@@ -1045,7 +1045,7 @@ test("a guest opens from the list with their own details, stay, payment and book
   await tab.route("**/frontdesk/guest-detail**", (route) =>
     route.fulfill({
       json: {
-        id: "00000000-0000-4000-8000-0000000000e1", name: "Ama Mensah", firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "024 000 0000", address: "", comment: "Quiet room", stay,
+        id: "00000000-0000-4000-8000-0000000000e1", name: "Ama Mensah", firstName: "Ama", lastName: "Mensah", email: "ama@example.com", phone: "024 000 0000", address: "12 Ring Road", city: "Accra", region: "Greater Accra", postalCode: "GA1", country: "Ghana", comment: "Quiet room", stay,
         payment: { status: "Not paid", lines: [{ label: "Rooms (2 nights)", amount: "GH₵2,400.00" }], total: "GH₵2,400.00", paid: "GH₵0.00", balance: "GH₵2,400.00", owing: true },
         bookings: [{ ...row({ id: "12270", room: "Chara I" }), bookedOn: "2027-01-02", guests: 2 }],
       },
@@ -1056,6 +1056,7 @@ test("a guest opens from the list with their own details, stay, payment and book
   await expect(tab).toHaveURL(/#\/frontdesk\/guest\/00000000-0000-4000-8000-0000000000e1$/);
   await expect(tab.getByRole("heading", { name: "Ama Mensah" })).toBeVisible();
   await expect(tab.getByRole("region", { name: "Guest details" })).toContainText("ama@example.com");
+  for (const part of ["12 Ring Road", "Accra", "Greater Accra", "GA1", "Ghana"]) await expect(tab.getByRole("region", { name: "Guest details" })).toContainText(part);
   await expect(tab.getByRole("region", { name: "Recent stay" })).toContainText("Studio Suites");
   await expect(tab.getByRole("region", { name: "Payment summary" })).toContainText("GH₵2,400.00");
   await tab.getByRole("region", { name: "Bookings" }).getByRole("cell", { name: "12270" }).click();

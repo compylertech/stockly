@@ -1689,6 +1689,10 @@ function GuestView({ guest, reload }) {
               <Field label="Email Address">{guest.email}</Field>
               <Field label="Phone Number">{guest.phone}</Field>
               <Field label="Address">{guest.address}</Field>
+              <Field label="City">{guest.city}</Field>
+              <Field label="Region or state">{guest.region}</Field>
+              <Field label="Postal code">{guest.postalCode}</Field>
+              <Field label="Country">{guest.country}</Field>
               <Field label="Comment">{guest.comment}</Field>
             </div>
           </section>
