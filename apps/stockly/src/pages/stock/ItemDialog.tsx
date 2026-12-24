@@ -10,11 +10,12 @@ export function ItemDialog({ item, pos, onClose }: { item?: Item; /** The till's
   const [form, setForm] = useState({
     name: item?.name ?? "",
     sku: item?.sku ?? "",
-    unit: item?.unit ?? s.cfg.units[0],
-    dept: item?.dept ?? s.cfg.departments[0],
-    home: item?.home ?? s.cfg.locations[0].id,
-    cost: String(item?.cost ?? 0),
-    reorder: String(item?.reorder ?? 0),
+    // A new item starts with nothing chosen, so each of these is a decision and not a default that slips through.
+    unit: item?.unit ?? "",
+    dept: item?.dept ?? "",
+    home: item?.home ?? "",
+    cost: item ? String(item.cost) : "",
+    reorder: item ? String(item.reorder) : "",
     exp: item?.exp ?? false,
   });
   // Whether the till sells it, and at what price. Offered only to people who manage the till.
@@ -29,7 +30,7 @@ export function ItemDialog({ item, pos, onClose }: { item?: Item; /** The till's
   };
 
   return (
-    <Dialog open onClose={onClose} title={item ? `Edit ${item.name}` : "Add item"}>
+    <Dialog open onClose={onClose} title={item ? `Edit ${item.name}` : "Add stock item"} wide>
       <form
         className="space-y-4"
         onSubmit={async (e) => {
@@ -59,31 +60,33 @@ export function ItemDialog({ item, pos, onClose }: { item?: Item; /** The till's
           onClose();
         }}
       >
-        <div className="grid gap-4 sm:grid-cols-[1fr_140px_110px]">
-          <Field label="Name" htmlFor="item-name">
-            <Input id="item-name" value={form.name} onChange={(e) => set({ name: e.target.value })} required />
-          </Field>
+        <SectionHead>Item details</SectionHead>
+        <Field label="Item name" htmlFor="item-name">
+          <Input id="item-name" value={form.name} onChange={(e) => set({ name: e.target.value })} required placeholder="e.g. Laundry detergent" />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="SKU" htmlFor="item-sku">
-            <Input id="item-sku" value={form.sku} disabled={!!item} onChange={(e) => set({ sku: e.target.value })} required placeholder="ABC-123" />
+            <Input id="item-sku" value={form.sku} disabled={!!item} onChange={(e) => set({ sku: e.target.value })} required placeholder="e.g. LAU-DET" />
           </Field>
-          <Field label="Unit" htmlFor="item-unit">
-            <Select id="item-unit" value={form.unit} onChange={(e) => set({ unit: e.target.value })}>
+          <Field label="Stock unit" htmlFor="item-unit">
+            <Select id="item-unit" value={form.unit} onChange={(e) => set({ unit: e.target.value })} required>
+              <option value="">Select unit</option>
               {s.cfg.units.map((u) => (
                 <option key={u}>{u}</option>
               ))}
             </Select>
           </Field>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Owned by" htmlFor="item-dept">
-            <Select id="item-dept" value={form.dept} onChange={(e) => set({ dept: e.target.value })}>
+            <Select id="item-dept" value={form.dept} onChange={(e) => set({ dept: e.target.value })} required>
+              <option value="">Select department</option>
               {s.cfg.departments.map((d) => (
                 <option key={d}>{d}</option>
               ))}
             </Select>
           </Field>
-          <Field label="Kept in" htmlFor="item-home">
-            <Select id="item-home" value={form.home} onChange={(e) => set({ home: e.target.value })}>
+          <Field label="Storage location" htmlFor="item-home">
+            <Select id="item-home" value={form.home} onChange={(e) => set({ home: e.target.value })} required>
+              <option value="">Select store</option>
               {s.cfg.locations.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.name}
@@ -91,11 +94,17 @@ export function ItemDialog({ item, pos, onClose }: { item?: Item; /** The till's
               ))}
             </Select>
           </Field>
-          <Field label={`Unit cost (${s.cfg.currency})`} htmlFor="item-cost">
-            <Input id="item-cost" type="number" min="0" step="0.01" value={form.cost} onChange={(e) => set({ cost: e.target.value })} />
+        </div>
+        <SectionHead>Cost and reorder level</SectionHead>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Cost per stock unit" htmlFor="item-cost">
+            <div className="flex items-stretch overflow-hidden rounded-lg border border-border bg-white focus-within:ring-2 focus-within:ring-ring">
+              <span className="flex items-center border-r border-border px-3 text-sm text-muted-foreground">{s.cfg.currency}</span>
+              <input id="item-cost" type="number" min="0" step="0.01" placeholder="0.00" className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none" value={form.cost} onChange={(e) => set({ cost: e.target.value })} />
+            </div>
           </Field>
-          <Field label="Reorder at" htmlFor="item-reorder">
-            <Input id="item-reorder" type="number" min="0" step="0.001" value={form.reorder} onChange={(e) => set({ reorder: e.target.value })} />
+          <Field label="Reorder level" htmlFor="item-reorder" hint="Alert at or below this quantity.">
+            <Input id="item-reorder" type="number" min="0" step="0.001" placeholder="0" value={form.reorder} onChange={(e) => set({ reorder: e.target.value })} />
           </Field>
         </div>
         {/* The server doesn't keep batches or expiry dates through these screens yet. */}
@@ -106,32 +115,53 @@ export function ItemDialog({ item, pos, onClose }: { item?: Item; /** The till's
           </label>
         )}
         {pos && (
-          <fieldset className="rounded-lg border border-border p-3">
-            <legend className="px-1 text-sm font-medium">At the POS</legend>
-            <div className="flex flex-wrap items-center gap-4">
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={sell} onChange={(e) => (setSell(e.target.checked), setError(""))} />
-                Sell at the POS
-              </label>
-              {sell && (
+          <div className="rounded-lg border border-border p-4">
+            <label className="flex cursor-pointer items-center justify-between gap-4">
+              <span>
+                <span className="block text-base font-medium">Sell at POS</span>
+                <span className="block text-sm text-muted-foreground">Turn on to make this item available at the till. One sale takes one {form.unit || "stock unit"} out of stock.</span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Sell at POS"
+                checked={sell}
+                onChange={(e) => (setSell(e.target.checked), setError(""))}
+                className="relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-gray-300 transition-colors before:absolute before:left-0.5 before:top-0.5 before:h-6 before:w-6 before:rounded-full before:bg-white before:shadow before:transition-transform before:content-[''] checked:bg-primary checked:before:translate-x-5"
+              />
+            </label>
+            {sell && (
+              <div className="mt-3 w-40">
                 <Field label={`Price (${s.cfg.currency})`} htmlFor="item-pos-price">
-                  <Input id="item-pos-price" type="number" min="0" step="0.01" className="w-32" value={price} onChange={(e) => (setPrice(e.target.value), setError(""))} />
+                  <Input id="item-pos-price" type="number" min="0" step="0.01" value={price} onChange={(e) => (setPrice(e.target.value), setError(""))} />
                 </Field>
-              )}
-            </div>
-            <p className="mt-2 text-xs text-muted-foreground">Off, it is stock only and the till never shows it. One sale takes one {form.unit} out of stock.</p>
-          </fieldset>
+              </div>
+            )}
+          </div>
         )}
         <FormError>{error}</FormError>
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={busy}>
-            {item ? "Save changes" : "Add item"}
-          </Button>
+        <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
+          <p className="text-sm text-muted-foreground">{item ? "" : "Record opening stock after adding the item."}</p>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {item ? "Save changes" : "Add stock item"}
+            </Button>
+          </div>
         </div>
       </form>
     </Dialog>
+  );
+}
+
+/** A section's name in the form, with a rule running on from it. */
+function SectionHead({ children }: { children: string }) {
+  return (
+    <div className="flex items-center gap-4 pt-2">
+      <h3 className="font-display text-lg text-primary">{children}</h3>
+      <div className="h-px flex-1 bg-border" />
+    </div>
   );
 }

@@ -122,7 +122,7 @@ export function Stock() {
           <div className="flex gap-2">
             {can("catalogue.manage") && (
               <Button variant="outline" onClick={() => setEditing("new")}>
-                Add item
+                Add Stock Item
               </Button>
             )}
             {canRecord && (
@@ -208,7 +208,7 @@ export function Stock() {
                 <table className="w-full min-w-[820px]">
                   <thead className="bg-[#FCFCFD]">
                     <tr>
-                      <Th>Item</Th>
+                      <Th>Stock Item</Th>
                       <Th>{L.department}</Th>
                       <Th>Kept in</Th>
                       <Th>Batch · expiry</Th>
@@ -269,15 +269,16 @@ export function Stock() {
               )}
 
               {tab === "ledger" && (
-                <table className="w-full min-w-[1080px]">
+                <table className="w-full min-w-[1180px]">
                   <thead className="bg-[#FCFCFD]">
                     <tr>
                       <Th>No.</Th>
                       <Th>When</Th>
                       <Th>Movement</Th>
-                      <Th>Item</Th>
+                      <Th>Stock Item</Th>
                       <Th right>Qty</Th>
-                      <Th>From → To</Th>
+                      <Th>From</Th>
+                      <Th>To</Th>
                       <Th>Reference</Th>
                       <Th>By</Th>
                       <Th>Status</Th>
@@ -309,9 +310,8 @@ export function Stock() {
                             {moveSign(m)}
                             {fq(m.qty)} {item.unit}
                           </Td>
-                          <Td className="whitespace-nowrap">
-                            {locationName(s, m.from)} → {m.space ? spaceName(s, m.space) : locationName(s, m.to)}
-                          </Td>
+                          <Td className="whitespace-nowrap">{m.from ? locationName(s, m.from) : "—"}</Td>
+                          <Td className="whitespace-nowrap">{m.space ? spaceName(s, m.space) : m.to ? locationName(s, m.to) : "—"}</Td>
                           <Td className="font-mono text-xs">{m.ref || "—"}</Td>
                           <Td className="whitespace-nowrap">
                             {userName(s, m.actor)}
@@ -348,7 +348,7 @@ export function Stock() {
                   <thead className="bg-[#FCFCFD]">
                     <tr>
                       <Th>SKU</Th>
-                      <Th>Item</Th>
+                      <Th>Stock Item</Th>
                       <Th>{L.department}</Th>
                       <Th>Unit</Th>
                       <Th right>Reorder at</Th>

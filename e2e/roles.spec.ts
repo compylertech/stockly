@@ -10,7 +10,7 @@ const PAGES: AppPage[] = ["dashboard", "stock", "recipes", "reusables", "checkli
 
 /** Controls that must only appear for a role holding the permission. */
 const CONTROLS: [AppPage, RegExp, Permission][] = [
-  ["stock", /^Add item$/, "catalogue.manage"],
+  ["stock", /^Add Stock Item$/, "catalogue.manage"],
   ["recipes", /^New recipe$/, "catalogue.manage"],
   ["recipes", /^(Activate|Pause)$/, "approval.decide"],
   ["reusables", /^Create type$/, "reusable.receive"],

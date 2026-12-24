@@ -188,7 +188,8 @@ export function Reusables() {
                   <Th>When</Th>
                   <Th>{L.reusable}</Th>
                   <Th right>Pieces</Th>
-                  <Th>From → To</Th>
+                  <Th>From</Th>
+                  <Th>To</Th>
                   <Th>By</Th>
                   <Th>Status</Th>
                 </tr>
@@ -202,8 +203,9 @@ export function Reusables() {
                       {e.reason && <div className="text-xs text-muted-foreground">{e.reason}</div>}
                     </Td>
                     <Td right>{e.qty}</Td>
+                    <Td className="whitespace-nowrap">{e.from === NEW_STOCK ? "New stock" : e.from || "—"}</Td>
                     <Td>
-                      {e.from === NEW_STOCK ? "New stock" : e.from} → {e.to}
+                      {e.to || "—"}
                       {e.ref && <div className="text-xs text-muted-foreground">{e.ref}</div>}
                     </Td>
                     <Td className="whitespace-nowrap">{userName(s, e.actor)}</Td>

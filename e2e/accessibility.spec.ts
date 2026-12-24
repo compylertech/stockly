@@ -98,7 +98,7 @@ test("dialogs", async ({ page }) => {
   await dialogCheck(page, "Report issue", "report issue", found);
   await page.goto("/#/app/stock");
   await dialogCheck(page, "Record movement", "movement", found);
-  await dialogCheck(page, "Add item", "add item", found);
+  await dialogCheck(page, "Add Stock Item", "add stock item", found);
   await page.goto("/#/app/recipes");
   await dialogCheck(page, "New recipe", "recipe", found);
   await dialogCheck(page, "Record sale", "record sale", found);

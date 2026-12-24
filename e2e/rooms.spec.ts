@@ -88,7 +88,8 @@ test("For room appears for an issue only, and the ledger shows the room", async 
   await dialog.getByLabel(/Measured quantity/).fill("1");
   await dialog.getByRole("button", { name: "Post movement" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.locator("tbody tr").first()).toContainText("Main Store → Mira 2");
+  await expect(page.locator("tbody tr").first()).toContainText("Main Store");
+  await expect(page.locator("tbody tr").first().getByRole("cell", { name: "Mira 2" })).toBeVisible();
 });
 
 test("report issue is preset to the room, archived rooms are read-only, unknown ids go back", async ({ page }) => {

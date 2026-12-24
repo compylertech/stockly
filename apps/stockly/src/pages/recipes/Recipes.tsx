@@ -36,23 +36,23 @@ export function Recipes() {
       .join(" · ");
   const status = (r: Recipe) =>
     r.active ? (
-      <>
-        <Pill tone="success">Active</Pill>
-        {r.kind === "menu" && s.cfg.remote && (
-          <div className="mt-1">
-            <Pill tone="info" dot={false}>
-              At POS
-            </Pill>
-          </div>
-        )}
-        <div className="mt-1 whitespace-nowrap text-xs text-muted-foreground">by {userName(s, r.activatedBy ?? "")}</div>
-      </>
+      <Pill tone="success">Active</Pill>
     ) : r.activatedBy ? (
       // Pausing keeps who activated it; editing clears that and needs a fresh test.
       <Pill tone="neutral">Paused</Pill>
     ) : (
       <Pill tone="warning">Awaiting activation</Pill>
     );
+  // Whether the till sells it: only an active dish, on a workspace with a till.
+  const atPos = (r: Recipe) =>
+    r.active && r.kind === "menu" && s.cfg.remote ? (
+      <Pill tone="info" dot={false}>
+        At POS
+      </Pill>
+    ) : (
+      "—"
+    );
+  const activatedBy = (r: Recipe) => (r.active && r.activatedBy ? userName(s, r.activatedBy) : "—");
   const actions = (r: Recipe) => (
     <div className="flex justify-end gap-1">
       {mayUse(r) && (
@@ -135,7 +135,9 @@ export function Recipes() {
                       {!menu && <Th>Output item</Th>}
                       <Th>{menu ? "Ingredients per portion" : "Components per kit"}</Th>
                       <Th right>{menu ? "Cost per portion" : "Cost per kit"}</Th>
-                      <Th>Status</Th>
+                      <Th>{menu ? "Recipe status" : "Kit status"}</Th>
+                      {menu && <Th>POS</Th>}
+                      <Th>User</Th>
                       <Th />
                     </tr>
                   </thead>
@@ -165,6 +167,8 @@ export function Recipes() {
                           <Td className="max-w-[360px] text-muted-foreground">{components(r)}</Td>
                           <Td right>{money(recipeCost(s, r))}</Td>
                           <Td>{status(r)}</Td>
+                          {menu && <Td>{atPos(r)}</Td>}
+                          <Td className="whitespace-nowrap">{activatedBy(r)}</Td>
                           <Td right>{actions(r)}</Td>
                         </tr>
                       );
