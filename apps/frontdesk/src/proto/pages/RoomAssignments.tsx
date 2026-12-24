@@ -7,7 +7,7 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { toneSurface } from "../lib/status-tone";
-import { moveStay, Pending, useCalendar } from "../../data/frontdesk";
+import { moveStay, useAccess, Pending, useCalendar } from "../../data/frontdesk";
 
 const TONES = { confirmed: "success", "checked-in": "info", "checked-out": "neutral", reserved: "warning" };
 const dateOf = (iso) => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
@@ -38,6 +38,7 @@ function RoomAssignmentsView({ calendar, reload }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [sure, setSure] = useState(false);
+  const access = useAccess();
   const [notice, setNotice] = useState("");
   if (!calendar) return null;
 
@@ -117,7 +118,7 @@ function RoomAssignmentsView({ calendar, reload }) {
         <div className="mb-4 rounded-lg border border-gray-200 bg-white p-4">
           <p className="text-sm text-gray-900">{stay.guest + ", " + roomName(stay.roomId) + ", " + shown(stay.from) + " to " + shown(stay.to)}</p>
           <div className="mt-3 flex flex-wrap items-end gap-3">
-            {stay.moveTo.length > 0 ? (
+            {stay.moveTo.length > 0 && access.moveRooms ? (
               <>
                 <div>
                   <label className="mb-1 block text-sm text-gray-900" htmlFor="assign-room">Move to</label>
@@ -129,7 +130,7 @@ function RoomAssignmentsView({ calendar, reload }) {
                 <Button disabled={busy || !target || sure} onClick={() => setSure(true)} className="cursor-pointer bg-teal-700 text-white hover:bg-teal-800">Move</Button>
               </>
             ) : (
-              <p className="text-sm text-gray-600">{stay.status === "checked-in" || stay.status === "checked-out" ? "This stay has already started, so it keeps its room." : "No other room is free in these dates."}</p>
+              <p className="text-sm text-gray-600">{!access.moveRooms ? "You do not have permission to move guests to another room." : stay.status === "checked-in" || stay.status === "checked-out" ? "This stay has already started, so it keeps its room." : "No other room is free in these dates."}</p>
             )}
             <Button variant="outline" onClick={() => navigate("/booking/" + stay.bookingId)} className="cursor-pointer">Open booking</Button>
             <Button variant="ghost" onClick={() => pick("")} className="cursor-pointer">Close</Button>

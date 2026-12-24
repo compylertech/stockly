@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { Pending, addRoomTypePhoto, loadAmenities, removeRoomTypePhoto, saveRoom, saveRoomType, setHousekeeping, setRoomStatus, useRoomDetail } from "../../data/frontdesk";
+import { Pending, addRoomTypePhoto, loadAmenities, removeRoomTypePhoto, saveRoom, saveRoomType, setHousekeeping, setRoomStatus, useAccess, useRoomDetail } from "../../data/frontdesk";
 import { Textarea } from "../components/ui/textarea";
 import { X } from "lucide-react";
 import { pillClass, roomTone } from "../lib/status-tone";
@@ -161,7 +161,8 @@ function RoomDetailsView({ room, reload }) {
     e.target.value = "";
     if (file) act(() => addRoomTypePhoto(kind.id, file));
   };
-  const editButton = (part, label) => (
+  const access = useAccess();
+  const editButton = (part, label) => !access.editRooms ? null : (
     <Button variant="outline" size="sm" disabled={busy || editing !== null} onClick={() => begin(part)} className="cursor-pointer">{label}</Button>
   );
 

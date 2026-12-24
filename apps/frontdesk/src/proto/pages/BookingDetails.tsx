@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { CANCEL_REASONS, Pending, actionsFor, cancelBooking, doBooking, emailBooking, moveStay, useBookingDetail, checkPayment, createPaymentLink, recordPayment, useBookingPayments } from "../../data/frontdesk";
+import { CANCEL_REASONS, Pending, actionsFor, cancelBooking, doBooking, emailBooking, moveStay, useAccess, useBookingDetail, checkPayment, createPaymentLink, recordPayment, useBookingPayments } from "../../data/frontdesk";
 import { bookingTone } from "../lib/status-tone";
 import BookingLoyalty from "../../loyalty/BookingLoyalty";
 import { Button } from "../components/ui/button";
@@ -167,6 +167,7 @@ function BookingDetailsView({ booking: loaded, reload }) {
   const [notify, setNotify] = useState(booking.canEmail);
   const [moves, setMoves] = useState({});
   const [sureMove, setSureMove] = useState("");
+  const access = useAccess();
   const [notice, setNotice] = useState("");
   const [warnings, setWarnings] = useState([]);
   const run = async (work) => {
@@ -254,7 +255,7 @@ function BookingDetailsView({ booking: loaded, reload }) {
                 </svg>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
-                <DropdownMenuItem disabled={!movable} className="cursor-pointer" onClick={() => setPanel("move")}>Re-assign room</DropdownMenuItem>
+                {access.moveRooms && <DropdownMenuItem disabled={!movable} className="cursor-pointer" onClick={() => setPanel("move")}>Re-assign room</DropdownMenuItem>}
                 <DropdownMenuItem disabled={!upcoming || !booking.canEmail} className="cursor-pointer" onClick={() => sendEmail("REMINDER")}>Send booking reminder</DropdownMenuItem>
                 <DropdownMenuItem disabled={!booking.canEmail} className="cursor-pointer" onClick={() => sendEmail("RECEIPT")}>Send receipt</DropdownMenuItem>
               </DropdownMenuContent>

@@ -360,7 +360,8 @@ function RoomDetailsView({ room, reload }) {
     e.target.value = "";
     if (file) act(() => addRoomTypePhoto(kind.id, file));
   };
-  const editButton = (part, label) => (
+  const access = useAccess();
+  const editButton = (part, label) => !access.editRooms ? null : (
     <Button variant="outline" size="sm" disabled={busy || editing !== null} onClick={() => begin(part)} className="cursor-pointer">{label}</Button>
   );
 
@@ -1157,6 +1158,7 @@ function BookingDetailsView({ booking: loaded, reload }) {
   const [notify, setNotify] = useState(booking.canEmail);
   const [moves, setMoves] = useState({});
   const [sureMove, setSureMove] = useState("");
+  const access = useAccess();
   const [notice, setNotice] = useState("");
   const [warnings, setWarnings] = useState([]);
   const run = async (work) => {
@@ -1244,7 +1246,7 @@ function BookingDetailsView({ booking: loaded, reload }) {
                 </svg>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
-                <DropdownMenuItem disabled={!movable} className="cursor-pointer" onClick={() => setPanel("move")}>Re-assign room</DropdownMenuItem>
+                {access.moveRooms && <DropdownMenuItem disabled={!movable} className="cursor-pointer" onClick={() => setPanel("move")}>Re-assign room</DropdownMenuItem>}
                 <DropdownMenuItem disabled={!upcoming || !booking.canEmail} className="cursor-pointer" onClick={() => sendEmail("REMINDER")}>Send booking reminder</DropdownMenuItem>
                 <DropdownMenuItem disabled={!booking.canEmail} className="cursor-pointer" onClick={() => sendEmail("RECEIPT")}>Send receipt</DropdownMenuItem>
               </DropdownMenuContent>
@@ -1453,7 +1455,7 @@ edit("pages/BookingDetails.tsx", (t) => {
   const head = "export default function BookingDetails() {";
   if (!t.includes(head)) throw new Error("BookingDetails was not found");
   return (
-    `import { CANCEL_REASONS, Pending, actionsFor, cancelBooking, doBooking, emailBooking, moveStay, useBookingDetail, checkPayment, createPaymentLink, recordPayment, useBookingPayments } from "../../data/frontdesk";\nimport { bookingTone } from "../lib/status-tone";\nimport BookingLoyalty from "../../loyalty/BookingLoyalty";\nimport { Button } from "../components/ui/button";\nimport { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";\nimport { ChevronLeft } from "lucide-react";\n` +
+    `import { CANCEL_REASONS, Pending, actionsFor, cancelBooking, doBooking, emailBooking, moveStay, useAccess, useBookingDetail, checkPayment, createPaymentLink, recordPayment, useBookingPayments } from "../../data/frontdesk";\nimport { bookingTone } from "../lib/status-tone";\nimport BookingLoyalty from "../../loyalty/BookingLoyalty";\nimport { Button } from "../components/ui/button";\nimport { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";\nimport { ChevronLeft } from "lucide-react";\n` +
     t.slice(0, t.indexOf(head)) +
     BOOKING_PAGE
   );
@@ -1469,7 +1471,7 @@ edit("pages/RoomDetails.tsx", (t) => {
   const head = "export default function RoomDetails() {";
   if (!t.includes(head)) throw new Error("RoomDetails was not found");
   return (
-    `import { Pending, addRoomTypePhoto, loadAmenities, removeRoomTypePhoto, saveRoom, saveRoomType, setHousekeeping, setRoomStatus, useRoomDetail } from "../../data/frontdesk";\nimport { Textarea } from "../components/ui/textarea";\nimport { X } from "lucide-react";\nimport { pillClass, roomTone } from "../lib/status-tone";\nimport { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";\n` +
+    `import { Pending, addRoomTypePhoto, loadAmenities, removeRoomTypePhoto, saveRoom, saveRoomType, setHousekeeping, setRoomStatus, useAccess, useRoomDetail } from "../../data/frontdesk";\nimport { Textarea } from "../components/ui/textarea";\nimport { X } from "lucide-react";\nimport { pillClass, roomTone } from "../lib/status-tone";\nimport { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";\n` +
     t.slice(0, t.indexOf(head)) +
     ROOM_PAGE
   );
@@ -1866,7 +1868,7 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { toneSurface } from "../lib/status-tone";
-${assign ? "" : 'import DailyView from "../../daily/DailyView";\n'}import { ${assign ? "moveStay, " : ""}Pending, useCalendar } from "../../data/frontdesk";
+${assign ? "" : 'import DailyView from "../../daily/DailyView";\n'}import { ${assign ? "moveStay, useAccess, " : ""}Pending, useCalendar } from "../../data/frontdesk";
 
 const TONES = { confirmed: "success", "checked-in": "info", "checked-out": "neutral", reserved: "warning" };
 const dateOf = (iso) => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
@@ -1897,6 +1899,7 @@ ${assign ? "" : '  const [view, setView] = useState("month");\n'}${assign ? `  c
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [sure, setSure] = useState(false);
+  const access = useAccess();
   const [notice, setNotice] = useState("");
 ` : ""}  if (!calendar) return null;
 
@@ -1983,7 +1986,7 @@ ${assign ? `
         <div className="mb-4 rounded-lg border border-gray-200 bg-white p-4">
           <p className="text-sm text-gray-900">{stay.guest + ", " + roomName(stay.roomId) + ", " + shown(stay.from) + " to " + shown(stay.to)}</p>
           <div className="mt-3 flex flex-wrap items-end gap-3">
-            {stay.moveTo.length > 0 ? (
+            {stay.moveTo.length > 0 && access.moveRooms ? (
               <>
                 <div>
                   <label className="mb-1 block text-sm text-gray-900" htmlFor="assign-room">Move to</label>
@@ -1995,7 +1998,7 @@ ${assign ? `
                 <Button disabled={busy || !target || sure} onClick={() => setSure(true)} className="cursor-pointer bg-teal-700 text-white hover:bg-teal-800">Move</Button>
               </>
             ) : (
-              <p className="text-sm text-gray-600">{stay.status === "checked-in" || stay.status === "checked-out" ? "This stay has already started, so it keeps its room." : "No other room is free in these dates."}</p>
+              <p className="text-sm text-gray-600">{!access.moveRooms ? "You do not have permission to move guests to another room." : stay.status === "checked-in" || stay.status === "checked-out" ? "This stay has already started, so it keeps its room." : "No other room is free in these dates."}</p>
             )}
             <Button variant="outline" onClick={() => navigate("/booking/" + stay.bookingId)} className="cursor-pointer">Open booking</Button>
             <Button variant="ghost" onClick={() => pick("")} className="cursor-pointer">Close</Button>
@@ -2489,3 +2492,17 @@ edit("AppLayout.tsx", (t) => swap(t, "          actions: (\n            <>\n    
 
 // The dashboard header's Select Date and Export buttons did nothing; they become a date and an Export of that day's report.
 edit("AppLayout.tsx", (t) => swap(swap(t, "              <Button variant=\"outline\" className=\"cursor-pointer h-9\">\n                <Calendar className=\"w-4 h-4 mr-2\" />\n                Select Date\n              </Button>\n              <Button variant=\"outline\" className=\"cursor-pointer h-9\">\n                <Download className=\"w-4 h-4 mr-2\" />\n                Export\n              </Button>\n", "              <ExportControls />\n"), "import { Button } from", `import { ExportControls } from "../dashboardExtras";\nimport { Button } from`));
+
+// Add New Room is offered only to those who may add rooms; the server still decides.
+edit("AppLayout.tsx", (t) => {
+  t = swap(t, "import { useIdentity } from \"../compat/identity\";", "import { useIdentity } from \"../compat/identity\";\nimport { useAccess } from \"../data/frontdesk\";");
+  t = swap(t, "  const who = useIdentity();\n", "  const who = useIdentity();\n  const access = useAccess();\n");
+  t = swap(t, "actions: hidden(\"/add-new-room\") ? null : (", "actions: hidden(\"/add-new-room\") || !access.addRooms ? null : (");
+  return t;
+});
+
+// The dashboard greets by the time of day instead of naming the prototype.
+edit("AppLayout.tsx", (t) => {
+  t = t.split("title: \"ESP Hotel Dashboard\",\n          subtitle: `Welcome ${who.firstName}! 👋`,").join("title: `${greeting()}, ${who.firstName}`,\n          subtitle: \"Here is how the hotel is doing today.\",");
+  return swap(t, "export default function AppLayout() {", "/** What to say on arriving: by the hour of the day on the desk's own clock. */\nconst greeting = (hour = new Date().getHours()) => (hour < 12 ? \"Good Morning\" : hour < 17 ? \"Good Afternoon\" : \"Good Evening\");\n\nexport default function AppLayout() {");
+});

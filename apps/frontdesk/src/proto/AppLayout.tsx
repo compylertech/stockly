@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { hidden } from "../compat/unfinished";
 import { useIdentity } from "../compat/identity";
+import { useAccess } from "../data/frontdesk";
 import { useState } from "react";
 import { Outlet, useLocation, useNavigate } from "./../compat/router";
 import { Sidebar } from "./components/Sidebar";
@@ -43,8 +44,12 @@ const getPageTitle = (pathname: string): string => {
   return routes[pathname] || (detail && detail[1]) || "Dashboard";
 };
 
+/** What to say on arriving: by the hour of the day on the desk's own clock. */
+const greeting = (hour = new Date().getHours()) => (hour < 12 ? "Good Morning" : hour < 17 ? "Good Afternoon" : "Good Evening");
+
 export default function AppLayout() {
   const who = useIdentity();
+  const access = useAccess();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isAddStaffOpen, setIsAddStaffOpen] = useState(false);
@@ -81,8 +86,8 @@ export default function AppLayout() {
     switch (location.pathname) {
       case "/":
         return {
-          title: "ESP Hotel Dashboard",
-          subtitle: `Welcome ${who.firstName}! 👋`,
+          title: `${greeting()}, ${who.firstName}`,
+          subtitle: "Here is how the hotel is doing today.",
           actions: (
             <>
               <ExportControls />
@@ -156,7 +161,7 @@ export default function AppLayout() {
         return {
           title: "Room Status and Availability",
           subtitle: "Monitor and update room availability, occupancy, and maintenance status seamlessly.",
-          actions: hidden("/add-new-room") ? null : (
+          actions: hidden("/add-new-room") || !access.addRooms ? null : (
             <Button 
               className="bg-teal-700 hover:bg-teal-800 text-white cursor-pointer h-9"
               onClick={() => navigate('/add-new-room')}
@@ -287,8 +292,8 @@ export default function AppLayout() {
         };
       default:
         return {
-          title: "ESP Hotel Dashboard",
-          subtitle: `Welcome ${who.firstName}! 👋`,
+          title: `${greeting()}, ${who.firstName}`,
+          subtitle: "Here is how the hotel is doing today.",
           actions: null,
         };
     }

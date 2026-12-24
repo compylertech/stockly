@@ -2319,6 +2319,11 @@ export function frontdeskRoutes({ asUser, body, raw, requireOwnPage, refuse }: F
       if (!isoDay(from) || !isoDay(to) || to < from || (Date.parse(to) - Date.parse(from)) / 86_400_000 > 365) throw bad();
       return reportOf(await asUser(req, res, `/api/v1/workflows/statistics/hotel/${await property(req, res)}/report?from=${from}&to=${to}`));
     },
+    /** What the signed-in person may change among the rooms, so the screen leaves out what would only be refused. If it can't be read, everything is offered and the server still decides. */
+    "GET /api/bff/frontdesk/access": async (req: IncomingMessage, res: ServerResponse) => {
+      const said = await asUser(req, res, "/api/v1/workflows/hotel-access").catch(() => null);
+      return { moveRooms: said?.moveRooms !== false, editRooms: said?.editRooms !== false, addRooms: said?.addRooms !== false };
+    },
     "GET /api/bff/frontdesk/account": async (req: IncomingMessage, res: ServerResponse) => accountOf(await asUser(req, res, "/api/v1/users/me")),
     "POST /api/bff/frontdesk/account": async (req: IncomingMessage, res: ServerResponse) => {
       requireOwnPage(req);

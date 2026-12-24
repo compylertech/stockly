@@ -117,7 +117,7 @@ const DASHBOARD = {
 /** The BFF stood in for: who is signed in, and what the desk reads and does. `sent` collects what the screens ask it to do. */
 const ELYSIUM = { id: "p1", name: "Elysium Suites & Apartments", code: "ELYSIUM", kind: "Hotel" };
 
-async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string; asStaff?: boolean; admin?: boolean; manager?: boolean; refuseKindDelete?: boolean; noProgram?: boolean; refuseLoyalty?: string; guestLoyalty?: object; noAttendance?: boolean; calendar?: object } = {}) {
+async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string; asStaff?: boolean; admin?: boolean; manager?: boolean; refuseKindDelete?: boolean; noProgram?: boolean; refuseLoyalty?: string; guestLoyalty?: object; noAttendance?: boolean; calendar?: object; noRoomChanges?: boolean } = {}) {
   if (!desk.asStaff) await tab.addInitScript(() => window.localStorage.setItem("frontdesk:unfinished", "show"));
   let spent = false;
   await tab.route("**/api/bff/**", (route) => {
@@ -161,6 +161,7 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
       }
       return json(200, HOTEL);
     }
+    if (path === "frontdesk/access") return json(200, desk.noRoomChanges ? { moveRooms: false, editRooms: false, addRooms: false } : { moveRooms: true, editRooms: true, addRooms: true });
     if (path === "frontdesk/account") {
       if (route.request().method() === "POST") {
         const said = route.request().postDataJSON();
@@ -308,8 +309,8 @@ const side = (tab: Page) => tab.locator("aside");
 test("the dashboard is the prototype's, in the suite's teal, for the person signed in", async ({ page: tab }, info) => {
   await serve(tab);
   await tab.goto("/#/frontdesk");
-  await expect(tab.getByRole("heading", { name: "ESP Hotel Dashboard" })).toBeVisible();
-  await expect(tab.getByText("Welcome Esi! 👋")).toBeVisible();
+  await expect(tab.getByRole("heading", { name: /^Good (Morning|Afternoon|Evening), Esi$/ })).toBeVisible();
+  await expect(tab.getByText("Here is how the hotel is doing today.")).toBeVisible();
   await expect(tab.getByText("Arrivals Today")).toBeVisible();
   await expect(tab.getByText("No reviews yet.")).toBeVisible();
   await expect(tab.getByText("Room Availability")).toBeVisible();
@@ -1148,6 +1149,21 @@ test("the Front Desk calendar has a general view and a daily view with arrivals,
   await expect(view.getByRole("button", { name: /Arrivals/ })).toContainText("0");
   await tab.getByRole("tab", { name: "General view" }).click();
   await expect(tab.getByLabel("Search guests and rooms")).toBeVisible();
+});
+
+test("a role without the permission is not offered room changes: no Re-assign room, no Move, no Edit room, no Add New Room", async ({ page: tab }) => {
+  await serve(tab, ME, { asStaff: true, noRoomChanges: true });
+  await tab.goto("/#/frontdesk/room-assignments");
+  await tab.getByRole("button", { name: "Next month" }).click();
+  await tab.getByRole("button", { name: "Ama Mensah" }).click();
+  await expect(tab.getByText("You do not have permission to move guests to another room.")).toBeVisible();
+  await expect(tab.getByLabel("Move to")).toHaveCount(0);
+  await tab.goto("/#/frontdesk/booking/00000000-0000-4000-8000-000000000001");
+  await tab.getByRole("button", { name: "More Actions" }).click();
+  await expect(tab.getByRole("menuitem", { name: "Re-assign room" })).toHaveCount(0);
+  await tab.keyboard.press("Escape");
+  await tab.goto("/#/frontdesk/room-status");
+  await expect(tab.getByRole("button", { name: "Add New Room" })).toHaveCount(0);
 });
 
 test("money taken at the desk and a Paystack link are recorded from the booking", async ({ page: tab }) => {

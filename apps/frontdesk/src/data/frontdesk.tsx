@@ -757,3 +757,14 @@ export const useShifts = (from: string, to: string) => useList<ShiftRoster>(`shi
 export const addShifts = (input: { user: string; from: string; to: string; kind: ShiftKind; start?: string; end?: string; notes?: string }) => call<{ added: number; skipped: number }>("POST", "shift-add", input);
 export const changeShift = (input: { id: string; kind: ShiftKind; start?: string; end?: string; notes?: string }) => call<{ ok: true }>("POST", "shift-change", input);
 export const removeShift = (id: string) => call<{ ok: true }>("POST", "shift-remove", { id });
+
+export interface Access {
+  moveRooms: boolean;
+  editRooms: boolean;
+  addRooms: boolean;
+}
+/** What the signed-in person may change among the rooms; until it is known (or if it can't be), everything is offered and the server still refuses what is not allowed. */
+export function useAccess(): Access {
+  const live = useList<Access>("access", true);
+  return live.data[0] ?? { moveRooms: true, editRooms: true, addRooms: true };
+}
