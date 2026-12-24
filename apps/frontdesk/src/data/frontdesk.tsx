@@ -13,6 +13,8 @@ export interface Room {
   note?: string;
   guest?: string;
   checkoutDate?: string;
+  arrived?: string;
+  arriving?: { guest: string; time: string };
 }
 
 export interface BookingRow {

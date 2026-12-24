@@ -1157,3 +1157,17 @@ test("the guest emails are all on until the hotel switches one off, and only the
   expect(guestEmailsInput({ ...all, CHECKED_IN: "off" })).toBeUndefined();
   expect(guestEmailsInput({ BOOKED: true })).toBeUndefined();
 });
+
+test("a room says when its guest really arrived, and who is due in today and at what hour", () => {
+  const units = [{ id: "u1", name: "Chara I", unitType: "STUDIO", status: "OCCUPIED", propertyId: "p1" }, { id: "u2", name: "Chara II", unitType: "STUDIO", status: "AVAILABLE", propertyId: "p1" }, { id: "u3", name: "Chara III", unitType: "STUDIO", status: "AVAILABLE", propertyId: "p1" }];
+  const bookings = [
+    { id: "b1", status: "CHECKED_IN", guestName: "Kofi Boateng", checkInDate: "2027-03-09", checkOutDate: "2027-03-12", units: [{ unitId: "u1", actualCheckInTime: "2027-03-09T14:32:10Z" }] },
+    { id: "b2", status: "CONFIRMED", guestName: "Ama Mensah", checkInDate: "2027-03-10", checkOutDate: "2027-03-12", checkInTime: "15:00:00", units: [{ unitId: "u2" }] },
+    { id: "b3", status: "CONFIRMED", guestName: "Esi Quaye", checkInDate: "2027-03-11", checkOutDate: "2027-03-12", units: [{ unitId: "u3" }] },
+  ];
+  const [a, b, c] = roomsOf(units, bookings, "2027-03-10");
+  expect(a).toMatchObject({ guest: "Kofi Boateng", arrived: "9 Mar 2027, 14:32" });
+  expect(a.arriving).toBeUndefined();
+  expect(b).toMatchObject({ arriving: { guest: "Ama Mensah", time: "15:00" } });
+  expect(c.arriving).toBeUndefined();
+});

@@ -19,6 +19,10 @@ export interface FrontdeskRoom {
   note?: string;
   guest?: string;
   checkoutDate?: string;
+  /** When the guest in the room really arrived ("23 Dec 2026, 14:32"); empty if the desk did not stamp it. */
+  arrived?: string;
+  /** A guest due to arrive in this room today, and the hour they were told (HH:MM, empty if none was set). */
+  arriving?: { guest: string; time: string };
 }
 
 export interface FrontdeskBooking {
@@ -78,11 +82,17 @@ export function propertiesOf(page: Json | Json[] | null): FrontdeskProperty[] {
 
 const money = (currency: string | undefined, amount: unknown) => `${MONEY[currency ?? ""] ?? (currency ? currency + " " : "")}${Number(amount ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-export function roomsOf(units: Json[], bookings: Json[]): FrontdeskRoom[] {
+export function roomsOf(units: Json[], bookings: Json[], today = day(new Date())): FrontdeskRoom[] {
   const inHouse = new Map<string, Json>();
   for (const b of bookings) {
     if (b.status !== "CHECKED_IN") continue;
     for (const u of b.units ?? []) inHouse.set(String(u.unitId), b);
+  }
+  // Guests due in today and not yet in their room: housekeeping wants to know the room is about to be used.
+  const due = new Map<string, Json>();
+  for (const b of bookings) {
+    if (b.status !== "CONFIRMED" || b.checkInDate !== today) continue;
+    for (const u of b.units ?? []) due.set(String(u.unitId), b);
   }
   const byId = new Map(units.map((u) => [String(u.id), u]));
   return units
@@ -103,7 +113,8 @@ export function roomsOf(units: Json[], bookings: Json[]): FrontdeskRoom[] {
         ...(u.housekeepingStatus && { housekeeping: u.housekeepingStatus }),
         ...(u.housekeepingPriority && { priority: u.housekeepingPriority }),
         ...(u.housekeepingNote && { note: u.housekeepingNote }),
-        ...(stay && { guest: stay.guestName, checkoutDate: stay.checkOutDate ? long(stay.checkOutDate) : undefined }),
+        ...(stay && { guest: stay.guestName, checkoutDate: stay.checkOutDate ? long(stay.checkOutDate) : undefined, arrived: clockTime((stay.units ?? []).find((s: Json) => String(s.unitId) === String(u.id))?.actualCheckInTime) }),
+        ...(!stay && due.has(String(u.id)) && { arriving: { guest: String(due.get(String(u.id))?.guestName ?? "Guest"), time: String(due.get(String(u.id))?.checkInTime ?? "").slice(0, 5) } }),
       };
     })
     .sort((a, b) => a.floor - b.floor || a.number.localeCompare(b.number, undefined, { numeric: true }));

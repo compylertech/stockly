@@ -37,6 +37,7 @@ function RoomAssignmentsView({ calendar, reload }) {
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [sure, setSure] = useState(false);
   const [notice, setNotice] = useState("");
   if (!calendar) return null;
 
@@ -55,6 +56,7 @@ function RoomAssignmentsView({ calendar, reload }) {
   const pick = (id) => {
     setPicked(id);
     setTarget("");
+    setSure(false);
     setProblem("");
     setNotice("");
   };
@@ -70,6 +72,7 @@ function RoomAssignmentsView({ calendar, reload }) {
       setProblem(e.message);
     } finally {
       setBusy(false);
+      setSure(false);
     }
   };
 
@@ -118,12 +121,12 @@ function RoomAssignmentsView({ calendar, reload }) {
               <>
                 <div>
                   <label className="mb-1 block text-sm text-gray-900" htmlFor="assign-room">Move to</label>
-                  <select id="assign-room" value={target} onChange={(e) => setTarget(e.target.value)} className="h-9 w-64 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900">
+                  <select id="assign-room" value={target} onChange={(e) => (setTarget(e.target.value), setSure(false))} className="h-9 w-64 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900">
                     <option value="">Choose a room</option>
                     {stay.moveTo.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                   </select>
                 </div>
-                <Button disabled={busy || !target} onClick={move} className="cursor-pointer bg-teal-700 text-white hover:bg-teal-800">Move</Button>
+                <Button disabled={busy || !target || sure} onClick={() => setSure(true)} className="cursor-pointer bg-teal-700 text-white hover:bg-teal-800">Move</Button>
               </>
             ) : (
               <p className="text-sm text-gray-600">{stay.status === "checked-in" || stay.status === "checked-out" ? "This stay has already started, so it keeps its room." : "No other room is free in these dates."}</p>
@@ -131,6 +134,15 @@ function RoomAssignmentsView({ calendar, reload }) {
             <Button variant="outline" onClick={() => navigate("/booking/" + stay.bookingId)} className="cursor-pointer">Open booking</Button>
             <Button variant="ghost" onClick={() => pick("")} className="cursor-pointer">Close</Button>
           </div>
+          {sure && target && (
+            <div role="alertdialog" aria-label="Confirm the room change" className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3">
+              <p className="text-sm text-gray-900">{"Move " + stay.guest + " from " + roomName(stay.roomId) + " to " + roomName(target) + " for " + shown(stay.from) + " to " + shown(stay.to) + "?"}</p>
+              <div className="mt-2 flex gap-2">
+                <Button disabled={busy} onClick={move} className="cursor-pointer bg-teal-700 text-white hover:bg-teal-800">Yes, move</Button>
+                <Button variant="outline" disabled={busy} onClick={() => setSure(false)} className="cursor-pointer">No, keep the room</Button>
+              </div>
+            </div>
+          )}
           {problem && <p role="alert" className="mt-3 text-sm text-pill-danger-fg">{problem}</p>}
         </div>
       )}

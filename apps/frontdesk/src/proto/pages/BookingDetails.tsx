@@ -166,6 +166,7 @@ function BookingDetailsView({ booking: loaded, reload }) {
   const [details, setDetails] = useState("");
   const [notify, setNotify] = useState(booking.canEmail);
   const [moves, setMoves] = useState({});
+  const [sureMove, setSureMove] = useState("");
   const [notice, setNotice] = useState("");
   const [warnings, setWarnings] = useState([]);
   const run = async (work) => {
@@ -317,12 +318,21 @@ function BookingDetailsView({ booking: loaded, reload }) {
                   </div>
                   <div>
                     <label className="block text-sm text-gray-900 mb-1" htmlFor={"move-" + stay.id}>Move to</label>
-                    <select id={"move-" + stay.id} value={moves[stay.id] || ""} onChange={(e) => setMoves({ ...moves, [stay.id]: e.target.value })} className="h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900">
+                    <select id={"move-" + stay.id} value={moves[stay.id] || ""} onChange={(e) => (setMoves({ ...moves, [stay.id]: e.target.value }), setSureMove(""))} className="h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900">
                       <option value="">Choose a room</option>
                       {stay.moveTo.map((r) => <option key={r.id} value={r.id}>{r.roomType ? r.name + " (" + r.roomType + ")" : r.name}</option>)}
                     </select>
                   </div>
-                  <Button disabled={busy || !moves[stay.id]} onClick={() => moveRoom(stay)} className="bg-teal-700 hover:bg-teal-800 text-white cursor-pointer">Move</Button>
+                  <Button disabled={busy || !moves[stay.id] || sureMove === stay.id} onClick={() => setSureMove(stay.id)} className="bg-teal-700 hover:bg-teal-800 text-white cursor-pointer">Move</Button>
+                  {sureMove === stay.id && moves[stay.id] && (
+                    <div role="alertdialog" aria-label="Confirm the room change" className="md:col-span-3 rounded-md border border-amber-300 bg-amber-50 p-3">
+                      <p className="text-sm text-gray-900">{"Move this stay from " + stay.room + " to " + (stay.moveTo.find((r) => r.id === moves[stay.id])?.name ?? "the new room") + " for " + stay.dates + "?"}</p>
+                      <div className="mt-2 flex gap-2">
+                        <Button disabled={busy} onClick={() => (setSureMove(""), moveRoom(stay))} className="bg-teal-700 hover:bg-teal-800 text-white cursor-pointer">Yes, move</Button>
+                        <Button variant="outline" disabled={busy} onClick={() => setSureMove("")} className="cursor-pointer">No, keep the room</Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

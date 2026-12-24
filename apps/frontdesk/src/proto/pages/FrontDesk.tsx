@@ -7,6 +7,7 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { toneSurface } from "../lib/status-tone";
+import DailyView from "../../daily/DailyView";
 import { Pending, useCalendar } from "../../data/frontdesk";
 
 const TONES = { confirmed: "success", "checked-in": "info", "checked-out": "neutral", reserved: "warning" };
@@ -33,6 +34,7 @@ function FrontDeskView({ calendar, reload }) {
   const [channel, setChannel] = useState("all");
   const [collapsed, setCollapsed] = useState([]);
   const [selectedDate, setSelectedDate] = useState(null);
+  const [view, setView] = useState("month");
   if (!calendar) return null;
 
   const channels = [...new Set(calendar.stays.map((s) => s.channel))].sort();
@@ -47,6 +49,13 @@ function FrontDeskView({ calendar, reload }) {
 
   return (
     <div className="bg-surface-subtle min-h-full p-8">
+      <div role="tablist" aria-label="Calendar view" className="mb-6 flex gap-2 border-b border-gray-200">
+        {[["month", "General view"], ["day", "Daily view"]].map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)} className={"-mb-px cursor-pointer border-b-2 px-4 py-2 text-sm " + (view === key ? "border-teal-700 text-teal-800" : "border-transparent text-gray-500 hover:text-gray-700")}>{label}</button>
+        ))}
+      </div>
+      {view === "day" ? <DailyView calendar={calendar} stays={stays} onOpen={(id) => navigate("/booking/" + id)} /> : (
+      <>
       <div className="mb-6">
         <MonthPicker
           year={year}
@@ -113,6 +122,8 @@ function FrontDeskView({ calendar, reload }) {
             ),
           }))}
         />
+      )}
+      </>
       )}
     </div>
   );

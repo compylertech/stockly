@@ -127,7 +127,7 @@ export default function Housekeeping() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    {["Room number", "Room", "Housekeeping Status", "Priority", "Booking status", "Guest", "Note"].map((h, i) => (
+                    {["Room number", "Room", "Housekeeping Status", "Priority", "Booking status", "Guest", "Arrival", "Note"].map((h, i) => (
                       <TableHead key={h} className={`text-ink-muted ${i === 0 ? "pl-6" : ""}`}>{h}</TableHead>
                     ))}
                     <TableHead className="w-[300px]"><span className="sr-only">Change status</span></TableHead>
@@ -145,6 +145,7 @@ export default function Housekeeping() {
                         <TableCell><span className={pillClass(PRIORITY_TONE[PRIORITY[r.priority ?? "NORMAL"]])}>{PRIORITY[r.priority ?? "NORMAL"]}</span></TableCell>
                         <TableCell><span className={pillClass(BOOKING_TONE[b as keyof typeof BOOKING_TONE])}>{b}</span></TableCell>
                         <TableCell className="text-sm text-ink-muted">{r.guest ?? "-"}</TableCell>
+                        <TableCell className="text-sm text-ink-muted">{r.guest ? (r.arrived ? "Arrived " + r.arrived : "In the room") : r.arriving ? r.arriving.guest + " arriving today" + (r.arriving.time ? " at " + r.arriving.time : "") : "-"}</TableCell>
                         <TableCell className="max-w-[220px] truncate text-sm text-ink-muted" title={r.note}>{r.note ?? "-"}</TableCell>
                         <TableCell className="space-x-2 whitespace-nowrap">
                           <button type="button" aria-label={`Priority and note for room ${r.number}`} onClick={() => edit(r)} className={`${field} py-1`}>Priority and note</button>

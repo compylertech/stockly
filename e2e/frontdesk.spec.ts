@@ -117,7 +117,7 @@ const DASHBOARD = {
 /** The BFF stood in for: who is signed in, and what the desk reads and does. `sent` collects what the screens ask it to do. */
 const ELYSIUM = { id: "p1", name: "Elysium Suites & Apartments", code: "ELYSIUM", kind: "Hotel" };
 
-async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string; asStaff?: boolean; admin?: boolean; manager?: boolean; refuseKindDelete?: boolean; noProgram?: boolean; refuseLoyalty?: string; guestLoyalty?: object; noAttendance?: boolean } = {}) {
+async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | number; bookings?: unknown[] | number; properties?: unknown[]; asked?: string[]; sent?: { path: string; body: unknown }[]; refuseBooking?: string; asStaff?: boolean; admin?: boolean; manager?: boolean; refuseKindDelete?: boolean; noProgram?: boolean; refuseLoyalty?: string; guestLoyalty?: object; noAttendance?: boolean; calendar?: object } = {}) {
   if (!desk.asStaff) await tab.addInitScript(() => window.localStorage.setItem("frontdesk:unfinished", "show"));
   let spent = false;
   await tab.route("**/api/bff/**", (route) => {
@@ -278,7 +278,7 @@ async function serve(tab: Page, me: object = ME, desk: { rooms?: unknown[] | num
       desk.sent?.push({ path, body: route.request().postDataJSON() });
       return desk.refuseLoyalty ? json(409, { code: "STAY_IN_THE_WAY", message: desk.refuseLoyalty }) : json(200, { id: "b9", ok: true });
     }
-    if (path.startsWith("frontdesk/calendar")) return json(200, CALENDAR);
+    if (path.startsWith("frontdesk/calendar")) return json(200, desk.calendar ?? CALENDAR);
     if (path.startsWith("frontdesk/booking-options")) {
       const dated = new URL(route.request().url()).searchParams.get("checkOut");
       return json(200, [{ id: "k1", name: "Studio Suites", rate: 1200, currency: "GHS", maxGuests: 2, rooms: [{ id: "00000000-0000-4000-8000-000000000e01", name: "Chara I", free: !dated }, { id: "00000000-0000-4000-8000-000000000e02", name: "Chara II", free: true }] }]);
@@ -881,6 +881,10 @@ test("More Actions sends the guest a reminder or a receipt, and re-assigns a sta
   await expect(tab.getByRole("heading", { name: "Re-assign room" })).toBeVisible();
   await tab.getByLabel("Move to").selectOption({ label: "Chara I (Studio Suites)" });
   await tab.getByRole("button", { name: "Move", exact: true }).click();
+  // Nothing is sent until the desk confirms.
+  await expect(tab.getByRole("alertdialog", { name: "Confirm the room change" })).toContainText("to Chara I");
+  expect(sent.some((s) => s.path === "frontdesk/booking-move")).toBe(false);
+  await tab.getByRole("button", { name: "Yes, move" }).click();
   await expect.poll(() => sent.at(-1)).toEqual({ path: "frontdesk/booking-move", body: { stay: "00000000-0000-4000-8000-0000000000c1", unit: "00000000-0000-4000-8000-000000000e01" } });
 });
 
@@ -895,6 +899,7 @@ test("a moved stay shows its new room at once, without waiting for the booking t
   await tab.getByRole("menuitem", { name: "Re-assign room" }).click();
   await tab.getByLabel("Move to").selectOption({ label: "Chara I (Studio Suites)" });
   await tab.getByRole("button", { name: "Move", exact: true }).click();
+  await tab.getByRole("button", { name: "Yes, move" }).click();
   await expect(tab.getByRole("cell", { name: "Chara I", exact: true })).toBeVisible();
 });
 
@@ -1105,8 +1110,44 @@ test("a stay to come is moved to another room from Room Assignments", async ({ p
   await tab.getByRole("button", { name: "Ama Mensah" }).click();
   await tab.getByLabel("Move to").selectOption({ label: "Chara I" });
   await tab.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(tab.getByRole("alertdialog", { name: "Confirm the room change" })).toContainText("Move Ama Mensah from Chara II to Chara I");
+  // Keeping the room sends nothing; confirming moves.
+  await tab.getByRole("button", { name: "No, keep the room" }).click();
+  expect(sent).toEqual([]);
+  await tab.getByRole("button", { name: "Move", exact: true }).click();
+  await tab.getByRole("button", { name: "Yes, move" }).click();
   await expect(tab.getByRole("status").filter({ hasText: "Ama Mensah moved to Chara I." })).toBeVisible();
   expect(sent).toEqual([{ path: "frontdesk/booking-move", body: { stay: "00000000-0000-4000-8000-0000000000c1", unit: "00000000-0000-4000-8000-000000000e01" } }]);
+});
+
+test("the Front Desk calendar has a general view and a daily view with arrivals, departures and who is in the house", async ({ page: tab }) => {
+  const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); };
+  const calendar = {
+    ...CALENDAR,
+    stays: [
+      calendarStay({ id: "s1", guest: "Ama Mensah", from: day(0), to: day(2), status: "confirmed" }),
+      calendarStay({ id: "s2", guest: "Kofi Boateng", roomId: "00000000-0000-4000-8000-000000000e01", from: day(-2), to: day(0), status: "checked-in" }),
+      calendarStay({ id: "s3", guest: "Esi Quaye", roomId: "00000000-0000-4000-8000-000000000e01", from: day(-1), to: day(3), status: "checked-in", bookingId: "00000000-0000-4000-8000-000000000009" }),
+    ],
+  };
+  await serve(tab, ME, { asStaff: true, calendar });
+  await tab.goto("/#/frontdesk/front-desk");
+  await expect(tab.getByRole("tab", { name: "General view" })).toHaveAttribute("aria-selected", "true");
+  await tab.getByRole("tab", { name: "Daily view" }).click();
+  const view = tab.getByRole("region", { name: "Daily view" });
+  await expect(view.getByRole("button", { name: /Arrivals/ })).toContainText("1");
+  await expect(view.getByRole("button", { name: /Departures/ })).toContainText("1");
+  await expect(view.getByRole("button", { name: /In house/ })).toContainText("2");
+  await expect(view).toContainText("Ama Mensah");
+  await view.getByRole("button", { name: /Departures/ }).click();
+  await expect(view).toContainText("Kofi Boateng");
+  await expect(view).not.toContainText("Ama Mensah");
+  await view.getByRole("button", { name: /In house/ }).click();
+  await expect(view).toContainText("Esi Quaye");
+  await view.getByRole("button", { name: "Next day" }).click();
+  await expect(view.getByRole("button", { name: /Arrivals/ })).toContainText("0");
+  await tab.getByRole("tab", { name: "General view" }).click();
+  await expect(tab.getByLabel("Search guests and rooms")).toBeVisible();
 });
 
 test("money taken at the desk and a Paystack link are recorded from the booking", async ({ page: tab }) => {
@@ -1541,8 +1582,8 @@ test("someone who is not an administrator cannot edit staff, an administrator ca
 test("housekeeping lists each room's cleaning state with what is due today, filters it, and sets a room's state", async ({ page: tab }) => {
   const sent: { path: string; body: unknown }[] = [];
   const rooms = [
-    { id: "r1", number: "Suite 101", type: "Luxury suite", floor: 1, status: "occupied", housekeeping: "CLEAN", guest: "John Smith" },
-    { id: "r2", number: "Room 102", type: "Standard room", floor: 1, status: "cleaning", housekeeping: "DIRTY", priority: "HIGH", note: "VIP in at 2pm" },
+    { id: "r1", number: "Suite 101", type: "Luxury suite", floor: 1, status: "occupied", housekeeping: "CLEAN", guest: "John Smith", arrived: "23 Dec 2026, 14:32" },
+    { id: "r2", number: "Room 102", type: "Standard room", floor: 1, status: "cleaning", housekeeping: "DIRTY", priority: "HIGH", note: "VIP in at 2pm", arriving: { guest: "Ama Mensah", time: "15:00" } },
     { id: "r3", number: "Room 103", type: "Standard room", floor: 1, status: "maintenance", housekeeping: "CLEAN" },
     { id: "r4", number: "Room 104", type: "Standard room", floor: 1, status: "available", housekeeping: "INSPECTED" },
   ];
@@ -1552,6 +1593,9 @@ test("housekeeping lists each room's cleaning state with what is due today, filt
   const body = tab.locator("tbody tr");
   await expect(body).toHaveCount(4);
   await expect(body.nth(0)).toContainText("Check out");
+  // Housekeeping can tell a room is in use, and when the guest arrived or is due.
+  await expect(body.nth(0)).toContainText("Arrived 23 Dec 2026, 14:32");
+  await expect(body.nth(1)).toContainText("Ama Mensah arriving today at 15:00");
   await expect(body.nth(1)).toContainText("Dirty");
   await expect(body.nth(1)).toContainText("Check in");
   // A room's priority and note read in the row: set ones as they are, and a room with none as Normal and "-".

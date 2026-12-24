@@ -1156,6 +1156,7 @@ function BookingDetailsView({ booking: loaded, reload }) {
   const [details, setDetails] = useState("");
   const [notify, setNotify] = useState(booking.canEmail);
   const [moves, setMoves] = useState({});
+  const [sureMove, setSureMove] = useState("");
   const [notice, setNotice] = useState("");
   const [warnings, setWarnings] = useState([]);
   const run = async (work) => {
@@ -1307,12 +1308,21 @@ function BookingDetailsView({ booking: loaded, reload }) {
                   </div>
                   <div>
                     <label className="block text-sm text-gray-900 mb-1" htmlFor={"move-" + stay.id}>Move to</label>
-                    <select id={"move-" + stay.id} value={moves[stay.id] || ""} onChange={(e) => setMoves({ ...moves, [stay.id]: e.target.value })} className="h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900">
+                    <select id={"move-" + stay.id} value={moves[stay.id] || ""} onChange={(e) => (setMoves({ ...moves, [stay.id]: e.target.value }), setSureMove(""))} className="h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900">
                       <option value="">Choose a room</option>
                       {stay.moveTo.map((r) => <option key={r.id} value={r.id}>{r.roomType ? r.name + " (" + r.roomType + ")" : r.name}</option>)}
                     </select>
                   </div>
-                  <Button disabled={busy || !moves[stay.id]} onClick={() => moveRoom(stay)} className="bg-teal-700 hover:bg-teal-800 text-white cursor-pointer">Move</Button>
+                  <Button disabled={busy || !moves[stay.id] || sureMove === stay.id} onClick={() => setSureMove(stay.id)} className="bg-teal-700 hover:bg-teal-800 text-white cursor-pointer">Move</Button>
+                  {sureMove === stay.id && moves[stay.id] && (
+                    <div role="alertdialog" aria-label="Confirm the room change" className="md:col-span-3 rounded-md border border-amber-300 bg-amber-50 p-3">
+                      <p className="text-sm text-gray-900">{"Move this stay from " + stay.room + " to " + (stay.moveTo.find((r) => r.id === moves[stay.id])?.name ?? "the new room") + " for " + stay.dates + "?"}</p>
+                      <div className="mt-2 flex gap-2">
+                        <Button disabled={busy} onClick={() => (setSureMove(""), moveRoom(stay))} className="bg-teal-700 hover:bg-teal-800 text-white cursor-pointer">Yes, move</Button>
+                        <Button variant="outline" disabled={busy} onClick={() => setSureMove("")} className="cursor-pointer">No, keep the room</Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -1856,7 +1866,7 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { toneSurface } from "../lib/status-tone";
-import { ${assign ? "moveStay, " : ""}Pending, useCalendar } from "../../data/frontdesk";
+${assign ? "" : 'import DailyView from "../../daily/DailyView";\n'}import { ${assign ? "moveStay, " : ""}Pending, useCalendar } from "../../data/frontdesk";
 
 const TONES = { confirmed: "success", "checked-in": "info", "checked-out": "neutral", reserved: "warning" };
 const dateOf = (iso) => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
@@ -1882,10 +1892,11 @@ function ${name}View({ calendar, reload }) {
   const [channel, setChannel] = useState("all");
   const [collapsed, setCollapsed] = useState([]);
   const [selectedDate, setSelectedDate] = useState(null);
-${assign ? `  const [picked, setPicked] = useState("");
+${assign ? "" : '  const [view, setView] = useState("month");\n'}${assign ? `  const [picked, setPicked] = useState("");
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [sure, setSure] = useState(false);
   const [notice, setNotice] = useState("");
 ` : ""}  if (!calendar) return null;
 
@@ -1904,6 +1915,7 @@ ${assign ? `  const rooms = calendar.types.flatMap((t) => t.rooms);
   const pick = (id) => {
     setPicked(id);
     setTarget("");
+    setSure(false);
     setProblem("");
     setNotice("");
   };
@@ -1919,12 +1931,20 @@ ${assign ? `  const rooms = calendar.types.flatMap((t) => t.rooms);
       setProblem(e.message);
     } finally {
       setBusy(false);
+      setSure(false);
     }
   };
 ` : ""}
   return (
     <div className="bg-surface-subtle min-h-full p-8">
-      <div className="mb-6">
+${assign ? "" : `      <div role="tablist" aria-label="Calendar view" className="mb-6 flex gap-2 border-b border-gray-200">
+        {[["month", "General view"], ["day", "Daily view"]].map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)} className={"-mb-px cursor-pointer border-b-2 px-4 py-2 text-sm " + (view === key ? "border-teal-700 text-teal-800" : "border-transparent text-gray-500 hover:text-gray-700")}>{label}</button>
+        ))}
+      </div>
+      {view === "day" ? <DailyView calendar={calendar} stays={stays} onOpen={(id) => navigate("/booking/" + id)} /> : (
+      <>
+`}      <div className="mb-6">
         <MonthPicker
           year={year}
           month={month}
@@ -1967,12 +1987,12 @@ ${assign ? `
               <>
                 <div>
                   <label className="mb-1 block text-sm text-gray-900" htmlFor="assign-room">Move to</label>
-                  <select id="assign-room" value={target} onChange={(e) => setTarget(e.target.value)} className="h-9 w-64 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900">
+                  <select id="assign-room" value={target} onChange={(e) => (setTarget(e.target.value), setSure(false))} className="h-9 w-64 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900">
                     <option value="">Choose a room</option>
                     {stay.moveTo.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                   </select>
                 </div>
-                <Button disabled={busy || !target} onClick={move} className="cursor-pointer bg-teal-700 text-white hover:bg-teal-800">Move</Button>
+                <Button disabled={busy || !target || sure} onClick={() => setSure(true)} className="cursor-pointer bg-teal-700 text-white hover:bg-teal-800">Move</Button>
               </>
             ) : (
               <p className="text-sm text-gray-600">{stay.status === "checked-in" || stay.status === "checked-out" ? "This stay has already started, so it keeps its room." : "No other room is free in these dates."}</p>
@@ -1980,6 +2000,15 @@ ${assign ? `
             <Button variant="outline" onClick={() => navigate("/booking/" + stay.bookingId)} className="cursor-pointer">Open booking</Button>
             <Button variant="ghost" onClick={() => pick("")} className="cursor-pointer">Close</Button>
           </div>
+          {sure && target && (
+            <div role="alertdialog" aria-label="Confirm the room change" className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3">
+              <p className="text-sm text-gray-900">{"Move " + stay.guest + " from " + roomName(stay.roomId) + " to " + roomName(target) + " for " + shown(stay.from) + " to " + shown(stay.to) + "?"}</p>
+              <div className="mt-2 flex gap-2">
+                <Button disabled={busy} onClick={move} className="cursor-pointer bg-teal-700 text-white hover:bg-teal-800">Yes, move</Button>
+                <Button variant="outline" disabled={busy} onClick={() => setSure(false)} className="cursor-pointer">No, keep the room</Button>
+              </div>
+            </div>
+          )}
           {problem && <p role="alert" className="mt-3 text-sm text-pill-danger-fg">{problem}</p>}
         </div>
       )}
@@ -2018,7 +2047,9 @@ ${assign ? "" : `          canAdd={(date) => isoOf(date) >= isoOf(new Date())}
           }))}
         />
       )}
-    </div>
+${assign ? "" : `      </>
+      )}
+`}    </div>
   );
 }
 `;
