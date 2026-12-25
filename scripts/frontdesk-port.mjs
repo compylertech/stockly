@@ -1983,7 +1983,7 @@ ${assign ? "" : `      <div role="tablist" aria-label="Calendar view" className=
           <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)} className={"-mb-px cursor-pointer border-b-2 px-4 py-2 text-sm " + (view === key ? "border-teal-700 text-teal-800" : "border-transparent text-gray-500 hover:text-gray-700")}>{label}</button>
         ))}
       </div>
-      {view === "day" ? <DailyView calendar={calendar} stays={stays} onOpen={(id) => navigate("/booking/" + id)} onNew={() => navigate("/add-new-booking")} /> : (
+      {view === "day" ? <DailyView calendar={calendar} stays={stays} onOpen={(id) => navigate("/booking/" + id)} /> : (
       <>
 `}      <div className="mb-6">
         <MonthPicker

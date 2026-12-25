@@ -1177,10 +1177,9 @@ test("the Front Desk calendar has a general view and a daily view with arrivals,
   await expect(view).not.toContainText("Ama Mensah");
   await view.getByRole("button", { name: "Next day" }).click();
   await expect(view.getByRole("tab", { name: /Arrivals/ })).toContainText("0");
-  await view.getByRole("button", { name: "New booking" }).click();
-  await expect(tab).toHaveURL(/#\/frontdesk\/add-new-booking$/);
-  await tab.goBack();
-  await tab.getByRole("tab", { name: "Daily view" }).click();
+  // The one way to a new booking is the page header's Add New Booking, not a second button here.
+  await expect(view.getByRole("button", { name: "New booking" })).toHaveCount(0);
+  await expect(tab.getByRole("button", { name: "Add New Booking" })).toBeVisible();
   await tab.getByRole("tab", { name: "General view" }).click();
   await expect(tab.getByLabel("Search guests and rooms")).toBeVisible();
 });

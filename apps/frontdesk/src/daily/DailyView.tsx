@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Calendar, CalendarStay } from "../data/frontdesk";
 import { isoDay } from "../dailyReport";
 
@@ -28,7 +28,7 @@ export function dayLists(stays: CalendarStay[], day: string): Record<Kind, Calen
   };
 }
 
-export default function DailyView({ calendar, stays, onOpen, onNew }: { calendar: Calendar; stays: CalendarStay[]; onOpen: (bookingId: string) => void; onNew: () => void }) {
+export default function DailyView({ calendar, stays, onOpen }: { calendar: Calendar; stays: CalendarStay[]; onOpen: (bookingId: string) => void }) {
   const [day, setDay] = useState(isoDay(new Date()));
   const [kind, setKind] = useState<Kind>("arrivals");
   const [status, setStatus] = useState<"" | CalendarStay["status"]>("");
@@ -49,7 +49,6 @@ export default function DailyView({ calendar, stays, onOpen, onNew }: { calendar
         </label>
         <button type="button" aria-label="Next day" onClick={() => setDay(addDays(day, 1))} className={arrow}><ChevronRight className="h-4 w-4" /></button>
         <button type="button" onClick={() => setDay(isoDay(new Date()))} className="h-10 cursor-pointer rounded-md border border-gray-300 bg-white px-4 text-sm">Today</button>
-        <button type="button" onClick={onNew} className="ml-auto flex h-10 cursor-pointer items-center gap-2 rounded-md bg-teal-800 px-5 text-sm font-medium text-white hover:bg-teal-900"><Plus className="h-4 w-4" />New booking</button>
       </div>
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-gray-200">
