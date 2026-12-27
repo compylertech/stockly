@@ -133,11 +133,39 @@ export default function Attendance() {
 
       <Dialog open={open !== null} onClose={() => setOpen(null)} title="Attendance details">
         {open && (
-          <dl className="grid grid-cols-2 gap-4 text-sm">
-            {([["Staff", open.name], ["Email", open.email || "-"], ["Role", open.role || "-"], ["Date", open.date], ["Check in", open.checkIn], ["Check out", open.checkOut], ["Stay time", open.stayTime], ["Status", open.status], ["Recorded by", open.source || "-"], ["Notes", open.notes || "-"]] as const).map(([k, v]) => (
-              <div key={k}><dt className="mb-1 text-ink-muted">{k}</dt><dd className="text-ink">{v}</dd></div>
-            ))}
-          </dl>
+          <div className="space-y-5 text-sm">
+            <div className="flex items-start justify-between gap-3 border-b border-line pb-4">
+              <div>
+                <p className="text-base font-medium text-ink">{open.name}</p>
+                <p className="text-ink-muted">{open.email || "-"}</p>
+              </div>
+              <span className={pillClass(TONE[open.status] ?? "neutral")}>{open.status}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+              <div><dt className="mb-1 text-ink-muted">Role</dt><dd className="text-ink">{open.role || "-"}</dd></div>
+              <div><dt className="mb-1 text-ink-muted">Date</dt><dd className="text-ink">{open.date}</dd></div>
+              <div><dt className="mb-1 text-ink-muted">Check in</dt><dd className="text-ink">{open.checkIn}</dd></div>
+              <div><dt className="mb-1 text-ink-muted">Check out</dt><dd className="text-ink">{open.checkOut}</dd></div>
+              <div><dt className="mb-1 text-ink-muted">Stay time</dt><dd className="text-ink">{open.stayTime}</dd></div>
+              <div><dt className="mb-1 text-ink-muted">Recorded by</dt><dd className="text-ink">{open.source || "-"}</dd></div>
+              <div className="col-span-2"><dt className="mb-1 text-ink-muted">Notes</dt><dd className="text-ink">{open.notes || "-"}</dd></div>
+            </div>
+            {open.status === "Working" && (
+              <div className="flex justify-end border-t border-line pt-4">
+                <Button
+                  variant="outline"
+                  className="cursor-pointer"
+                  disabled={busy}
+                  onClick={async () => {
+                    await clock("out", open.userId === me ? undefined : open.userId, `${open.userId === me ? "You are" : `${open.name} is`} clocked out.`);
+                    setOpen(null);
+                  }}
+                >
+                  Clock out
+                </Button>
+              </div>
+            )}
+          </div>
         )}
       </Dialog>
     </div>

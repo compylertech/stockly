@@ -1049,7 +1049,7 @@ test("staff are offered the screens that read real data, settings included only 
   await serve(tab, ME, { asStaff: true });
   await tab.goto("/#/frontdesk");
   const menu = tab.locator("aside nav a");
-  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Loyalty Programs", "Room Status and Availability", "Room Assignments", "Housekeeping", "Tasks & Maintenance", "Staff", "Attendance", "Shift Scheduling", "Revenue Overview", "Payments & Invoices", "Reports"]);
+  await expect(menu).toHaveText(["Dashboard", "Front Desk", "Bookings", "Guests", "Loyalty Programs", "Room Status and Availability", "Room Assignments", "Housekeeping", "Tasks & Maintenance", "Staff", "Guest Directory", "Attendance", "Shift Scheduling", "Revenue Overview", "Payments & Invoices", "Reports"]);
   await tab.goto("/#/frontdesk/room-status");
   await expect(tab.getByRole("heading", { name: "Room Status and Availability" }).first()).toBeVisible();
   await expect(tab.getByRole("button", { name: "Add New Room" })).toBeVisible();
@@ -1588,9 +1588,12 @@ test("attendance lists who was at work, filters it, shows a record's details and
   await tab.getByLabel("Search attendance").fill("");
   await tab.getByRole("button", { name: "Details of Ama Mensah on Mar 2, 2027" }).click();
   await expect(tab.getByRole("dialog").getByText("Covered a shift")).toBeVisible();
+  await expect(tab.getByRole("dialog").getByRole("button", { name: "Clock out" })).not.toBeVisible();
   await tab.keyboard.press("Escape");
-  await tab.getByRole("button", { name: "Clock out Pearl Adzoko" }).click();
+  await tab.getByRole("button", { name: "Details of Pearl Adzoko on Mar 2, 2027" }).click();
+  await tab.getByRole("dialog").getByRole("button", { name: "Clock out" }).click();
   await expect(tab.getByText("Pearl Adzoko is clocked out.")).toBeVisible();
+  await expect(tab.getByRole("dialog")).not.toBeVisible();
   await tab.getByRole("button", { name: "Clock me in" }).click();
   await expect(tab.getByText("You are clocked in.")).toBeVisible();
   expect(sent).toEqual([{ path: "frontdesk/attendance-clock", body: { action: "out", user: "u9" } }, { path: "frontdesk/attendance-clock", body: { action: "in" } }]);
