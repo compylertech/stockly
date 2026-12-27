@@ -60,8 +60,13 @@ function Overview({ product, detail }: { product: AdminProductSummary; detail: P
                 <p className="m-0 whitespace-pre-line text-black/70">{detail.description || "No description."}</p>
                 {detail.brand && <p className="m-0 mt-2 text-black/50">Brand: {detail.brand}</p>}
             </Section>
+            {a.detailsText?.trim() && (
+                <Section title="Product details">
+                    <p className="m-0 whitespace-pre-line text-black/70">{a.detailsText}</p>
+                </Section>
+            )}
             {(a.details?.length ?? 0) > 0 && (
-                <Section title="Details">
+                <Section title="Specifications">
                     <dl className="m-0 grid grid-cols-[160px_1fr] gap-x-4 gap-y-1">{a.details!.map((r, i) => <div key={i} className="contents"><dt className="text-black/50">{r.label}</dt><dd className="m-0">{r.value}</dd></div>)}</dl>
                 </Section>
             )}
@@ -110,6 +115,7 @@ function ContentEditor({ detail, onSaved }: { detail: ProductDetail; onSaved: (n
     const [brand, setBrand] = useState(detail.brand ?? "");
     const [shortDescription, setShortDescription] = useState(detail.shortDescription ?? "");
     const [description, setDescription] = useState(detail.description ?? "");
+    const [detailsText, setDetailsText] = useState(a.detailsText ?? "");
     const [details, setDetails] = useState<Pair[]>(() => (a.details ?? []).map((r) => ({ key: k(), a: r.label, b: r.value })));
     const [shipment, setShipment] = useState<Pair[]>(() => (a.shipment ?? []).map((r) => ({ key: k(), a: r.label, b: r.value })));
     const [rates, setRates] = useState<Pair[]>(() => Object.entries(a.shipping?.rates ?? {}).map(([c, n]) => ({ key: k(), a: c, b: String(n) })));
@@ -121,7 +127,7 @@ function ContentEditor({ detail, onSaved }: { detail: ProductDetail; onSaved: (n
     // Removing every photo leaves them as they were: a product is never saved with none by accident.
     const photosChanged = photos.length > 0 && (photos.map((p) => p.id).join("\n") !== savedIds.join("\n") || photos[0].id !== (detail.primaryImageId ?? ""));
     const problems = [
-        [...details, ...shipment].some((r) => !r.a.trim()) && "Every details and shipment row needs a label.",
+        [...details, ...shipment].some((r) => !r.a.trim()) && "Every specification and shipment row needs a label.",
         rates.some((r) => !/^[A-Za-z]{2}$/.test(r.a.trim()) || !isMoney(r.b)) && "Each shipping rate needs a 2-letter country code and an amount like 45 or 12.50.",
         new Set(rates.map((r) => r.a.trim().toUpperCase())).size !== rates.length && "Each country can only appear once in shipping rates.",
         defaultRate.trim() !== "" && !isMoney(defaultRate) && "The default shipping rate must be an amount like 45.",
@@ -135,6 +141,7 @@ function ContentEditor({ detail, onSaved }: { detail: ProductDetail; onSaved: (n
         try {
             const next: ProductAttributes = { ...a };
             const rows = (list: Pair[]): LabelValue[] => list.map((r) => ({ label: r.a.trim(), value: r.b.trim() }));
+            if (detailsText.trim()) next.detailsText = detailsText.trim(); else delete next.detailsText;
             if (details.length) next.details = rows(details); else delete next.details;
             if (shipment.length) next.shipment = rows(shipment); else delete next.shipment;
 
@@ -191,7 +198,12 @@ function ContentEditor({ detail, onSaved }: { detail: ProductDetail; onSaved: (n
                 </div>
             </Section>
 
-            {pairEditor("Details", details, setDetails, ["Label", "Value"], "Add detail")}
+            <Section title="Product details">
+                <textarea value={detailsText} rows={7} onChange={(e) => { setSaved(false); setDetailsText(e.target.value); }} className={inputCls} aria-label="Product details"
+                    placeholder={"What makes this piece special, how it is made, how to wear and care for it.\n\n- Made to order in Accra\n- Lined, with a hidden zip"} />
+                <p className="m-0 mt-2 text-[11px] leading-4 text-black/45">Write it as a note. A blank line starts a new paragraph. Lines starting with “- ” become bullets, lines starting with “1. ” a numbered list, and a line starting with “## ” a small heading. [words](/page) makes a link. Shoppers see this under the buttons on the product page.</p>
+            </Section>
+            {pairEditor("Specifications (optional)", details, setDetails, ["Label", "Value"], "Add specification")}
             {pairEditor("Shipment", shipment, setShipment, ["Label", "Value"], "Add shipment row")}
 
             {pairEditor("Shipping rates charged at checkout", rates, setRates, ["GH", "Amount"], "Add country", true)}

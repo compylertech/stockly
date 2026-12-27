@@ -259,6 +259,9 @@ export interface ProductAttributes {
     preOrder?: boolean;
     madeToMeasureNote?: string;
     colourways?: Record<string, ProductColourway>;
+    /** Free text about the piece: paragraphs, "- " bullets, "## " headings. */
+    detailsText?: string;
+    /** Label and value rows (fabric, fit, care). */
     details?: LabelValue[];
     shipment?: LabelValue[];
     shipping?: { rates?: Record<string, number>; default?: number; [key: string]: unknown };
