@@ -1,14 +1,14 @@
 // global imports
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 // local imports
-import { emailOrderCustomer, UnauthorizedError } from "../api";
+import { emailOrderCustomer, previewOrderEmail, UnauthorizedError } from "../api";
 import { useAdminData } from "../data";
 import { brandName } from "../brand";
 import { formatMoney } from "../shared";
 import { stageOf } from "../model";
-import { Notice, btn, btnSolid, inputCls } from "../ui";
-import type { AdminOrder } from "../types";
+import { Modal, Notice, btn, btnSolid, inputCls } from "../ui";
+import type { AdminOrder, OrderEmailPreview } from "../types";
 
 type Preset = "PIECE_READY" | "ON_THE_WAY" | "PAYMENT" | "CUSTOM";
 
@@ -64,6 +64,7 @@ export function EmailCustomer({ order }: { order: AdminOrder }) {
     const [summary, setSummary] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [mobile, setMobile] = useState(false);
     const [done, setDone] = useState<string | null>(null);
 
     if (!order.customerEmail) return <p className="m-0 text-black/50">This order has no customer email, so there is nobody to email.</p>;
@@ -94,61 +95,98 @@ export function EmailCustomer({ order }: { order: AdminOrder }) {
     }
 
     const ready = subject.trim() && message.trim();
-    const paragraphs = message.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+    const preview = useLivePreview(token, order.orderNumber, preset !== null, subject, message, summary);
 
     return (
         <div className="space-y-3">
-            {preset === null ? (
-                <>
-                    <div className="flex flex-wrap gap-2">
-                        {stage === "AWAITING_FULFILMENT" && <button className={btn} onClick={() => start("PIECE_READY")}>{LABEL.PIECE_READY}</button>}
-                        {(stage === "AWAITING_FULFILMENT" || stage === "SHIPPED" || stage === "COMPLETED") && <button className={btn} onClick={() => start("ON_THE_WAY")}>{LABEL.ON_THE_WAY}</button>}
-                        {stage === "AWAITING_PAYMENT" && <button className={btn} onClick={() => start("PAYMENT")}>{LABEL.PAYMENT}</button>}
-                        <button className={btn} onClick={() => start("CUSTOM")}>Email customer</button>
-                    </div>
-                    {done && <Notice>{done}</Notice>}
-                    <p className="m-0 text-[11px] text-black/40">Actions above change the order straight away. Emails here go to the customer as soon as you press Send.</p>
-                </>
-            ) : (
-                <div className="space-y-4 border border-[var(--a-border)] p-4">
-                    <div>
-                        <p className="m-0 font-medium">Email {order.customerName || "the customer"}</p>
-                        <p className="m-0 text-black/55">To {order.customerEmail}</p>
-                    </div>
-                    <label className="block">
-                        <span className="mb-1 block text-[11px] text-black/50">Start from (this replaces what is below)</span>
-                        <select className={inputCls} value={preset} onChange={(e) => start(e.target.value as Preset)}>
-                            {(Object.keys(LABEL) as Preset[]).map((p) => <option key={p} value={p}>{LABEL[p]}</option>)}
-                        </select>
-                    </label>
-                    <label className="block">
-                        <span className="mb-1 block text-[11px] text-black/50">Subject</span>
-                        <input className={inputCls} value={subject} maxLength={150} onChange={(e) => setSubject(e.target.value)} />
-                    </label>
-                    <label className="block">
-                        <span className="mb-1 block text-[11px] text-black/50">Message</span>
-                        <textarea className={inputCls} rows={10} value={message} maxLength={5000} onChange={(e) => setMessage(e.target.value)} />
-                    </label>
-                    <label className="flex items-center gap-2"><input type="checkbox" checked={summary} onChange={(e) => setSummary(e.target.checked)} /> Add the order’s items and total under the message</label>
-                    <div>
-                        <p className="m-0 mb-1 text-[11px] uppercase tracking-[0.08em] text-black/50">How it will read</p>
-                        <div className="border border-[var(--a-border-soft)] bg-[var(--a-subtle)] p-4">
-                            <p className="m-0 mb-3 font-medium">{subject || "(no subject)"}</p>
-                            {paragraphs.length ? paragraphs.map((p, i) => <p key={i} className="m-0 mb-3 whitespace-pre-line text-black/75">{p}</p>) : <p className="m-0 text-black/40">Your message will appear here.</p>}
-                            {summary && (
-                                <div className="mt-2 border-t border-[var(--a-border-soft)] pt-2 text-black/60">
-                                    {order.items.map((i, n) => <p key={`${i.sku}-${n}`} className="m-0 flex justify-between gap-4"><span>{i.name ?? i.sku}{i.quantity > 1 ? ` × ${i.quantity}` : ""}</span><span>{formatMoney(i.totalPrice, order.currency)}</span></p>)}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                    {error && <Notice tone="error">{error}</Notice>}
-                    <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-2">
+                {stage === "AWAITING_FULFILMENT" && <button className={btn} onClick={() => start("PIECE_READY")}>{LABEL.PIECE_READY}</button>}
+                {(stage === "AWAITING_FULFILMENT" || stage === "SHIPPED" || stage === "COMPLETED") && <button className={btn} onClick={() => start("ON_THE_WAY")}>{LABEL.ON_THE_WAY}</button>}
+                {stage === "AWAITING_PAYMENT" && <button className={btn} onClick={() => start("PAYMENT")}>{LABEL.PAYMENT}</button>}
+                <button className={btn} onClick={() => start("CUSTOM")}>Email customer</button>
+            </div>
+            {done && <Notice>{done}</Notice>}
+            <p className="m-0 text-[11px] text-black/40">Actions above change the order straight away. Emails here go to the customer as soon as you press Send.</p>
+
+            <Modal
+                open={preset !== null}
+                onClose={() => { if (!busy) setPreset(null); }}
+                title={`Email ${order.customerName || "the customer"}`}
+                footer={
+                    <>
                         <button className={btnSolid} disabled={!ready || busy} onClick={() => void send()}>{busy ? "Sending…" : `Send to ${order.customerEmail}`}</button>
                         <button className={btn} disabled={busy} onClick={() => setPreset(null)}>Cancel</button>
+                        {error && <span className="basis-full"><Notice tone="error">{error}</Notice></span>}
+                    </>
+                }
+            >
+                <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,640px)]">
+                    <div className="space-y-4">
+                        <p className="m-0 text-black/55">To {order.customerEmail}</p>
+                        <label className="block">
+                            <span className="mb-1 block text-[11px] text-black/50">Start from (this replaces what is below)</span>
+                            <select className={inputCls} value={preset ?? "CUSTOM"} onChange={(e) => start(e.target.value as Preset)}>
+                                {(Object.keys(LABEL) as Preset[]).map((p) => <option key={p} value={p}>{LABEL[p]}</option>)}
+                            </select>
+                        </label>
+                        <label className="block">
+                            <span className="mb-1 block text-[11px] text-black/50">Subject</span>
+                            <input className={inputCls} value={subject} maxLength={150} onChange={(e) => setSubject(e.target.value)} />
+                        </label>
+                        <label className="block">
+                            <span className="mb-1 block text-[11px] text-black/50">Message</span>
+                            <textarea className={inputCls} rows={12} value={message} maxLength={5000} onChange={(e) => setMessage(e.target.value)} />
+                        </label>
+                        <label className="flex items-center gap-2"><input type="checkbox" checked={summary} onChange={(e) => setSummary(e.target.checked)} /> Add the order’s items and total under the message</label>
+                    </div>
+                    <div className="flex min-w-0 flex-col">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                            <p className="m-0 text-[11px] uppercase tracking-[0.08em] text-black/50">How it will look</p>
+                            <span className="flex items-center gap-2">
+                                {preview.loading && <span className="text-[11px] text-black/45">Updating…</span>}
+                                <span role="group" aria-label="Preview size" className="inline-flex gap-1">
+                                    <button className={mobile ? btn : btnSolid} onClick={() => setMobile(false)} aria-pressed={!mobile}>Desktop</button>
+                                    <button className={mobile ? btnSolid : btn} onClick={() => setMobile(true)} aria-pressed={mobile}>Mobile</button>
+                                </span>
+                            </span>
+                        </div>
+                        <p className="m-0 mb-1 text-[12.5px] text-black/60">To: {preview.data?.to ?? order.customerEmail}</p>
+                        <p className="m-0 mb-2 text-[12.5px] text-black/60">Subject: <strong>{preview.data?.subject ?? (subject || "(no subject)")}</strong></p>
+                        {preview.error && <Notice tone="error">Couldn’t build the preview: {preview.error}</Notice>}
+                        <div className="overflow-x-auto bg-[var(--a-subtle)] p-3">
+                            {preview.data?.html
+                                ? <iframe title="Email preview" sandbox="" srcDoc={preview.data.html} style={{ width: mobile ? 375 : 600, maxWidth: "100%", height: 620, border: 0, background: "#fff", display: "block", margin: "0 auto" }} />
+                                : <p className="m-0 py-16 text-center text-black/45">{preview.error ? "" : "Write a subject and message to see the preview."}</p>}
+                        </div>
+                        {preview.data && preview.data.warnings.length > 0 && (
+                            <div className="mt-3"><Notice tone="warn">{preview.data.warnings.map((w) => <span key={w} className="block">• {w}</span>)}</Notice></div>
+                        )}
                     </div>
                 </div>
-            )}
+            </Modal>
         </div>
     );
+}
+
+/** The server's own drawing of the email, refreshed shortly after the writer stops typing, so the preview is exactly what is sent. */
+function useLivePreview(token: string, orderNumber: string, active: boolean, subject: string, message: string, includeSummary: boolean) {
+    const [data, setData] = useState<OrderEmailPreview | null>(null);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!active) { setData(null); setError(null); return; }
+        if (!subject.trim() || !message.trim()) { setLoading(false); setError(null); return; }
+        const ctl = new AbortController();
+        setLoading(true);
+        const timer = window.setTimeout(() => {
+            previewOrderEmail(token, orderNumber, { subject: subject.trim(), message: message.trim(), includeSummary }, ctl.signal)
+                .then((p) => { setData(p); setError(null); })
+                .catch((e) => { if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : "The preview could not be drawn."); })
+                .finally(() => { if (!ctl.signal.aborted) setLoading(false); });
+        }, 450);
+        return () => { window.clearTimeout(timer); ctl.abort(); };
+    }, [active, token, orderNumber, subject, message, includeSummary]);
+
+    return { data, loading, error };
 }

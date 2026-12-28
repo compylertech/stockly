@@ -1,4 +1,5 @@
 // global imports
+import { useEffect } from "react";
 import type { ReactNode } from "react";
 
 // local imports
@@ -150,6 +151,29 @@ export function Drawer({ open, onClose, title, children, wide }: { open: boolean
                 </div>
                 {children}
             </aside>
+        </div>
+    );
+}
+
+/** A centred popup over the page, for work that needs room (a form beside its preview). Escape or a click outside closes it. */
+export function Modal({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [open, onClose]);
+    if (!open) return null;
+    return (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-3 sm:p-6" onClick={onClose}>
+            <div role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()} className="flex max-h-full w-full max-w-6xl flex-col bg-[var(--a-surface-alt)] shadow-2xl">
+                <div className="flex items-center justify-between border-b border-[var(--a-border-soft)] px-6 py-4">
+                    <h2 className="m-0 text-[17px] font-semibold">{title}</h2>
+                    <button onClick={onClose} aria-label="Close" className="a-x">×</button>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto p-6">{children}</div>
+                {footer && <div className="flex flex-wrap items-center gap-3 border-t border-[var(--a-border-soft)] px-6 py-4">{footer}</div>}
+            </div>
         </div>
     );
 }
