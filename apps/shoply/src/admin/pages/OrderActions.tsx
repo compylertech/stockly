@@ -90,7 +90,7 @@ export function useOrderActions(order: AdminOrder): { buttons: ReactNode; top: R
                     onClick={() => void run(() => shipOrder(token, order.orderNumber, { trackingNumber: tracking.trim(), ...(trackingUrl.trim() ? { trackingUrl: trackingUrl.trim() } : {}) }), shipped ? "Tracking updated." : "Marked as shipped.", "bottom")}>
                     {busy ? "Saving..." : shipped ? "Update tracking" : "Mark shipped"}
                 </button>
-                {!shipped && <p className="m-0 text-[11px] text-black/40">The customer isn’t emailed automatically. Use “Order on the way” below.</p>}
+                {!shipped && <p className="m-0 text-[11px] text-black/40">The customer is emailed automatically when it is marked shipped, if the “Order shipped” email is on (see Emails).</p>}
             </div>
         </div>
     ) : null;
@@ -144,7 +144,7 @@ export function useOrderActions(order: AdminOrder): { buttons: ReactNode; top: R
             {mode === "deliver" && (
                 <div className="space-y-3 border border-[var(--a-border)] p-4">
                     <p className="m-0 font-medium">Mark {order.orderNumber} as delivered?</p>
-                    <p className="m-0 text-[12px] text-black/55">This completes the order, and it moves to Completed. The customer isn’t emailed.</p>
+                    <p className="m-0 text-[12px] text-black/55">This completes the order, and it moves to Completed. The customer is emailed if the “Order delivered” email is on (see Emails).</p>
                     <div className="flex gap-3">
                         <button className={btnOk} disabled={busy} onClick={() => void run(() => deliverOrder(token, order.orderNumber), "Marked as delivered.")}>
                             {busy ? "Saving..." : "Mark delivered"}

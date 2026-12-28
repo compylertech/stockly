@@ -15,6 +15,7 @@ import { DataNotices } from "./notices";
 import { NewOrder } from "./NewOrder";
 import { useOrderActions } from "./OrderActions";
 import { AlertToShop } from "./OrderAlerts";
+import { EmailCustomer } from "./OrderEmail";
 
 const TABS: ("ALL" | OrderStage)[] = ["ALL", ...STAGES];
 const orderNo = (o: AdminOrder) => Number(o.orderNumber.replace(/\D/g, "")) || 0;
@@ -26,25 +27,12 @@ const shipLines = (o: AdminOrder) => [
     [o.shipToCity, o.shipToRegion, o.shipToPostalCode, o.shipToCountry].filter(Boolean).join(", "),
 ].filter(Boolean) as string[];
 
-/** Where each ready-made email lands in the composer, pre-filled from the order. */
-function composeLink(o: AdminOrder, group?: string) {
-    const q = new URLSearchParams();
-    if (o.customerEmail) q.set("to", o.customerEmail);
-    const first = (o.customerName ?? "").trim().split(/\s+/)[0];
-    if (first) q.set("name", first);
-    const colourway = o.items.find((i) => i.colourway)?.colourway;
-    if (colourway) q.set("colourway", colourway);
-    if (group) q.set("group", group);
-    return `${ADMIN}/emails?${q.toString()}`;
-}
-
 /** The server's payment status, worded for an admin. Only meaningful to call out while the order is unpaid. */
 const PAYMENT_LABEL: Record<string, string> = { PENDING: "Payment pending", FAILED: "Payment failed" };
 const unpaidNote = (o: AdminOrder) => (!o.paid && o.paymentStatus ? PAYMENT_LABEL[o.paymentStatus] ?? null : null);
 
 function OrderDetail({ order }: { order: AdminOrder }) {
     const actions = useOrderActions(order);
-    const stage = stageOf(order);
     const ship = shipLines(order);
     const money = (n: number) => formatMoney(n, order.currency);
     return (
@@ -108,16 +96,7 @@ function OrderDetail({ order }: { order: AdminOrder }) {
 
             <div className="border-t border-[var(--a-border-soft)] pt-5"><AlertToShop orderNumber={order.orderNumber} /></div>
 
-            <div className="space-y-3 border-t border-[var(--a-border-soft)] pt-5">
-                {order.customerEmail ? (
-                    <div className="flex flex-wrap gap-2">
-                        {stage === "AWAITING_FULFILMENT" && <Link to={composeLink(order, "PIECE_READY")} className={btn}>Piece is ready</Link>}
-                        {(stage === "AWAITING_FULFILMENT" || stage === "SHIPPED" || stage === "COMPLETED") && <Link to={composeLink(order, "ON_THE_WAY")} className={btn}>Order on the way</Link>}
-                        <Link to={composeLink(order)} className={btn}>Email customer</Link>
-                    </div>
-                ) : <p className="m-0 text-black/50">This order has no customer email.</p>}
-                <p className="m-0 text-[11px] text-black/40">Actions above change the order straight away. Emails to the customer are only sent from here.</p>
-            </div>
+            <div className="border-t border-[var(--a-border-soft)] pt-5"><EmailCustomer order={order} /></div>
         </div>
     );
 }

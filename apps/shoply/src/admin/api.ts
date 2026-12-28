@@ -42,6 +42,7 @@ import type {
     SetExchangeRateRequest,
     OrderAlertSettings,
     OrderAlertSent,
+    OrderEmailSent,
     CollectionLaunch,
     SaveLaunchRequest,
     MarkPaidRequest,
@@ -627,4 +628,11 @@ export function saveOrderAlerts(token: string, payload: { enabled: boolean; emai
 /** The same email as the automatic one, for any order now, whatever its payment status. */
 export function sendOrderAlert(token: string, orderNumber: string): Promise<OrderAlertSent> {
     return request<OrderAlertSent>(`${ORDER_BASE}/${encodeURIComponent(orderNumber)}/alert`, { method: "POST" }, token);
+}
+
+// ---------- emailing the customer of an order ----------
+
+/** The shop's own message to an order's customer, sent now as an order email. {{firstName}}, {{orderNumber}} and the like are filled in. */
+export function emailOrderCustomer(token: string, orderNumber: string, payload: { subject: string; message: string; includeSummary: boolean }): Promise<OrderEmailSent> {
+    return request<OrderEmailSent>(`${ORDER_BASE}/${encodeURIComponent(orderNumber)}/email`, { method: "POST", body: JSON.stringify(payload) }, token);
 }
