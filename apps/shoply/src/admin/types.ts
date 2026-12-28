@@ -765,3 +765,16 @@ export interface SaveLaunchRequest {
     emailButton: string;
     featuredProductId: string | null;
 }
+
+// ---------- new order alerts ----------
+
+export interface OrderAlertSettings {
+    enabled: boolean;
+    /** The address the shop chose, or null. */
+    email: string | null;
+    /** Where alerts go now: the chosen address, else the shop's contact email. Null when there is neither. */
+    sendsTo: string | null;
+    contactEmail: string | null;
+}
+
+export interface OrderAlertSent { orderNumber: string; sentTo: string; paymentStatus: string }

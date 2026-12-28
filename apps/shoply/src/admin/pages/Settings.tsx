@@ -6,6 +6,7 @@ import { THEMES, useAdminTheme } from "../theme";
 import type { AdminTheme } from "../theme";
 import { Card, PageHead, btn, fmtDateTime } from "../ui";
 import type { AdminSession } from "../types";
+import { OrderAlertsCard } from "./OrderAlerts";
 import { PaystackKeys } from "./PaystackKeys";
 import { ShopIdentityCard } from "./ShopIdentityCard";
 
@@ -53,6 +54,8 @@ export function Settings({ session, onSignOut }: { session: AdminSession; onSign
                         ))}
                     </div>
                 </Card>
+
+                <OrderAlertsCard />
 
                 <Card title="Data">
                     <p className="m-0 text-black/70">

@@ -14,6 +14,7 @@ import type { AdminOrder } from "../types";
 import { DataNotices } from "./notices";
 import { NewOrder } from "./NewOrder";
 import { useOrderActions } from "./OrderActions";
+import { AlertToShop } from "./OrderAlerts";
 
 const TABS: ("ALL" | OrderStage)[] = ["ALL", ...STAGES];
 const orderNo = (o: AdminOrder) => Number(o.orderNumber.replace(/\D/g, "")) || 0;
@@ -104,6 +105,8 @@ function OrderDetail({ order }: { order: AdminOrder }) {
             )}
 
             {actions.bottom && <div className="border-t border-[var(--a-border-soft)] pt-5">{actions.bottom}</div>}
+
+            <div className="border-t border-[var(--a-border-soft)] pt-5"><AlertToShop orderNumber={order.orderNumber} /></div>
 
             <div className="space-y-3 border-t border-[var(--a-border-soft)] pt-5">
                 {order.customerEmail ? (

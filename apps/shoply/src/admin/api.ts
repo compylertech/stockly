@@ -40,6 +40,8 @@ import type {
     AdminStockView,
     UpdateVariantRequest,
     SetExchangeRateRequest,
+    OrderAlertSettings,
+    OrderAlertSent,
     CollectionLaunch,
     SaveLaunchRequest,
     MarkPaidRequest,
@@ -609,4 +611,20 @@ export function sendLaunchEmail(token: string, id: string): Promise<CollectionLa
 
 export function testLaunchEmail(token: string, id: string, to: string): Promise<unknown> {
     return request<unknown>(`${LAUNCH_BASE}/${encodeURIComponent(id)}/test-email`, { method: "POST", body: JSON.stringify({ to }) }, token);
+}
+
+// ---------- new order alerts ----------
+
+/** Whether the shop is emailed when an order is paid, and where. */
+export function fetchOrderAlerts(token: string): Promise<OrderAlertSettings> {
+    return request<OrderAlertSettings>(`${DISCOUNT_BASE}/order-alerts`, { method: "GET" }, token);
+}
+
+export function saveOrderAlerts(token: string, payload: { enabled: boolean; email: string }): Promise<OrderAlertSettings> {
+    return request<OrderAlertSettings>(`${DISCOUNT_BASE}/order-alerts`, { method: "PUT", body: JSON.stringify(payload) }, token);
+}
+
+/** The same email as the automatic one, for any order now, whatever its payment status. */
+export function sendOrderAlert(token: string, orderNumber: string): Promise<OrderAlertSent> {
+    return request<OrderAlertSent>(`${ORDER_BASE}/${encodeURIComponent(orderNumber)}/alert`, { method: "POST" }, token);
 }
