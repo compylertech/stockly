@@ -380,14 +380,9 @@ export function serverState(data: ServerWorkspace): ServerState {
   }));
 
   const linen = data.linen ?? { states: [], types: [], items: [], events: [] };
-  // A linen type that was entered the old way and has since been replaced by tracked stock items is renamed "… (old)" and kept
-  // only as a record: it is left off these screens, so its pieces aren't counted a second time.
-  const retired = new Set(linen.types.filter((t) => /\s\(old\)$/i.test(t.name) && !linen.items.some((i) => i.typeId === t.id && i.tracked)).map((t) => t.id));
-  const shownItems = new Set(linen.items.filter((i) => !retired.has(i.typeId)).map((i) => i.id));
   const typeName = new Map(linen.types.map((t) => [t.id, t.name]));
-  const ritems = linen.items.filter((i) => shownItems.has(i.id)).map((i) => ({ id: i.id, type: i.typeId, name: typeName.get(i.typeId) ?? "", size: i.size, tracked: i.tracked || undefined }));
+  const ritems = linen.items.map((i) => ({ id: i.id, type: i.typeId, name: typeName.get(i.typeId) ?? "", size: i.size, tracked: i.tracked || undefined }));
   const revents: REvent[] = linen.events
-    .filter((e) => shownItems.has(e.itemId))
     .map((e) => ({
       // A write-off waiting is decided through its approval, so that is the id the screens hold.
       id: e.approvalId ?? e.id,
@@ -424,7 +419,7 @@ export function serverState(data: ServerWorkspace): ServerState {
     blind: c.blind,
     status: c.status === "DRAFT" ? "Draft" : "Submitted",
     // A line not yet counted in a draft is "not a number", as in the demo.
-    lines: c.lines.filter((l) => shownItems.has(l.itemId)).map((l) => ({ item: l.itemId, batch: "", exp: l.expected, cnt: l.counted === null ? NaN : l.counted })),
+    lines: c.lines.map((l) => ({ item: l.itemId, batch: "", exp: l.expected, cnt: l.counted === null ? NaN : l.counted })),
   }));
 
   const departmentName = (id: string | null) => data.departments.find((d) => d.id === id)?.name ?? "";
@@ -504,7 +499,7 @@ export function serverState(data: ServerWorkspace): ServerState {
     })),
     items,
     mv: history,
-    rtypes: linen.types.filter((t) => !retired.has(t.id)).map((t) => ({ id: t.id, name: t.name })),
+    rtypes: linen.types.map((t) => ({ id: t.id, name: t.name })),
     ritems,
     assets,
     recipes,
