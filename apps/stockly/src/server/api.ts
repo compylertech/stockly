@@ -89,6 +89,9 @@ export interface ItemFields {
   reorder: number;
   cost: number;
   home: string;
+  /** Follow the state of this item (clean, in rooms…), and the size it is. */
+  track: boolean;
+  size: string;
 }
 
 export interface ServerCount {
@@ -206,9 +209,10 @@ export interface ServerEquipment {
 }
 
 export interface ServerLinen {
-  states: { key: string; home: boolean; writeOff: boolean }[];
+  states: { key: string; home: boolean; writeOff: boolean; locationId?: string | null }[];
   types: { id: string; name: string }[];
-  items: { id: string; typeId: string; size: string }[];
+  /** `tracked` marks a stock item whose state is followed; its id is the stock item's id. */
+  items: { id: string; typeId: string; size: string; tracked?: boolean; sku?: string }[];
   counts?: {
     id: string;
     number: number;
@@ -283,7 +287,7 @@ export interface ServerWorkspace {
     sku: string;
     name: string;
     department: string | null;
-    metadata: { unit?: string; factor?: number; reorder?: number; cost?: number; home?: string };
+    metadata: { unit?: string; factor?: number; reorder?: number; cost?: number; home?: string; track?: boolean; size?: string };
   }[];
   movements: {
     id: string;

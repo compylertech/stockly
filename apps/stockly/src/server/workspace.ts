@@ -129,6 +129,8 @@ export function serverState(data: ServerWorkspace): ServerState {
       exp: false,
       home: i.metadata.home ?? data.locations[0]?.id ?? "",
       cost: i.metadata.cost ?? 0,
+      track: !!i.metadata.track,
+      size: i.metadata.size ?? "",
     };
   });
   const amount = (itemId: string, quantity: number) => Math.round((quantity / (factors[itemId] || 1)) * 1000) / 1000;
@@ -148,6 +150,10 @@ export function serverState(data: ServerWorkspace): ServerState {
     approver: "",
     ...fields,
   });
+
+  // A tracked item's movements carry the linen event they came from (or, for a receipt, share its id): that is the state change.
+  const stateOf = new Map<string, string>();
+  for (const e of data.linen?.events ?? []) stateOf.set(e.id, e.from ? `${e.from} → ${e.to}` : `→ ${e.to}`);
 
   // A transfer, and its reversal, are two halves on the server and one line here.
   const lines = new Map<string, Move>();
@@ -199,6 +205,7 @@ export function serverState(data: ServerWorkspace): ServerState {
         ref,
         reverses,
         space,
+        state: stateOf.get(m.referenceId ?? "") ?? stateOf.get(m.id),
         ...side,
       }),
     );
@@ -374,7 +381,7 @@ export function serverState(data: ServerWorkspace): ServerState {
 
   const linen = data.linen ?? { states: [], types: [], items: [], events: [] };
   const typeName = new Map(linen.types.map((t) => [t.id, t.name]));
-  const ritems = linen.items.map((i) => ({ id: i.id, type: i.typeId, name: typeName.get(i.typeId) ?? "", size: i.size }));
+  const ritems = linen.items.map((i) => ({ id: i.id, type: i.typeId, name: typeName.get(i.typeId) ?? "", size: i.size, tracked: i.tracked || undefined }));
   const revents: REvent[] = linen.events
     .map((e) => ({
       // A write-off waiting is decided through its approval, so that is the id the screens hold.
@@ -399,6 +406,7 @@ export function serverState(data: ServerWorkspace): ServerState {
     color: palette.get(x.key) ?? "#98A2B3",
     home: x.home || undefined,
     writeOff: x.writeOff || undefined,
+    store: x.locationId ?? undefined,
   }));
 
   const linenCounts: Count[] = (linen.counts ?? []).map((c) => ({

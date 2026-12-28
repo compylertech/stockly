@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Button, Checkbox, Dialog, Field, FormError, Input, Select } from "../../components/ui";
-import { type Item } from "../../lib/domain";
+import { statesLinked, type Item } from "../../lib/domain";
 import { useWs } from "../../lib/store";
 import { server, type PosItem } from "../../server/api";
 
 /** Add or edit a catalogue item. SKU and expiry tracking are fixed once created; the unit can change (see updateItem for which). */
 export function ItemDialog({ item, pos, onClose }: { item?: Item; /** The till's list of stock items; null when this person can't see it. */ pos?: PosItem[] | null; onClose: () => void }) {
-  const { s, a, toast } = useWs();
+  const { s, a, toast, L } = useWs();
   const [form, setForm] = useState({
     name: item?.name ?? "",
     sku: item?.sku ?? "",
@@ -17,7 +17,12 @@ export function ItemDialog({ item, pos, onClose }: { item?: Item; /** The till's
     cost: item ? String(item.cost) : "",
     reorder: item ? String(item.reorder) : "",
     exp: item?.exp ?? false,
+    track: item?.track ?? false,
+    size: item?.size ?? "",
   });
+  // Following an item's state (clean, in rooms, in the wash…) needs the server's linen states, each tied to a store.
+  const mayTrack = !!s.cfg.remote && s.cfg.modules.reusables;
+  const linked = statesLinked(s);
   // Whether the till sells it, and at what price. Offered only to people who manage the till.
   const current = item ? pos?.find((p) => p.itemId === item.id) : undefined;
   const [sell, setSell] = useState(!!current?.selling);
@@ -42,7 +47,7 @@ export function ItemDialog({ item, pos, onClose }: { item?: Item; /** The till's
           if (pos && sell && !(amount > 0)) return setBusy(false), setError("Give it a price to sell it at the POS.");
           const numbers = { reorder: Math.max(0, +form.reorder || 0), cost: Math.max(0, +form.cost || 0) };
           // The demo answers at once; the server's answer is waited for.
-          const result = await (item ? a.updateItem(item.id, { name, dept, home, ...(unit !== item.unit && { unit }), ...numbers }) : a.addItem({ ...form, ...numbers }));
+          const result = await (item ? a.updateItem(item.id, { name, dept, home, track: form.track, size: form.track ? form.size.trim() : "", ...(unit !== item.unit && { unit }), ...numbers }) : a.addItem({ ...form, size: form.track ? form.size.trim() : "", ...numbers }));
           setBusy(false);
           if (!result.ok) return setError(result.msg);
           // The item is saved; now whether the till sells it. A new item is found again by its SKU.
@@ -113,6 +118,39 @@ export function ItemDialog({ item, pos, onClose }: { item?: Item; /** The till's
             <Checkbox checked={form.exp} disabled={!!item} onChange={(e) => set({ exp: e.target.checked })} />
             Track expiry dates
           </label>
+        )}
+        {mayTrack && (
+          <div className="rounded-lg border border-border p-4">
+            <label className="flex cursor-pointer items-center justify-between gap-4">
+              <span>
+                <span className="block text-base font-medium">Track as {L.reusable.toLowerCase()}</span>
+                <span className="block text-sm text-muted-foreground">
+                  {linked || form.track
+                    ? `Follow the state of each piece (${s.cfg.reusableStates
+                        .slice(0, 3)
+                        .map((x) => x.key.toLowerCase())
+                        .join(", ")}…) on the ${L.reusableNav} page. New pieces are received here, then moved between states there.`
+                    : `Link each state to a store first, on the ${L.reusableNav} page.`}
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label={`Track as ${L.reusable.toLowerCase()}`}
+                checked={form.track}
+                disabled={!linked && !form.track}
+                onChange={(e) => set({ track: e.target.checked })}
+                className="relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-gray-300 transition-colors before:absolute before:left-0.5 before:top-0.5 before:h-6 before:w-6 before:rounded-full before:bg-white before:shadow before:transition-transform before:content-[''] checked:bg-primary checked:before:translate-x-5 disabled:cursor-not-allowed disabled:opacity-50"
+              />
+            </label>
+            {form.track && (
+              <div className="mt-3 max-w-xs">
+                <Field label="Size (optional)" htmlFor="item-size" hint="Each size is its own stock item, e.g. King or Queen. Items with the same name are grouped.">
+                  <Input id="item-size" maxLength={60} value={form.size} onChange={(e) => set({ size: e.target.value })} placeholder="e.g. King" />
+                </Field>
+              </div>
+            )}
+          </div>
         )}
         {pos && (
           <div className="rounded-lg border border-border p-4">

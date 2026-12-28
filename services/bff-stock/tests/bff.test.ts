@@ -482,13 +482,28 @@ describe("a session", () => {
     const item = { name: "Rice", departmentId: uuid, unit: "kg", factor: 1000, reorder: 5, cost: 14, home: uuid };
     await post("/api/bff/items", { ...item, sku: "R-1", productId: "x" }, { cookie: jar });
     await post("/api/bff/item-update", { ...item, id: uuid, sku: "CHANGED" }, { cookie: jar });
-    const metadata = { unit: "kg", factor: 1000, reorder: 5, cost: 14, home: uuid };
+    // `track` is always sent, so saving an item's details can never switch tracking off by leaving it out.
+    const metadata = { unit: "kg", factor: 1000, reorder: 5, cost: 14, home: uuid, track: false };
     expect(recorded).toEqual([
       { method: "POST", sku: "R-1", active: true, name: "Rice", departmentId: uuid, metadata },
       { method: "PUT", name: "Rice", departmentId: uuid, metadata },
     ]);
     expect((await post("/api/bff/items", { ...item, sku: "R-2", factor: 7 }, { cookie: jar })).status).toBe(400);
     expect((await post("/api/bff/item-update", { ...item, id: "../users" }, { cookie: jar })).status).toBe(400);
+  });
+
+  it("saves whether an item is tracked by state, with its size only when it is", async () => {
+    const jar = cookieOf(await signIn());
+    const item = { name: "Bedsheet", departmentId: uuid, unit: "piece", factor: 1, reorder: 10, cost: 40, home: uuid };
+    await post("/api/bff/items", { ...item, sku: "BED-K", track: true, size: " King " }, { cookie: jar });
+    await post("/api/bff/items", { ...item, sku: "BED-X", track: false, size: "King" }, { cookie: jar });
+    const base = { unit: "piece", factor: 1, reorder: 10, cost: 40, home: uuid };
+    expect(recorded.at(-2)).toMatchObject({ sku: "BED-K", metadata: { ...base, track: true, size: "King" } });
+    // A size means nothing for an item that isn't tracked, so it is not kept.
+    expect(recorded.at(-1)).toMatchObject({ sku: "BED-X", metadata: { ...base, track: false } });
+    expect((recorded.at(-1) as any).metadata.size).toBeUndefined();
+    expect((await post("/api/bff/items", { ...item, sku: "B", track: "yes" }, { cookie: jar })).status).toBe(400);
+    expect((await post("/api/bff/items", { ...item, sku: "B", track: true, size: "x".repeat(61) }, { cookie: jar })).status).toBe(400);
   });
 
   it("sets a password from a link in that organisation, without a session", async () => {
@@ -1483,6 +1498,11 @@ describe("a session", () => {
     expect((await send("linen/move", { ...move, approved: true })).status).toBe(200);
     expect(recorded.at(-1)).toEqual({ method: "POST", url: "/api/v1/workflows/linen/moves", ...move, reference: "", reason: "" });
     expect((await send("linen/move", { ...move, quantity: 0 })).status).toBe(400);
+    const states = [{ key: "Clean store", locationId: uuid }, { key: "Lost (written off)", locationId: null }];
+    expect((await send("linen/states", { states, extra: 1 })).status).toBe(200);
+    expect(recorded.at(-1)).toEqual({ method: "PUT", url: "/api/v1/workflows/linen/states", states });
+    expect((await send("linen/states", { states: [{ key: "Clean store", locationId: "../x" }] })).status).toBe(400);
+    expect((await send("linen/states", { states: [] })).status).toBe(400);
     expect((await send("linen/rename", { typeId: uuid, name: "Sheets" })).status).toBe(200);
     expect(recorded.at(-1)).toMatchObject({ method: "PUT" });
     expect((await send("linen/type", { name: "Towel", sizes: [] })).status).toBe(400);

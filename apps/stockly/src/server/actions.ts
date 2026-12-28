@@ -76,6 +76,8 @@ export function serverActions(hooks: Hooks): Actions {
       reorder: item.reorder,
       cost: item.cost ?? 0,
       home: item.home,
+      track: !!item.track,
+      size: item.size ?? "",
     };
   }
 
@@ -434,6 +436,9 @@ export function serverActions(hooks: Hooks): Actions {
       if (!size.trim()) return refuse("Enter the size or variant.");
       if (opening < 0 || opening % 1) return refuse("Opening count must be a whole number.");
       return linen("size", { typeId, size: size.trim(), opening }, "Size added.");
+    },
+    async linkReusableStates(links: { key: string; store: string }[]) {
+      return linen("states", { states: links.map((l) => ({ key: l.key, locationId: l.store || null })) }, "Saved. Each state now has a place in the stock records.");
     },
     async renameReusableType(typeId: string, name: string) {
       if (!name.trim()) return refuse("Enter a name.");

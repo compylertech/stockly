@@ -4,6 +4,7 @@ import { Button, Empty, Notice, Pager, Pill, Section, Td, Th, usePaged } from ".
 import { useRun } from "../../components/useRun";
 import { NEW_STOCK, fdt, reusableName, reusablePositions, userName, type RType, type Status, type Tone } from "../../lib/domain";
 import { useWs } from "../../lib/store";
+import { StateStores } from "./StateStores";
 import { AppLayout } from "../../layouts/AppLayout";
 import { AddSizeDialog, MoveReusableDialog, NewTypeDialog, ReceiveReusableDialog, RenameTypeDialog } from "./dialogs";
 
@@ -24,14 +25,20 @@ export function Reusables() {
   const close = () => setDialog(null);
 
   return (
-    <AppLayout title={L.reusableNav} eyebrow="Reusable items">
+    <AppLayout title={L.reusableNav} eyebrow={`Where our ${L.reusable.toLowerCase()} is`}>
       <div className="space-y-8">
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
           <p className="max-w-xl text-sm text-muted-foreground">
-            Each type has one or more sizes. Moving pieces changes where they are, never how many you own. Pieces leave only through an approved write-off.
+            {s.cfg.remote
+              ? `Follows the state of ${L.reusable.toLowerCase()} items already in stock: ${s.cfg.reusableStates
+                  .filter((x) => !x.writeOff)
+                  .slice(0, 4)
+                  .map((x) => x.key.toLowerCase())
+                  .join(", ")}. Add the item in ${L.consumables}, and receive new pieces there. Pieces leave only through an approved write-off.`
+              : "Each type has one or more sizes. Moving pieces changes where they are, never how many you own. Pieces leave only through an approved write-off."}
           </p>
           <div className="flex flex-wrap gap-2">
-            {mayReceive && (
+            {mayReceive && !s.cfg.remote && (
               <Button variant="outline" onClick={() => setDialog({ kind: "new" })}>
                 <Plus className="h-4 w-4" /> Create type
               </Button>
@@ -42,6 +49,8 @@ export function Reusables() {
           </div>
         </div>
         {!mayMove && <Notice>As {role.label.toLowerCase()} you can view positions here. Movements are recorded by roles with that permission.</Notice>}
+
+        {s.cfg.remote && <StateStores />}
 
         <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
           {states.map((state) => (
@@ -57,13 +66,18 @@ export function Reusables() {
 
         {!s.rtypes.length && (
           <div className="card-elevated">
-            <Empty title={`No ${L.reusable.toLowerCase()} yet`}>Add a type with each of its sizes and their opening counts.</Empty>
+            <Empty title={`No ${L.reusable.toLowerCase()} is tracked yet`}>
+              {s.cfg.remote
+                ? `Open an item in ${L.consumables} and switch on “Track as ${L.reusable.toLowerCase()}”.`
+                : "Add a type with each of its sizes and their opening counts."}
+            </Empty>
           </div>
         )}
 
         {s.rtypes.map((type) => {
           const sizes = s.ritems.filter((r) => r.type === type.id);
           const owned = sizes.reduce((n, r) => n + positions[r.id].own, 0);
+          const tracked = sizes.some((r) => r.tracked);
           const placed = sizes.reduce((n, r) => n + states.reduce((m, x) => m + positions[r.id][x.key], 0), 0);
           return (
             <section key={type.id} aria-label={type.name} className="card-elevated">
@@ -71,6 +85,7 @@ export function Reusables() {
                 <div className="min-w-44 flex-1">
                   <h3 className="font-display text-xl leading-none">{type.name}</h3>
                   <p className="mt-1.5 text-xs text-muted-foreground">
+                    {tracked ? `${L.reusable} tracked from ${L.consumables} · ` : ""}
                     {sizes.length} size{sizes.length === 1 ? "" : "s"} · {owned} owned ·{" "}
                     {placed === owned ? (
                       <span className="inline-flex items-center gap-1 text-success">
@@ -85,7 +100,7 @@ export function Reusables() {
                     )}
                   </p>
                 </div>
-                {mayReceive && (
+                {mayReceive && !tracked && (
                   <>
                     <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: "rename", type })}>
                       <Pencil className="h-3.5 w-3.5" /> Rename
@@ -118,7 +133,7 @@ export function Reusables() {
                       return (
                         <tr key={r.id} className="hover:bg-[#FCFCFD]">
                           <Td className="min-w-[220px]">
-                            <div className="font-medium">{r.size}</div>
+                            <div className="font-medium">{r.size || "Standard"}</div>
                             <div className="mt-1.5 flex h-1.5 w-28 overflow-hidden rounded-full bg-muted" aria-hidden>
                               {states.map(
                                 (x) => row[x.key] > 0 && <span key={x.key} style={{ width: `${(row[x.key] / (row.own || 1)) * 100}%`, background: x.color }} />,
@@ -150,7 +165,7 @@ export function Reusables() {
                                   </button>
                                 </>
                               )}
-                              {mayReceive && (
+                              {mayReceive && !r.tracked && (
                                 <button
                                   type="button"
                                   aria-label={`Receive ${type.name} ${r.size}`}

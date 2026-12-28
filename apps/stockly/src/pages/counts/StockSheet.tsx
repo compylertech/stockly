@@ -21,13 +21,14 @@ export function StockSheet({ scope, draft, onDone }: { scope: string; draft?: Co
   // Everything on record here, plus undated items that belong here and might be found.
   const all = useMemo(() => {
     const onRecord = [...map]
-      .filter(([key, qty]) => key.split("|")[1] === loc && qty !== 0)
+      // A tracked item's pieces are counted by state on its own screen, where a difference can be settled by state.
+      .filter(([key, qty]) => key.split("|")[1] === loc && qty !== 0 && !itemById(s, key.split("|")[0])?.track)
       .map(([key, qty]) => {
         const [item, , batch] = key.split("|");
         return { key: `${item}|${batch}`, item: itemById(s, item)!, batch, qty };
       });
     const expected = s.items
-      .filter((i) => i.home === loc && !i.exp && !onRecord.some((r) => r.item.id === i.id))
+      .filter((i) => i.home === loc && !i.exp && !i.track && !onRecord.some((r) => r.item.id === i.id))
       .map((i) => ({ key: `${i.id}|`, item: i, batch: "", qty: 0 }));
     return [...onRecord, ...expected].sort((x, y) => x.item.name.localeCompare(y.item.name));
   }, [s, map, loc]);

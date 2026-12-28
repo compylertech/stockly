@@ -577,6 +577,12 @@ export function createActions(get: () => WorkspaceState, commit: (next: Workspac
       return done(`${type.name} · ${sizeName} added${opening ? ` with ${opening} pieces` : ""}.`);
     },
 
+    /** Tying each state to a stock location is a server feature: the demo keeps its linen on its own screen. */
+    linkReusableStates(links: { key: string; store: string }[]): Result {
+      void links;
+      return refuse("This is available in a connected workspace.");
+    },
+
     renameReusableType(typeId: string, name: string): Result {
       if (!can("reusable.receive")) return refuse("Your role can't rename types.");
       const next = name.trim();

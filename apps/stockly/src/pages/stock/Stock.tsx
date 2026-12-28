@@ -21,6 +21,7 @@ import {
   unitCost,
   mayReverse,
   reversalOf,
+  itemLabel,
   type Move,
 } from "../../lib/domain";
 import { moveSign, stockRows } from "../../lib/inventory";
@@ -79,10 +80,11 @@ export function Stock() {
         (!statusFilter || m.status === statusFilter) &&
         matches(
           [
-            item.name,
+            itemLabel(item),
             item.sku,
             m.ref,
             m.reason,
+            m.state ?? "",
             m.batch,
             locationName(s, m.from),
             locationName(s, m.to),
@@ -224,8 +226,9 @@ export function Stock() {
                       return (
                         <tr key={item.id} className="hover:bg-[#FCFCFD]">
                           <Td>
-                            <div className="whitespace-nowrap font-medium">{item.name}</div>
+                            <div className="whitespace-nowrap font-medium">{itemLabel(item)}</div>
                             <div className="font-mono text-xs text-muted-foreground">{item.sku}</div>
+                            {item.track && <div className="mt-1"><Pill tone="info" dot={false}>Tracked as {L.reusable.toLowerCase()}</Pill></div>}
                           </Td>
                           <Td className="text-muted-foreground">{item.dept}</Td>
                           <Td className="whitespace-nowrap">{(places.length ? places : [item.home]).map((id) => locationName(s, id)).join(", ")}</Td>
@@ -300,10 +303,11 @@ export function Stock() {
                               {moveType(s, m.type).label}
                               {original ? ` of #${original.no}` : ""}
                             </Pill>
+                            {m.state && <div className="mt-1 whitespace-nowrap text-xs font-medium text-primary">State: {m.state}</div>}
                             {m.reason && <div className="mt-1 max-w-[220px] text-xs text-muted-foreground">{m.reason}</div>}
                           </Td>
                           <Td>
-                            {item.name}
+                            {itemLabel(item)}
                             {m.batch && <div className="font-mono text-xs text-muted-foreground">{m.batch}</div>}
                           </Td>
                           <Td right>
@@ -367,7 +371,10 @@ export function Stock() {
                       return (
                         <tr key={item.id} className="hover:bg-[#FCFCFD]">
                           <Td className="whitespace-nowrap font-mono text-xs">{item.sku}</Td>
-                          <Td className="whitespace-nowrap font-medium">{item.name}</Td>
+                          <Td className="whitespace-nowrap font-medium">
+                            {itemLabel(item)}
+                            {item.track && <div className="mt-1"><Pill tone="info" dot={false}>Tracked as {L.reusable.toLowerCase()}</Pill></div>}
+                          </Td>
                           <Td className="text-muted-foreground">{item.dept}</Td>
                           <Td>{item.unit}</Td>
                           <Td right>{fq(item.reorder)}</Td>

@@ -59,6 +59,8 @@ export interface ReusableState {
   color: string;
   home?: boolean;
   writeOff?: boolean;
+  /** The stock location where pieces in this state are kept. Every state but a write-off has one, or none does. */
+  store?: string;
 }
 
 export interface TemplateLine {
@@ -159,6 +161,10 @@ export interface Item {
   exp: boolean;
   home: string;
   cost: number;
+  /** Whether the state of each piece is followed (clean, in rooms, in the wash…). Moves then go through the linen screen. */
+  track?: boolean;
+  /** Kept when tracked: the size this stock item is, such as a bed linen size. */
+  size?: string;
 }
 
 export type Status = "posted" | "pending" | "rejected";
@@ -188,6 +194,8 @@ export interface Move {
   space?: string;
   /** Id of the movement this one cancels. */
   reverses?: string;
+  /** For a tracked item: the change of state this posting was, such as "Clean store → In rooms". */
+  state?: string;
 }
 
 export interface RType {
@@ -200,6 +208,8 @@ export interface RItem {
   type: string;
   name: string;
   size: string;
+  /** A stock item whose state is followed, as opposed to an older piece added only on the linen screen. */
+  tracked?: boolean;
 }
 
 export interface REvent {
@@ -445,8 +455,11 @@ export const spaceName = (s: WorkspaceState, id: string): string => s.cfg.spaces
 
 export const reusableName = (s: WorkspaceState, id: string): string => {
   const item = s.ritems.find((r) => r.id === id);
-  return item ? `${item.name} · ${item.size}` : id;
+  return item ? (item.size ? `${item.name} · ${item.size}` : item.name) : id;
 };
+
+/** A stock item's name, with its size when it is one of several sizes of the same thing. */
+export const itemLabel = (item: Pick<Item, "name" | "size">): string => (item.size ? `${item.name} · ${item.size}` : item.name);
 
 export const activeSpaces = (s: WorkspaceState): Space[] => s.cfg.spaces.filter((x) => !x.archived);
 export const activeUsers = (s: WorkspaceState): User[] => s.users.filter((u) => u.active !== false);
@@ -461,6 +474,11 @@ export const slug = (text: string): string =>
     .slice(0, 30) || "x";
 
 export const homeState = (s: WorkspaceState): string => (s.cfg.reusableStates.find((x) => x.home) ?? s.cfg.reusableStates[0]).key;
+/** Whether every state pieces can be in is tied to a stock location, which following an item's state needs. */
+export const statesLinked = (s: WorkspaceState): boolean => {
+  const placed = s.cfg.reusableStates.filter((x) => !x.writeOff);
+  return placed.length > 0 && placed.every((x) => !!x.store);
+};
 export const writeOffState = (s: WorkspaceState): string => s.cfg.reusableStates.find((x) => x.writeOff)?.key ?? "";
 
 // ---------------------------------------------------------------------------
@@ -518,6 +536,8 @@ export const pageOfPath = (path: string): Page => (path.split("/")[2] || "dashbo
 /** Without "act on every department", a person may only move their own department's items. */
 export function canMoveItem(s: WorkspaceState, user: User, item: Item, type: MoveType): boolean {
   if (!hasPerm(s, user, type.perm)) return false;
+  // A tracked item's pieces only come in through Stock records; where they go after that is a change of state.
+  if (item.track && !(type.to && !type.from)) return false;
   return hasPerm(s, user, "stock.all_depts") || item.dept === user.dept;
 }
 
@@ -778,7 +798,7 @@ export const hasOpenAssetIssue = (s: WorkspaceState, code: string): boolean =>
   s.inc.some((i) => i.status !== "Resolved" && (i.detail.includes(code) || i.item.endsWith(`(${code})`)));
 
 /** Whether this person may count the item: their own department's, unless they cover every department. */
-export const mayCountItem = (s: WorkspaceState, user: User, item: Item): boolean => hasPerm(s, user, "stock.all_depts") || item.dept === user.dept;
+export const mayCountItem = (s: WorkspaceState, user: User, item: Item): boolean => !item.track && (hasPerm(s, user, "stock.all_depts") || item.dept === user.dept);
 
 /** The gaps one checklist line reveals, each of which becomes its own finding. */
 export function lineGaps(line: InspectionLine): { kind: string; qty: number }[] {

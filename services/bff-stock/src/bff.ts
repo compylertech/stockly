@@ -1037,11 +1037,13 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
 
   /** A catalogue item's fields, and nothing else, in the shape the core API keeps them. */
   function itemFields(sent: any) {
-    const { name, departmentId = null, unit, factor, reorder, cost, home } = sent;
+    const { name, departmentId = null, unit, factor, reorder, cost, home, track = false, size = "" } = sent;
     const amount = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1_000_000_000;
     if (!text(name, 200) || !text(unit, 20) || ![1, 1000].includes(factor) || !amount(reorder) || !amount(cost) || !UUID.test(home)) throw unreadable();
     if (departmentId !== null && !UUID.test(departmentId)) throw unreadable();
-    return { name: name.trim(), departmentId, metadata: { unit, factor, reorder, cost, home } };
+    // Whether the item is followed state by state, and its size. The details are saved whole, so `track` is always sent: leaving it out would switch it off.
+    if (typeof track !== "boolean" || typeof size !== "string" || size.length > 60) throw unreadable();
+    return { name: name.trim(), departmentId, metadata: { unit, factor, reorder, cost, home, track, ...(track && size.trim() && { size: size.trim() }) } };
   }
 
   async function addItem(req: IncomingMessage, res: ServerResponse) {
@@ -1113,6 +1115,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
   const equipment = changeAt("/api/v1/workflows/equipment");
   const linen = changeAt("/api/v1/workflows/linen");
   const linenRename = changeAt("/api/v1/workflows/linen", "PUT");
+  const linenStates = changeAt("/api/v1/workflows/linen", "PUT");
   const linenDelete = changeAt("/api/v1/workflows/linen", "DELETE");
   const equipmentEdit = changeAt("/api/v1/workflows/equipment", "PUT");
   const optionalText = (value: unknown, max: number) => value === undefined || value === null || (typeof value === "string" && value.length <= max);
@@ -1792,6 +1795,12 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     ),
     "POST /api/bff/linen/rename": linenRename(({ typeId, name }) =>
       UUID.test(typeId) && text(name, 120) ? { path: `/types/${typeId}`, send: { name } } : null,
+    ),
+    /** Where each state is kept: a store for every state, or none. The core API checks the stores and that no item is tracked yet. */
+    "POST /api/bff/linen/states": linenStates(({ states }) =>
+      list(states, 12) && states.every((s) => s && text(s.key, 60) && (s.locationId === null || UUID.test(s.locationId)))
+        ? { path: "/states", send: { states: states.map(({ key, locationId }) => ({ key, locationId })) } }
+        : null,
     ),
     "POST /api/bff/linen/receive": linen(({ requestId, itemId, quantity }) =>
       UUID.test(requestId) && UUID.test(itemId) && whole(quantity) && quantity > 0 ? { path: "/receipts", send: { requestId, itemId, quantity } } : null,
