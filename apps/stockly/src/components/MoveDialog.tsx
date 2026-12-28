@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { balances, batchExpiry, canMoveItem, fd, fq, locationName, moveType, needsApproval, onHand, activeSpaces, suppliesSpaces } from "../lib/domain";
+import { balances, batchExpiry, canMoveItem, itemLabel, fd, fq, locationName, moveType, needsApproval, onHand, activeSpaces, suppliesSpaces } from "../lib/domain";
 import { useWs } from "../lib/store";
 import { Button, Dialog, Field, FormError, Input, Notice, Select } from "./ui";
 
@@ -124,7 +124,7 @@ function MoveForm({ onClose, itemId, type: initialType }: Props) {
             >
               {items.map((i) => (
                 <option key={i.id} value={i.id}>
-                  {i.name} · {i.dept}
+                  {itemLabel(i)} · {i.dept}
                 </option>
               ))}
             </Select>
