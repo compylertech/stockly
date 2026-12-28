@@ -22,7 +22,7 @@ export interface WorkspaceSetup {
   departments: string[];
   stores: string[];
   roles: { key: string; label: string; abilities: string[] }[];
-  linenStates?: { key: string; home?: boolean; writeOff?: boolean }[];
+  linenStates?: { key: string; home?: boolean; writeOff?: boolean; issued?: boolean }[];
 }
 
 export interface Access {
@@ -209,7 +209,7 @@ export interface ServerEquipment {
 }
 
 export interface ServerLinen {
-  states: { key: string; home: boolean; writeOff: boolean; locationId?: string | null }[];
+  states: { key: string; home: boolean; writeOff: boolean; issued?: boolean; locationId?: string | null }[];
   types: { id: string; name: string }[];
   /** `tracked` marks a stock item whose state is followed; its id is the stock item's id. */
   items: { id: string; typeId: string; size: string; tracked?: boolean; sku?: string }[];

@@ -93,7 +93,7 @@ export function buildHospitality(id: string, name: string, short: string): Works
     ],
     reusableStates: [
       { key: "Clean store", color: "#0F6E6E", home: true },
-      { key: "In rooms", color: "#2F6FB0" },
+      { key: "In rooms", color: "#2F6FB0", issued: true },
       { key: "Dirty", color: "#D9A23B" },
       { key: "Washing", color: "#7CC4C0" },
       { key: "Damaged / repair", color: "#D92D20" },

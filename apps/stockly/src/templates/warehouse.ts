@@ -95,7 +95,7 @@ export function buildWarehouse(id: string, name: string, short: string): Workspa
     reusableStates: [
       { key: "In yard", color: "#0F6E6E", home: true },
       { key: "Loaded / in transit", color: "#2F6FB0" },
-      { key: "At customer", color: "#D9A23B" },
+      { key: "At customer", color: "#D9A23B", issued: true },
       { key: "In repair", color: "#D92D20" },
       { key: "Lost (written off)", color: "#98A2B3", writeOff: true },
     ],

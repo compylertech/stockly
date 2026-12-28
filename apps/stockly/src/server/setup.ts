@@ -34,6 +34,6 @@ export function setupFrom(form: SetupForm): WorkspaceSetup {
     departments: cfg.departments,
     stores: cfg.locations.map((l) => l.name),
     roles: cfg.roles.map((r) => ({ key: r.key, label: r.label, abilities: r.perms })),
-    linenStates: cfg.modules.reusables ? cfg.reusableStates.map((x) => ({ key: x.key, home: !!x.home, writeOff: !!x.writeOff })) : [],
+    linenStates: cfg.modules.reusables ? cfg.reusableStates.map((x) => ({ key: x.key, home: !!x.home, writeOff: !!x.writeOff, issued: !!x.issued })) : [],
   };
 }

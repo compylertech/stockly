@@ -406,6 +406,7 @@ export function serverState(data: ServerWorkspace): ServerState {
     color: palette.get(x.key) ?? "#98A2B3",
     home: x.home || undefined,
     writeOff: x.writeOff || undefined,
+    issued: x.issued || undefined,
     store: x.locationId ?? undefined,
   }));
 

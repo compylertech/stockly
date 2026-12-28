@@ -1,6 +1,6 @@
 // Stock items whose state is followed: where they may be recorded, counted and labelled.
 import { beforeEach, describe, expect, it } from "vitest";
-import { canMoveItem, itemLabel, mayCountItem, reusableName, stateNote, statesLinked, type WorkspaceState } from "@/lib/domain";
+import { canMoveItem, itemLabel, issuedState, mayCountItem, reusableName, stateNote, statesLinked, type WorkspaceState } from "@/lib/domain";
 import { DEMO_WORKSPACES, buildWorkspace } from "@/templates";
 
 let state: WorkspaceState;
@@ -16,10 +16,20 @@ describe("tracked items", () => {
     const kinds = (item: typeof plain) => state.cfg.moveTypes.filter((t) => canMoveItem(state, admin(), item, t)).map((t) => t.key);
     // Tracking takes no kind of movement away from the person recording it.
     expect(kinds({ ...plain, track: true })).toEqual(kinds(plain));
-    expect(stateNote(state, "receive")).toContain("Clean store");
-    expect(stateNote(state, "issue")).toContain("In rooms");
-    expect(stateNote(state, "waste")).toContain("Lost (written off)");
-    expect(stateNote(state, "ret")).toContain("returned to the supplier");
+    const type = (key: string) => state.cfg.moveTypes.find((t) => t.key === key)!;
+    expect(stateNote(state, type("receive"))).toContain("Clean store");
+    expect(stateNote(state, type("issue"))).toContain("In rooms");
+    expect(stateNote(state, type("waste"))).toContain("Lost (written off)");
+    expect(stateNote(state, type("ret"))).toContain("returned to the supplier");
+  });
+
+  it("names the issued state by the template, whatever its movements are called", () => {
+    const yard = buildWorkspace(DEMO_WORKSPACES.find((w) => w.template === "warehouse")!);
+    const type = (key: string) => yard.cfg.moveTypes.find((t) => t.key === key)!;
+    expect(issuedState(yard)).toBe("At customer");
+    expect(stateNote(yard, type("dispatch"))).toContain("At customer");
+    expect(stateNote(yard, type("damage"))).toContain("wastage");
+    expect(stateNote(yard, type("receive"))).toContain("In yard");
   });
 
   it("are left off stock count sheets", () => {

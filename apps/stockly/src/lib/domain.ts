@@ -59,6 +59,8 @@ export interface ReusableState {
   color: string;
   home?: boolean;
   writeOff?: boolean;
+  /** Where pieces go when they are issued or dispatched. Without one, the state after the home state. */
+  issued?: boolean;
   /** The stock location where pieces in this state are kept. Every state but a write-off has one, or none does. */
   store?: string;
 }
@@ -479,18 +481,27 @@ export const statesLinked = (s: WorkspaceState): boolean => {
   const placed = s.cfg.reusableStates.filter((x) => !x.writeOff);
   return placed.length > 0 && placed.every((x) => !!x.store);
 };
-/** What a stock movement does to the state of a tracked item, in words, for the form that records it. */
-export function stateNote(s: WorkspaceState, typeKey: string): string {
+/** The state pieces go to when issued: the one the template marks for it, or the one after the home state. */
+export function issuedState(s: WorkspaceState): string {
   const states = s.cfg.reusableStates;
   const home = states.find((x) => x.home) ?? states[0];
-  const inUse = states.find((x) => !x.writeOff && x !== home) ?? home;
-  const lost = states.find((x) => x.writeOff);
-  if (typeKey === "receive") return `New pieces arrive “${home.key}”.`;
-  if (typeKey === "issue") return `Pieces issued go “${inUse.key}”, and move to that state's store.`;
-  if (typeKey === "transfer") return `Out of “${home.key}” they go “${inUse.key}”, to that state's store. From anywhere else their state stays as it is, so they can only go to that state's store.`;
-  if (typeKey === "waste" || typeKey === "ret") return lost ? `Pieces leave stock and are “${lost.key}”${typeKey === "ret" ? " as returned to the supplier" : " as wastage"}.` : "";
+  return (states.find((x) => x.issued && !x.writeOff) ?? states.find((x) => !x.writeOff && x !== home) ?? home).key;
+}
+
+/** What a stock movement does to the state of a tracked item, in words, for the form that records it. */
+export function stateNote(s: WorkspaceState, type: MoveType): string {
+  const states = s.cfg.reusableStates;
+  const home = (states.find((x) => x.home) ?? states[0]).key;
+  const inUse = issuedState(s);
+  const lost = states.find((x) => x.writeOff)?.key;
+  if (type.to && !type.from) return `New pieces arrive “${home}”.`;
+  if (type.key === "ret") return lost ? `Pieces leave stock and are “${lost}”, as returned to the supplier.` : "";
+  if (isWriteOffType(type)) return lost ? `Pieces leave stock and are “${lost}”, as wastage.` : "";
+  if (type.from && type.to) return `Out of “${home}” they go “${inUse}”, to that state's store. From anywhere else their state stays as it is, so they can only go to that state's store.`;
+  if (type.from) return `Pieces issued go “${inUse}”, and move to that state's store.`;
   return "";
 }
+
 export const writeOffState = (s: WorkspaceState): string => s.cfg.reusableStates.find((x) => x.writeOff)?.key ?? "";
 
 // ---------------------------------------------------------------------------

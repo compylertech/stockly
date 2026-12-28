@@ -129,7 +129,7 @@ function MoveForm({ onClose, itemId, type: initialType }: Props) {
               ))}
             </Select>
           </Field>
-          {item.track && stateNote(s, type.key) && <Notice>State: {stateNote(s, type.key)}</Notice>}
+          {item.track && stateNote(s, type) && <Notice>State: {stateNote(s, type)}</Notice>}
           <div className="grid gap-4 sm:grid-cols-2">
             {type.from && (
               <Field label={`From ${L.location.toLowerCase()}`} htmlFor="mv-from">

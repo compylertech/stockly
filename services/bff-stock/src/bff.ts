@@ -871,7 +871,7 @@ export function createBff(config: Config, fetcher: typeof fetch = fetch, now: ()
     if (typeof name !== "string" || !name.trim() || ![departments, stores, roles].every((list) => Array.isArray(list) && list.length))
       throw new Refusal(400, "BAD_REQUEST", "That request couldn't be read.");
     const states = Array.isArray(linenStates)
-      ? linenStates.filter((s) => s && text(s.key, 60)).map((s) => ({ key: s.key, home: !!s.home, writeOff: !!s.writeOff }))
+      ? linenStates.filter((s) => s && text(s.key, 60)).map((s) => ({ key: s.key, home: !!s.home, writeOff: !!s.writeOff, issued: !!s.issued }))
       : [];
     const wanted = { name, shortName, template, currency, timezone, departments, stores, roles, linenStates: states };
     await asUser(req, res, "/api/v1/workflows/workspace/stockly", wanted);
