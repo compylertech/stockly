@@ -1,6 +1,6 @@
 // Stock items whose state is followed: where they may be recorded, counted and labelled.
 import { beforeEach, describe, expect, it } from "vitest";
-import { canMoveItem, itemLabel, mayCountItem, moveType, reusableName, statesLinked, type WorkspaceState } from "@/lib/domain";
+import { canMoveItem, itemLabel, mayCountItem, reusableName, stateNote, statesLinked, type WorkspaceState } from "@/lib/domain";
 import { DEMO_WORKSPACES, buildWorkspace } from "@/templates";
 
 let state: WorkspaceState;
@@ -11,10 +11,15 @@ beforeEach(() => {
 const admin = () => state.users.find((u) => u.id === state.cur)!;
 
 describe("tracked items", () => {
-  it("can only be received in Stock records, never used, transferred or written off there", () => {
-    const item = { ...state.items[0], track: true };
-    const allowed = state.cfg.moveTypes.filter((t) => canMoveItem(state, admin(), item, t)).map((t) => t.key);
-    expect(allowed.every((key) => moveType(state, key).to && !moveType(state, key).from)).toBe(true);
+  it("can be received, issued, transferred, written off or returned in Stock records, and say what state that makes", () => {
+    const plain = state.items[0];
+    const kinds = (item: typeof plain) => state.cfg.moveTypes.filter((t) => canMoveItem(state, admin(), item, t)).map((t) => t.key);
+    // Tracking takes no kind of movement away from the person recording it.
+    expect(kinds({ ...plain, track: true })).toEqual(kinds(plain));
+    expect(stateNote(state, "receive")).toContain("Clean store");
+    expect(stateNote(state, "issue")).toContain("In rooms");
+    expect(stateNote(state, "waste")).toContain("Lost (written off)");
+    expect(stateNote(state, "ret")).toContain("returned to the supplier");
   });
 
   it("are left off stock count sheets", () => {

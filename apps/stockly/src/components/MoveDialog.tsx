@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { balances, batchExpiry, canMoveItem, itemLabel, fd, fq, locationName, moveType, needsApproval, onHand, activeSpaces, suppliesSpaces } from "../lib/domain";
+import { balances, batchExpiry, canMoveItem, itemLabel, stateNote, fd, fq, locationName, moveType, needsApproval, onHand, activeSpaces, suppliesSpaces } from "../lib/domain";
 import { useWs } from "../lib/store";
 import { Button, Dialog, Field, FormError, Input, Notice, Select } from "./ui";
 
@@ -129,6 +129,7 @@ function MoveForm({ onClose, itemId, type: initialType }: Props) {
               ))}
             </Select>
           </Field>
+          {item.track && stateNote(s, type.key) && <Notice>State: {stateNote(s, type.key)}</Notice>}
           <div className="grid gap-4 sm:grid-cols-2">
             {type.from && (
               <Field label={`From ${L.location.toLowerCase()}`} htmlFor="mv-from">

@@ -479,6 +479,18 @@ export const statesLinked = (s: WorkspaceState): boolean => {
   const placed = s.cfg.reusableStates.filter((x) => !x.writeOff);
   return placed.length > 0 && placed.every((x) => !!x.store);
 };
+/** What a stock movement does to the state of a tracked item, in words, for the form that records it. */
+export function stateNote(s: WorkspaceState, typeKey: string): string {
+  const states = s.cfg.reusableStates;
+  const home = states.find((x) => x.home) ?? states[0];
+  const inUse = states.find((x) => !x.writeOff && x !== home) ?? home;
+  const lost = states.find((x) => x.writeOff);
+  if (typeKey === "receive") return `New pieces arrive “${home.key}”.`;
+  if (typeKey === "issue") return `Pieces issued go “${inUse.key}”, and move to that state's store.`;
+  if (typeKey === "transfer") return `Out of “${home.key}” they go “${inUse.key}”, to that state's store. From anywhere else their state stays as it is, so they can only go to that state's store.`;
+  if (typeKey === "waste" || typeKey === "ret") return lost ? `Pieces leave stock and are “${lost.key}”${typeKey === "ret" ? " as returned to the supplier" : " as wastage"}.` : "";
+  return "";
+}
 export const writeOffState = (s: WorkspaceState): string => s.cfg.reusableStates.find((x) => x.writeOff)?.key ?? "";
 
 // ---------------------------------------------------------------------------
@@ -536,8 +548,6 @@ export const pageOfPath = (path: string): Page => (path.split("/")[2] || "dashbo
 /** Without "act on every department", a person may only move their own department's items. */
 export function canMoveItem(s: WorkspaceState, user: User, item: Item, type: MoveType): boolean {
   if (!hasPerm(s, user, type.perm)) return false;
-  // A tracked item's pieces only come in through Stock records; where they go after that is a change of state.
-  if (item.track && !(type.to && !type.from)) return false;
   return hasPerm(s, user, "stock.all_depts") || item.dept === user.dept;
 }
 
@@ -576,6 +586,8 @@ export function mayReverse(s: WorkspaceState, user: User, move: Move): boolean {
     return false;
   if (reversalOf(s, move.id)) return false;
   const item = itemById(s, move.item);
+  // A tracked item's pieces are put right by moving them between states, not by undoing a posting.
+  if (item?.track) return false;
   return !!item && (hasPerm(s, user, "approval.decide") || canMoveItem(s, user, item, moveType(s, move.type)));
 }
 
