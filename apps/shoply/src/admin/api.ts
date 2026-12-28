@@ -635,10 +635,10 @@ export function sendOrderAlert(token: string, orderNumber: string): Promise<Orde
 
 /** The shop's own message to an order's customer, sent now as an order email. {{firstName}}, {{orderNumber}} and the like are filled in. */
 /** The message drawn exactly as the customer would get it, without sending anything. */
-export function previewOrderEmail(token: string, orderNumber: string, payload: { subject: string; message: string; includeSummary: boolean }, signal?: AbortSignal): Promise<OrderEmailPreview> {
+export function previewOrderEmail(token: string, orderNumber: string, payload: { subject: string; message: string; includeSummary: boolean; payButton?: boolean }, signal?: AbortSignal): Promise<OrderEmailPreview> {
     return request<OrderEmailPreview>(`${ORDER_BASE}/${encodeURIComponent(orderNumber)}/email/preview`, { method: "POST", body: JSON.stringify(payload), signal }, token);
 }
 
-export function emailOrderCustomer(token: string, orderNumber: string, payload: { subject: string; message: string; includeSummary: boolean }): Promise<OrderEmailSent> {
+export function emailOrderCustomer(token: string, orderNumber: string, payload: { subject: string; message: string; includeSummary: boolean; payButton?: boolean }): Promise<OrderEmailSent> {
     return request<OrderEmailSent>(`${ORDER_BASE}/${encodeURIComponent(orderNumber)}/email`, { method: "POST", body: JSON.stringify(payload) }, token);
 }

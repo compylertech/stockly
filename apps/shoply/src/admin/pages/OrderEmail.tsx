@@ -43,7 +43,7 @@ function draft(preset: Preset, o: AdminOrder): { subject: string; message: strin
         case "PAYMENT":
             return {
                 subject: `Your ${shop} order ${o.orderNumber} is waiting for payment`,
-                message: `Hi ${first},\n\nThank you for choosing ${shop}. Your order ${o.orderNumber} (${total}) has not been paid for yet, so we have not started on it.\n\nIf you ran into a problem at checkout, reply to this email and we will help you finish. If you have changed your mind, there is nothing you need to do.\n\nWith thanks,\n${shop}`,
+                message: `Hi ${first},\n\nThank you for choosing ${shop}. Your order ${o.orderNumber} (${total}) has not been paid for yet, so we have not started on it.\n\nYou can finish your payment securely with the button below. If you ran into a problem at checkout, reply to this email and we will help you finish. If you have changed your mind, there is nothing you need to do.\n\nWith thanks,\n${shop}`,
             };
         default:
             return { subject: `Your ${shop} order ${o.orderNumber}`, message: `Hi ${first},\n\n\n\nWith thanks,\n${shop}` };
@@ -62,6 +62,7 @@ export function EmailCustomer({ order }: { order: AdminOrder }) {
     const [subject, setSubject] = useState("");
     const [message, setMessage] = useState("");
     const [summary, setSummary] = useState(false);
+    const [payButton, setPayButton] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [mobile, setMobile] = useState(false);
@@ -75,6 +76,7 @@ export function EmailCustomer({ order }: { order: AdminOrder }) {
         setSubject(d.subject);
         setMessage(d.message);
         setSummary(next === "PAYMENT");
+        setPayButton(next === "PAYMENT" && stage === "AWAITING_PAYMENT");
         setError(null);
         setDone(null);
     }
@@ -83,7 +85,7 @@ export function EmailCustomer({ order }: { order: AdminOrder }) {
         setBusy(true);
         setError(null);
         try {
-            const sent = await emailOrderCustomer(token, order.orderNumber, { subject: subject.trim(), message: message.trim(), includeSummary: summary });
+            const sent = await emailOrderCustomer(token, order.orderNumber, { subject: subject.trim(), message: message.trim(), includeSummary: summary, payButton });
             setDone(`Sent to ${sent.sentTo}. It is kept under Sent emails.`);
             setPreset(null);
         } catch (err) {
@@ -95,7 +97,7 @@ export function EmailCustomer({ order }: { order: AdminOrder }) {
     }
 
     const ready = subject.trim() && message.trim();
-    const preview = useLivePreview(token, order.orderNumber, preset !== null, subject, message, summary);
+    const preview = useLivePreview(token, order.orderNumber, preset !== null, subject, message, summary, payButton);
 
     return (
         <div className="space-y-3">
@@ -138,6 +140,9 @@ export function EmailCustomer({ order }: { order: AdminOrder }) {
                             <textarea className={inputCls} rows={12} value={message} maxLength={5000} onChange={(e) => setMessage(e.target.value)} />
                         </label>
                         <label className="flex items-center gap-2"><input type="checkbox" checked={summary} onChange={(e) => setSummary(e.target.checked)} /> Add the order’s items and total under the message</label>
+                        {stage === "AWAITING_PAYMENT" && (
+                            <label className="flex items-center gap-2"><input type="checkbox" checked={payButton} onChange={(e) => setPayButton(e.target.checked)} /> Add a “Pay now” button that opens their checkout</label>
+                        )}
                     </div>
                     <div className="flex min-w-0 flex-col">
                         <div className="mb-2 flex items-center justify-between gap-2">
@@ -169,7 +174,7 @@ export function EmailCustomer({ order }: { order: AdminOrder }) {
 }
 
 /** The server's own drawing of the email, refreshed shortly after the writer stops typing, so the preview is exactly what is sent. */
-function useLivePreview(token: string, orderNumber: string, active: boolean, subject: string, message: string, includeSummary: boolean) {
+function useLivePreview(token: string, orderNumber: string, active: boolean, subject: string, message: string, includeSummary: boolean, payButton: boolean) {
     const [data, setData] = useState<OrderEmailPreview | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -180,13 +185,13 @@ function useLivePreview(token: string, orderNumber: string, active: boolean, sub
         const ctl = new AbortController();
         setLoading(true);
         const timer = window.setTimeout(() => {
-            previewOrderEmail(token, orderNumber, { subject: subject.trim(), message: message.trim(), includeSummary }, ctl.signal)
+            previewOrderEmail(token, orderNumber, { subject: subject.trim(), message: message.trim(), includeSummary, payButton }, ctl.signal)
                 .then((p) => { setData(p); setError(null); })
                 .catch((e) => { if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : "The preview could not be drawn."); })
                 .finally(() => { if (!ctl.signal.aborted) setLoading(false); });
         }, 450);
         return () => { window.clearTimeout(timer); ctl.abort(); };
-    }, [active, token, orderNumber, subject, message, includeSummary]);
+    }, [active, token, orderNumber, subject, message, includeSummary, payButton]);
 
     return { data, loading, error };
 }
