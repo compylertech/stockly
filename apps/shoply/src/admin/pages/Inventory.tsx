@@ -199,14 +199,16 @@ function AdjustModal({ row, onClose, onDone }: { row: AdminStockRow; onClose: ()
     const stocktake = reason === "STOCKTAKE";
     const removing = reason === "MANUAL_ADJUSTMENT" && direction === "remove";
     const n = Number(units);
-    const valid = Number.isInteger(n) && (stocktake ? n >= 0 : n > 0) && units.trim() !== "";
+    // An opening count of 0 is allowed: a size we carry but have none of starts tracked at zero, so it shows as sold out.
+    const openingZero = !tracked && reason === "RESTOCK" && n === 0;
+    const valid = Number.isInteger(n) && (stocktake ? n >= 0 : n > 0 || openingZero) && units.trim() !== "";
     const change = stocktake ? n - (row.onHand ?? 0) : removing ? -n : n;
     const after = stocktake ? n : row.onHand === null ? (removing ? null : n) : row.onHand + change;
     const problem = units.trim() !== "" && !valid
-        ? stocktake ? "Enter the counted total, a whole number from 0." : "Enter a whole number of units, above zero."
+        ? stocktake ? "Enter the counted total, a whole number from 0." : tracked ? "Enter a whole number of units, above zero." : "Enter the opening count, a whole number from 0."
         : removing && !tracked ? "Enter an opening count first; there is nothing to remove."
         : removing && valid && row.onHand !== null && n > row.onHand ? `Only ${row.onHand} in stock, so ${n} can't be removed.`
-        : stocktake && valid && change === 0 ? "That is the same as the current count."
+        : stocktake && valid && change === 0 && tracked ? "That is the same as the current count."
         : null;
     const needsNote = reason === "MANUAL_ADJUSTMENT" && !note.trim();
 
@@ -240,7 +242,7 @@ function AdjustModal({ row, onClose, onDone }: { row: AdminStockRow; onClose: ()
                     <button type="button" onClick={onClose} aria-label="Close" className="a-x">×</button>
                 </div>
 
-                {!tracked && <Notice tone="warn">This variant isn&apos;t tracked, so it sells without limit. Entering a number starts tracking it, and it will be sold out at zero.</Notice>}
+                {!tracked && <Notice tone="warn">This variant isn&apos;t tracked, so it sells without limit. Entering a number starts tracking it, and it will be sold out at zero. Enter 0 if we carry this size but have none right now.</Notice>}
                 <p className="m-0 text-[13px]">On hand now: <strong>{row.onHand ?? "not tracked"}</strong></p>
 
                 <FilterField label="What happened">
@@ -500,7 +502,7 @@ function BulkModal({ rows, onClose, onRow }: { rows: AdminStockRow[]; onClose: (
         if (mode === "add") return { row: r, skip: null as string | null, change: n };
         if (mode === "set") {
             const change = n - (r.onHand ?? 0);
-            return { row: r, skip: change === 0 ? (r.onHand === null ? "A count of 0 can't start tracking" : "Already that count") : null, change };
+            return { row: r, skip: change === 0 && r.onHand !== null ? "Already that count" : null, change };
         }
         return { row: r, skip: r.status === "UNTRACKED" ? "Not tracked yet" : r.lowStockThreshold === n ? "Already that level" : null, change: 0 };
     });
